@@ -398,7 +398,7 @@ export default function Dashboard(): JSX.Element {
   });
 
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-navy-900 flex transition-colors duration-300">
+    <div className="flex h-dvh min-w-0 flex-col overflow-hidden bg-gray-100 transition-colors duration-300 dark:bg-navy-900 lg:flex-row">
       <DashboardSidebar
         activeTab={profileNavigation.activeTab}
         collapsed={isSidebarCollapsed}
@@ -440,7 +440,7 @@ export default function Dashboard(): JSX.Element {
       <FiredModal />
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <DashboardHeader
           activeTabLabel={activeTabLabel}
           currentDate={currentDate}

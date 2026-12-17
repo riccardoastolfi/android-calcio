@@ -144,9 +144,50 @@ export default function DashboardSidebar({
     ? t("dashboard.expandSidebar")
     : t("dashboard.collapseSidebar");
 
+  const mobileItems = [
+    { icon: <Briefcase />, label: t("dashboard.home"), tab: "Home" },
+    { icon: <Mail />, label: t("dashboard.inbox"), tab: "Inbox" },
+    { icon: <Newspaper />, label: t("dashboard.news"), tab: "News" },
+    { icon: <CalendarIcon />, label: t("dashboard.schedule"), tab: "Schedule" },
+    ...(!isUnemployed ? clubItems : []),
+    ...worldItems,
+    { icon: <User />, label: t("dashboard.manager"), tab: "Manager" },
+  ];
+  const quickTabs = isUnemployed ? ["Home", "Inbox", "Schedule", "Teams"] : ["Home", "Squad", "Tactics", "Schedule", "Transfers"];
+
   return (
+    <>
+    <nav className="shrink-0 border-b border-navy-700 bg-navy-800 px-3 pt-2 text-white lg:hidden" aria-label={t("app.name")}>
+      <div className="flex items-center gap-2">
+        <select
+          className="min-w-0 flex-1 rounded-lg border border-navy-600 bg-navy-900 px-2 py-2.5 text-sm text-white"
+          aria-label={t("app.name")}
+          value={mobileItems.some((item) => item.tab === activeTab) ? activeTab : ""}
+          onChange={(event) => onNavClick(event.target.value)}
+        >
+          <option value="" disabled>{teamName ?? managerName ?? appName}</option>
+          {mobileItems.map((item) => (
+            <option key={item.tab} value={item.tab}>{item.label}{item.tab === "Inbox" && unreadMessagesCount > 0 ? ` (${unreadMessagesCount})` : ""}</option>
+          ))}
+        </select>
+        <button type="button" onClick={onNavigateSettings} aria-label={t("dashboard.settings")} className="rounded-lg p-2.5 text-gray-300"><Settings className="h-5 w-5" /></button>
+        <button type="button" onClick={onExitClick} aria-label={t("dashboard.exitToMenu")} className="rounded-lg p-2.5 text-gray-300"><LogOut className="h-5 w-5" /></button>
+      </div>
+      <div className="mt-2 flex gap-1 overflow-x-auto pb-2">
+        {quickTabs.map((tab) => {
+          const item = mobileItems.find((entry) => entry.tab === tab);
+          if (!item) return null;
+          return (
+            <button type="button" key={tab} onClick={() => onNavClick(tab)} aria-current={activeTab === tab ? "page" : undefined} className={`flex min-w-[3.5rem] flex-1 flex-col items-center gap-1 rounded-md px-1 py-2 text-[10px] font-semibold ${activeTab === tab ? "bg-primary-600 text-white" : "text-gray-300"}`}>
+              <span className="[&>svg]:h-5 [&>svg]:w-5">{item.icon}</span>
+              <span className="max-w-full truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
     <aside
-      className={`bg-navy-800 dark:bg-navy-800 border-r border-navy-700 text-white flex h-screen sticky top-0 shrink-0 flex-col transition-[width] duration-200 ${collapsed ? "w-20" : "w-64"
+      className={`bg-navy-800 dark:bg-navy-800 border-r border-navy-700 text-white hidden lg:flex h-screen sticky top-0 shrink-0 flex-col transition-[width] duration-200 ${collapsed ? "w-20" : "w-64"
         }`}
     >
       {/* Brand */}
@@ -332,5 +373,6 @@ export default function DashboardSidebar({
         </button>
       </div>
     </aside>
+    </>
   );
 }

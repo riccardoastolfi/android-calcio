@@ -166,8 +166,8 @@ function DashboardCalendarStrip({
   const monthLabel = formatCalendarMonthLabel(currentDate, locale);
 
   return (
-    <div className="flex min-w-0 items-stretch gap-3">
-      <div className="flex w-32 shrink-0 flex-col justify-center rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-navy-600 dark:bg-navy-800">
+    <div className="flex min-w-0 flex-col items-stretch gap-1 sm:flex-row sm:gap-3">
+      <div className="hidden w-32 shrink-0 flex-col justify-center sm:flex rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-navy-600 dark:bg-navy-800">
         <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
           <CalendarIcon className="h-4 w-4" />
           <span className="text-xs font-semibold uppercase">{label}</span>
@@ -177,6 +177,7 @@ function DashboardCalendarStrip({
         </span>
       </div>
 
+      <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 sm:hidden">{monthLabel}</span>
       <div className="grid min-w-0 flex-1 grid-cols-7 overflow-hidden rounded-lg border border-gray-200 dark:border-navy-600">
         {days.map((day) => (
           <div
@@ -479,8 +480,8 @@ export default function DashboardHeader({
   }
 
   return (
-    <header className="z-10 border-b border-gray-200 bg-white shadow-sm transition-colors duration-300 dark:border-navy-700 dark:bg-navy-800">
-      <div className="flex items-center justify-between gap-4 px-6 py-3">
+    <header className="z-10 shrink-0 border-b border-gray-200 bg-white shadow-sm transition-colors duration-300 dark:border-navy-700 dark:bg-navy-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-3">
       <div className="flex min-w-0 items-center gap-3">
         {hasProfileHistory && (
           <button
@@ -492,7 +493,7 @@ export default function DashboardHeader({
           </button>
         )}
         <div className="min-w-0">
-          <h2 className="truncate text-xl font-heading font-bold uppercase text-gray-800 dark:text-gray-100">
+          <h2 className="truncate text-base sm:text-xl font-heading font-bold uppercase text-gray-800 dark:text-gray-100">
             {activeTabLabel}
           </h2>
         </div>
@@ -523,16 +524,17 @@ export default function DashboardHeader({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
         <ThemeToggle />
         <button
           onClick={onSave}
           disabled={isSaving}
           className={getSaveButtonClassName(saveFlash, isSaving)}
           title={t("dashboard.saveGame")}
+          aria-label={getSaveButtonLabel(t, saveFlash, isSaving)}
         >
           {renderSaveButtonIcon(isSaving)}
-          {getSaveButtonLabel(t, saveFlash, isSaving)}
+          <span className="hidden sm:inline">{getSaveButtonLabel(t, saveFlash, isSaving)}</span>
         </button>
         {isUnemployed ? (
           <button
@@ -623,7 +625,7 @@ export default function DashboardHeader({
         )}
       </div>
       </div>
-      <div className="border-t border-gray-100 bg-gray-50 px-6 py-2 dark:border-navy-700 dark:bg-navy-900/35">
+      <div className="border-t border-gray-100 bg-gray-50 px-3 py-2 sm:px-6 dark:border-navy-700 dark:bg-navy-900/35">
         <DashboardCalendarStrip
           currentDate={currentDate}
           hasMatchToday={hasMatchToday}

@@ -64,24 +64,7 @@ function resolveResourceLanguage(locale: string): string {
   return RESOURCE_CODES.get(base) ?? resolveSupportedLanguage(locale);
 }
 
-/**
- * Detect the best initial language from the runtime locale.
- *
- * Browser environments: uses `navigator.language` (for example: "es-419", "en-US").
- * Non-browser environments (SSR/tests/Node): falls back to `"en"` when `navigator`
- * is unavailable or does not expose a valid language string.
- *
- * Any provided locale is normalized and mapped by `resolveSupportedLanguage`,
- * which handles region/script variants and unsupported values.
- */
-function detectInitialLanguage(): string {
-  const navLanguage =
-    typeof navigator !== "undefined" && typeof navigator.language === "string"
-      ? navigator.language
-      : "en";
-  return resolveSupportedLanguage(navLanguage);
-}
-
+// Italian is the initial locale; saved preferences can override it.
 export async function changeAppLanguage(locale: string): Promise<string> {
   const resolvedLanguage = resolveSupportedLanguage(locale);
   await i18n.changeLanguage(resolvedLanguage);
@@ -95,7 +78,7 @@ export const i18nReady = i18n
     resources: {},
     partialBundledLanguages: true,
     supportedLngs: SUPPORTED_LANGUAGE_CODES,
-    lng: detectInitialLanguage(),
+    lng: "it",
     fallbackLng: "en",
     defaultNS: "translation",
     ns: ["translation"],

@@ -44,10 +44,13 @@ function App() {
     );
   }, [settings.high_contrast]);
 
-  // Apply saved language from settings once loaded (overrides OS detection)
+  // Apply saved language from settings once loaded.
   useEffect(() => {
-    if (loaded && settings.language && settings.language !== i18n.language) {
-      void changeAppLanguage(settings.language);
+    if (loaded && settings.language) {
+      document.documentElement.lang = settings.language;
+      if (settings.language !== i18n.language) {
+        void changeAppLanguage(settings.language);
+      }
     }
   }, [loaded, settings.language]);
 

@@ -213,7 +213,7 @@ export default function WorldSelect({
             <img
               src="/openfootlogo.svg"
               alt={t("app.name")}
-              className="h-14 w-44 shrink-0 object-contain sm:h-16 sm:w-56"
+              className="hidden h-14 w-44 shrink-0 object-contain sm:block sm:h-16 sm:w-56"
             />
             <div className="hidden h-12 w-px bg-gray-200 dark:bg-navy-700 sm:block" />
             <div className="min-w-0">
@@ -249,8 +249,8 @@ export default function WorldSelect({
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1600px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)_360px] lg:px-8">
-        <aside className="space-y-5 lg:sticky lg:top-5 lg:self-start">
+      <main className="mx-auto grid max-w-[1600px] gap-4 px-3 py-4 pb-28 sm:px-6 lg:grid-cols-[280px_minmax(0,1fr)_300px] lg:px-8 lg:pb-5 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
+        <aside className="space-y-3 lg:sticky lg:top-5 lg:self-start">
           <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-700 dark:bg-navy-800">
             <SectionHeader
               title={t("worldSelect.countryLabel")}
@@ -258,7 +258,17 @@ export default function WorldSelect({
                 count: playableCountries.length,
               })}
             />
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+            <select
+              className="mt-3 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-3 text-base dark:border-navy-600 dark:bg-navy-900 lg:hidden"
+              aria-label={t("worldSelect.countryLabel")}
+              value={selectedCountryCode}
+              onChange={(event) => onSelectCountry(event.target.value)}
+            >
+              {playableCountries.map((country) => (
+                <option key={country.code} value={country.code}>{country.name} — {country.league.name}</option>
+              ))}
+            </select>
+            <div className="mt-3 hidden grid-cols-1 gap-2 lg:grid">
               {playableCountries.map((country) => {
                 const selected = country.code === selectedCountryCode;
 
@@ -303,7 +313,7 @@ export default function WorldSelect({
           </section>
 
           {selectedCountry ? (
-            <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-700 dark:bg-navy-800">
+            <section className="hidden rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-700 dark:bg-navy-800 lg:block">
               <SectionHeader title={selectedCountry.league.name} meta={selectedCountry.code} />
               <div className="mt-4 grid gap-3">
                 <InfoRow
@@ -352,10 +362,20 @@ export default function WorldSelect({
               </span>
             </div>
 
+            <select
+              className="mt-3 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-base dark:border-navy-600 dark:bg-navy-900 lg:hidden"
+              aria-labelledby={historyDepthLabelId}
+              value={historyDepthYears}
+              onChange={(event) => onChangeHistoryDepthYears(Number(event.target.value))}
+            >
+              {HISTORY_DEPTH_OPTIONS.map((value) => (
+                <option key={value} value={value}>{historyDepthOptionLabel(t, value)}</option>
+              ))}
+            </select>
             <div
               role="radiogroup"
               aria-labelledby={historyDepthLabelId}
-              className="mt-4 grid grid-cols-2 gap-2"
+              className="mt-4 hidden grid-cols-2 gap-2 lg:grid"
             >
               {HISTORY_DEPTH_OPTIONS.map((value) => {
                 const selected = historyDepthYears === value;
@@ -532,6 +552,7 @@ export default function WorldSelect({
               </p>
             )}
 
+            <div className="hidden lg:block">
             <Button
               variant="primary"
               size="lg"
@@ -542,9 +563,22 @@ export default function WorldSelect({
             >
               {isStarting ? t("worldSelect.creatingWorld") : t("worldSelect.startCareer")}
             </Button>
+            </div>
           </section>
         </aside>
       </main>
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-gray-200 bg-white px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg dark:border-navy-700 dark:bg-navy-800 lg:hidden">
+        <p className="min-w-0 flex-1 truncate text-sm font-bold">{selectedTeam?.name ?? t("worldSelect.summary.pickTeam")}</p>
+        <Button
+          variant="primary"
+          size="lg"
+          iconRight={isStarting ? <Loader2 className="animate-spin" /> : <ChevronRight />}
+          onClick={onStart}
+          disabled={isStarting || isLoadingWorlds || !selectedTeamId}
+        >
+          {isStarting ? t("worldSelect.creatingWorld") : t("worldSelect.startCareer")}
+        </Button>
+      </div>
     </div>
   );
 }

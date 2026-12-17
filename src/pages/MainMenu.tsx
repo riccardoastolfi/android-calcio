@@ -45,7 +45,7 @@ interface SaveEntry {
  */
 const MANAGER_MINIMUM_AGE = 30;
 const MIN_CAREER_START_YEAR = 2020;
-const DEFAULT_GENERATED_HISTORY_DEPTH_YEARS = 12;
+const DEFAULT_GENERATED_HISTORY_DEPTH_YEARS = 0;
 const MAX_GENERATED_HISTORY_DEPTH_YEARS = 24;
 const GENERATED_HISTORY_DEPTH_STORAGE_KEY = "ofm-generated-history-depth-years";
 
@@ -277,7 +277,7 @@ export default function MainMenu() {
     dob: "",
     startYear: defaultCareerStartYear(),
     startPhase: "seasonStart",
-    nationality: "",
+    nationality: "IT",
   });
   const [formErrors, setFormErrors] = useState<
     Partial<Record<keyof CreateManagerFormData, string>>
@@ -405,7 +405,7 @@ export default function MainMenu() {
     setIsLoadingWorlds(true);
     try {
       const countries = await invoke<PlayableCountryInfo[]>("list_playable_countries");
-      const defaultCountry = countries[0];
+      const defaultCountry = countries.find((country) => country.code.toUpperCase() === "IT") ?? countries[0];
       setPlayableCountries(countries);
       setSelectedCountryCode(defaultCountry?.code ?? "");
       setSelectedTeamId(defaultCountry?.teams[0]?.id ?? "");
