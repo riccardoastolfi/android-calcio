@@ -9,13 +9,16 @@ import {
 } from "./dataset";
 import type { LocalCareerSave } from "./storage";
 import {
+  bidCredibility,
   createTransferStateForCareer,
   ensureTransferState,
+  estimateMarketValue,
   expireUserContracts,
   generateIncomingOffers,
   getContract,
   getFreeAgents,
   minimumAcceptableFee,
+  TRANSFER_STATE_VERSION,
   renewalWageDemand,
   respondToIncomingOffer,
   SEASON_END_DATE,
@@ -71,7 +74,17 @@ describe("local transfer market", () => {
     expect(target).toBeDefined();
 
     const minimumFee = minimumAcceptableFee(save, target);
-    const lowBid = submitTransferBid(save, target.id, Math.round(minimumFee * 0.7));
+    const lowballFee = Math.round(minimumFee * 0.5);
+    const lowballBid = submitTransferBid(save, target.id, lowballFee);
+    expect(lowballBid.decision).toBe("rejected");
+    expect(lowballBid.suggestedFee).toBeNull();
+    expect(bidCredibility(save, target, lowballFee).level).toBe("low");
+    expect(bidCredibility(save, target, Math.round(minimumFee * 0.9)).level).toBe(
+      "close",
+    );
+    expect(bidCredibility(save, target, minimumFee).level).toBe("fair");
+
+    const lowBid = submitTransferBid(save, target.id, Math.round(minimumFee * 0.85));
     expect(lowBid.decision).toBe("counter");
     expect(lowBid.suggestedFee).toBe(minimumFee);
 
@@ -201,6 +214,66 @@ describe("local transfer market", () => {
     }
   });
 
+  it("values young strong players much higher than veterans", () => {
+    const base = getPlayer("como-nico-paz");
+    expect(base).toBeDefined();
+    if (!base) return;
+    const young = {
+      ...base,
+      documented: { ...base.documented, birthDate: "2004-09-08" },
+      estimated: {
+        ...base.estimated,
+        currentAbility: 15,
+        hidden: { ...base.estimated.hidden, potential: 18 },
+      },
+    };
+    const veteran = {
+      ...base,
+      documented: { ...base.documented, birthDate: "1994-09-08" },
+      estimated: {
+        ...base.estimated,
+        currentAbility: 15,
+        hidden: { ...base.estimated.hidden, potential: 15 },
+      },
+    };
+    expect(estimateMarketValue(young)).toBeGreaterThan(
+      estimateMarketValue(veteran) * 2,
+    );
+    for (const player of getAllPlayers()) {
+      expect(estimateMarketValue(player)).toBeGreaterThan(0);
+    }
+  });
+
+  it("migrates old market saves to the new value scale", () => {
+    const career = makeCareer("inter");
+    const oldWage = 1200;
+    const legacy = {
+      ...career,
+      version: 2,
+      transferBudget: 3_990_000,
+      contracts: {
+        ...career.contracts,
+        [getSquadForClub("inter", career.playerClubs)[0].id]: {
+          wage: oldWage,
+          contractEnd: "2029-06-30",
+          transferListed: true,
+        },
+      },
+      offers: [
+        { id: "old-offer", playerId: "x", fromClubId: "milan", fee: 500_000 },
+      ],
+    };
+    const migrated = ensureTransferState(legacy);
+    expect(migrated.version).toBe(TRANSFER_STATE_VERSION);
+    expect(migrated.transferBudget).toBeGreaterThan(legacy.transferBudget * 5);
+    expect(migrated.offers).toEqual([]);
+    const firstPlayer = getSquadForClub("inter", migrated.playerClubs)[0];
+    const migratedContract = getContract(migrated, firstPlayer.id);
+    expect(migratedContract.wage).toBeGreaterThan(oldWage);
+    expect(migratedContract.contractEnd).toBe("2029-06-30");
+    expect(migratedContract.transferListed).toBe(true);
+  });
+
   it("fills transfer fields for saves created before the market", () => {
     const career = makeCareer("napoli");
     const legacy = { ...career } as Partial<LocalCareerSave>;
@@ -212,7 +285,7 @@ describe("local transfer market", () => {
     delete legacy.transferLog;
     delete legacy.offers;
     const migrated = ensureTransferState(legacy as LocalCareerSave);
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(TRANSFER_STATE_VERSION);
     expect(migrated.transferBudget).toBeGreaterThan(0);
     expect(Object.keys(migrated.contracts)).toHaveLength(getAllPlayers().length);
     expect(migrated.offers).toEqual([]);

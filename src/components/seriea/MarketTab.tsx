@@ -12,6 +12,7 @@ import {
 import { formatContractEnd, formatEuro } from "../../local/transfers";
 import type { LocalCareerSave } from "../../local/storage";
 import {
+  bidCredibility,
   estimateMarketValue,
   estimatePlayerAge,
   generateIncomingOffers,
@@ -101,6 +102,94 @@ function Banner({
   );
 }
 
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Round a slider range to a clean step size (10k, 25k, 50k, ...). */
+function niceStep(range: number, targetSteps: number, minStep: number): number {
+  const raw = Math.max(range / targetSteps, minStep);
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  for (const multiplier of [1, 2, 2.5, 5, 10]) {
+    const step = multiplier * magnitude;
+    if (step >= raw) return step;
+  }
+  return 10 * magnitude;
+}
+
+function snapToStep(value: number, min: number, max: number, step: number): number {
+  const snapped = Math.round((value - min) / step) * step + min;
+  return clampNumber(snapped, min, max);
+}
+
+function RangeControl({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  formatValue,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+  formatValue: (value: number) => string;
+}) {
+  const setValue = (next: number) => onChange(snapToStep(next, min, max, step));
+  const buttonClass =
+    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-lg font-bold text-gray-700 transition-colors hover:bg-gray-100 active:scale-95 dark:border-navy-600 dark:bg-navy-700 dark:text-gray-200 dark:hover:bg-navy-600";
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          {label}
+        </span>
+        <span className="font-heading text-base font-bold text-gray-900 dark:text-gray-100">
+          {formatValue(value)}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={`Diminuisci ${label}`}
+          onClick={() => setValue(value - step)}
+          disabled={value <= min}
+          className={`${buttonClass} disabled:opacity-40`}
+        >
+          −
+        </button>
+        <input
+          type="range"
+          aria-label={label}
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(event) => setValue(Number(event.target.value))}
+          className="h-2 min-w-0 flex-1 cursor-pointer accent-primary-500"
+        />
+        <button
+          type="button"
+          aria-label={`Aumenta ${label}`}
+          onClick={() => setValue(value + step)}
+          disabled={value >= max}
+          className={`${buttonClass} disabled:opacity-40`}
+        >
+          +
+        </button>
+      </div>
+      <div className="mt-1 flex justify-between text-[10px] text-gray-400">
+        <span>{formatValue(min)}</span>
+        <span>{formatValue(max)}</span>
+      </div>
+    </div>
+  );
+}
+
 function ContractForm({
   save,
   player,
@@ -118,19 +207,41 @@ function ContractForm({
 }) {
   const currentContract = getContract(save, player.id);
   const demand = wageDemandFor(save, player, mode);
-  const [wageInput, setWageInput] = useState(() =>
-    String(mode === "renewal" ? currentContract.wage : demand),
+  const startingWage = mode === "renewal" ? currentContract.wage : demand;
+  const wageMin = 500;
+  const wageCeiling = Math.max(
+    1000,
+    Math.ceil((Math.max(demand, startingWage) * 1.6) / 100) * 100,
   );
-  const [yearsInput, setYearsInput] = useState("3");
+  const wageStep = niceStep(wageCeiling - wageMin, 150, 100);
+  const wageMax =
+    wageMin + Math.ceil((wageCeiling - wageMin) / wageStep) * wageStep;
+  const [wage, setWage] = useState(() =>
+    snapToStep(startingWage, wageMin, wageMax, wageStep),
+  );
+  const [years, setYears] = useState(3);
   const [result, setResult] = useState<ContractProposalResult | null>(null);
   const accepted = result?.decision === "accepted";
+  const wageRatio = demand > 0 ? wage / demand : 1;
+  const wageTone =
+    wageRatio < 0.75
+      ? "text-red-600 dark:text-red-300"
+      : wageRatio < 1
+        ? "text-amber-700 dark:text-amber-300"
+        : "text-primary-700 dark:text-primary-300";
+  const wageHint =
+    wageRatio < 0.75
+      ? `${player.documented.name} rifiuterebbe: l'agente chiede ${formatEuro(demand)} a settimana.`
+      : wageRatio < 1
+        ? `Sotto la richiesta di ${formatEuro(demand)} a settimana: il giocatore può chiedere di più.`
+        : `In linea con la richiesta di ${formatEuro(demand)} a settimana.`;
 
   const submit = (wageValue: number) => {
     const proposal = submitContractProposal(
       save,
       player.id,
       wageValue,
-      Number(yearsInput),
+      years,
       mode,
       mode === "transfer" ? fee : 0,
     );
@@ -182,49 +293,49 @@ function ContractForm({
         </div>
       ) : (
         <>
-          <form
-            className="mt-3 flex flex-wrap items-end gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit(Number(wageInput));
-            }}
-          >
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                Ingaggio (€/settimana)
+          <div className="mt-4 space-y-3">
+            <RangeControl
+              label="Ingaggio settimanale"
+              value={wage}
+              min={wageMin}
+              max={wageMax}
+              step={wageStep}
+              onChange={setWage}
+              formatValue={(value) => `${formatEuro(value)}/sett`}
+            />
+            <p className={`text-[11px] font-medium ${wageTone}`}>{wageHint}</p>
+
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                Durata del contratto
               </span>
-              <input
-                type="number"
-                min={500}
-                step={100}
-                value={wageInput}
-                onChange={(event) => setWageInput(event.target.value)}
-                className="w-36 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-100"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                Durata
-              </span>
-              <select
-                value={yearsInput}
-                onChange={(event) => setYearsInput(event.target.value)}
-                className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-100"
-              >
-                {[1, 2, 3, 4, 5].map((years) => (
-                  <option key={years} value={String(years)}>
-                    {years} {years === 1 ? "anno" : "anni"}
-                  </option>
+              <div className="mt-1 flex gap-1.5">
+                {[1, 2, 3, 4, 5].map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={years === option}
+                    onClick={() => setYears(option)}
+                    className={`h-9 min-w-9 flex-1 rounded-lg border px-2 text-sm font-bold transition-colors ${
+                      years === option
+                        ? "border-primary-500 bg-primary-500 text-white"
+                        : "border-gray-200 bg-white text-gray-600 hover:bg-gray-100 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-300 dark:hover:bg-navy-700"
+                    }`}
+                  >
+                    {option} {option === 1 ? "anno" : "anni"}
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
+
             <button
-              type="submit"
-              className="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
+              type="button"
+              onClick={() => submit(wage)}
+              className="rounded-lg bg-primary-500 px-3 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
             >
               Proponi contratto
             </button>
-          </form>
+          </div>
 
           {result && (
             <div className="mt-3 space-y-2">
@@ -244,7 +355,9 @@ function ContractForm({
                   type="button"
                   onClick={() => {
                     const suggested = result.suggestedWage ?? demand;
-                    setWageInput(String(suggested));
+                    setWage(
+                      snapToStep(suggested, wageMin, wageMax, wageStep),
+                    );
                     submit(suggested);
                   }}
                   className="rounded-lg border border-amber-400 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-amber-700 transition-colors hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-500/10"
@@ -349,12 +462,13 @@ function MarketOverview({
         </p>
         <ul className="mt-2 space-y-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
           <li>
-            Valore di mercato e ingaggio sono stime calcolate dall'età e dall'abilità
-            del giocatore, con le formule del vecchio motore.
+            Il valore di mercato cresce molto con l'abilità: i giocatori forti e
+            giovani costano tanto, i veterani costano meno.
           </li>
           <li>
-            Il club venditore può accettare, fare una controproposta o rifiutare
-            l'offerta. Poi serve l'accordo sull'ingaggio con il giocatore.
+            Il club venditore valuta la credibilità dell'offerta: se è troppo bassa
+            rifiuta, se è vicina alla richiesta contropropone, se è giusta accetta.
+            Poi serve l'accordo sull'ingaggio con il giocatore.
           </li>
           <li>
             I giocatori in scadenza costano meno. Il 30/06/2027 i contratti non
@@ -770,9 +884,29 @@ function BuyNegotiationPanel({
   const contract = getContract(save, player.id);
   const marketValue = estimateMarketValue(player);
   const alreadySigned = sellerClubId === save.clubId;
-  const [bidInput, setBidInput] = useState(String(marketValue));
+  const budgetCap = Math.min(
+    save.transferBudget,
+    Math.max(Math.round(marketValue * 2.5), 1_000_000),
+  );
+  const bidStep = niceStep(Math.max(budgetCap, 10_000), 200, 10_000);
+  const bidMin = bidStep;
+  const bidMax = Math.max(
+    bidMin,
+    bidMin + Math.floor((budgetCap - bidMin) / bidStep) * bidStep,
+  );
+  const canBid = save.transferBudget >= bidMin && budgetCap >= bidMin;
+  const [bid, setBid] = useState(() =>
+    canBid ? snapToStep(Math.max(marketValue, bidMin), bidMin, bidMax, bidStep) : bidMin,
+  );
   const [bidResult, setBidResult] = useState<BidResult | null>(null);
   const [agreedFee, setAgreedFee] = useState<number | null>(null);
+  const credibility = bidCredibility(save, player, bid);
+  const credibilityTone =
+    credibility.level === "low"
+      ? { text: "text-red-600 dark:text-red-300", bar: "bg-red-500" }
+      : credibility.level === "close"
+        ? { text: "text-amber-700 dark:text-amber-300", bar: "bg-amber-500" }
+        : { text: "text-primary-700 dark:text-primary-300", bar: "bg-primary-500" };
 
   const submitBid = (fee: number) => {
     const result = submitTransferBid(save, player.id, fee);
@@ -831,37 +965,53 @@ function BuyNegotiationPanel({
         </div>
       ) : (
         <div className="mt-3 space-y-3">
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submitBid(Number(bidInput));
-            }}
-          >
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                Offerta per il cartellino (€)
-              </span>
-              <input
-                type="number"
-                min={0}
-                step={10000}
-                value={bidInput}
-                onChange={(event) => setBidInput(event.target.value)}
-                className="w-44 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-navy-600 dark:bg-navy-700 dark:text-gray-100"
+          {canBid ? (
+            <>
+              <RangeControl
+                label="Offerta per il cartellino"
+                value={bid}
+                min={bidMin}
+                max={bidMax}
+                step={bidStep}
+                onChange={setBid}
+                formatValue={(value) => formatEuro(value)}
               />
-            </label>
-            <button
-              type="submit"
-              className="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
-            >
-              Invia offerta
-            </button>
-          </form>
-          <p className="text-[11px] text-gray-400">
-            Budget disponibile: {formatEuro(save.transferBudget)}. Il club può
-            accettare, controproporre o rifiutare.
-          </p>
+              <div>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide">
+                  <span className="text-gray-500 dark:text-gray-400">
+                    Credibilità dell'offerta
+                  </span>
+                  <span className={credibilityTone.text}>{credibility.label}</span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-navy-700">
+                  <div
+                    className={`h-full rounded-full transition-all ${credibilityTone.bar}`}
+                    style={{ width: `${credibility.percent}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  {credibility.hint}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => submitBid(bid)}
+                  className="rounded-lg bg-primary-500 px-3 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
+                >
+                  Invia offerta
+                </button>
+                <span className="text-[11px] text-gray-400">
+                  Budget disponibile: {formatEuro(save.transferBudget)}
+                </span>
+              </div>
+            </>
+          ) : (
+            <Banner tone="warning">
+              Budget trasferimenti esaurito: non puoi fare un'offerta per questo
+              giocatore.
+            </Banner>
+          )}
 
           {bidResult && (
             <div className="space-y-2">
@@ -882,7 +1032,7 @@ function BuyNegotiationPanel({
                     type="button"
                     onClick={() => {
                       const suggested = bidResult.suggestedFee ?? marketValue;
-                      setBidInput(String(suggested));
+                      setBid(snapToStep(suggested, bidMin, bidMax, bidStep));
                       submitBid(suggested);
                     }}
                     className="rounded-lg border border-amber-400 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-amber-700 transition-colors hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-500/10"

@@ -1,14 +1,16 @@
 /**
  * Local transfer market engine for the Serie A 2026/27 career mode.
  *
- * The rules and formulas are adapted from the old OpenFoot engine:
- * - market value = ovr^2 * age factor (young 900, prime 700, veteran 420)
- * - weekly wage = market value / 210
- * - transfer budget = reputation * 4200, weekly wage budget = reputation * 420
+ * The rules are adapted from the old OpenFoot engine, with a more credible
+ * market curve:
+ * - market value grows steeply with ability, gives a premium to young players
+ *   and high-potential prospects, and drops for veterans
+ * - weekly wage = market value / 340
+ * - transfer budget = reputation^2 * 200000, weekly wage budget = reputation^2 * 9000
  * - contracts end on 30 June
+ * - selling clubs reject low offers, counter close offers and accept fair ones
  *
- * Ratings use the 1-20 scale, so the old 1-99 overall is mapped to
- * currentAbility * 5 and the old 400-800 reputation to reputation * 50.
+ * Ratings use the 1-20 scale.
  */
 import type { PlayerRecord } from "../data/schema";
 import type { Tactics } from "../engine";
@@ -32,6 +34,13 @@ export const SEASON_END_DATE = "2027-06-30";
 export const MIN_SQUAD_AFTER_SALE = 14;
 export const MIN_GOALKEEPERS_AFTER_SALE = 2;
 export const MAX_CONTRACT_YEARS = 5;
+export const TRANSFER_STATE_VERSION = 3;
+
+const VALUE_BASE = 250_000;
+const VALUE_ABILITY_GROWTH = 1.43;
+const WAGE_VALUE_DIVISOR = 340;
+const TRANSFER_BUDGET_FACTOR = 200_000;
+const WAGE_BUDGET_FACTOR = 9_000;
 
 export interface PlayerContractState {
   /** Weekly wage in euros. */
@@ -113,17 +122,47 @@ export function estimatePlayerAge(player: PlayerRecord): number {
   return calculateAge(player.documented.birthDate, SNAPSHOT_DATE) ?? 27;
 }
 
-/** Market value estimate in euros, adapted from the old engine formula. */
+/** Hidden potential estimate, never lower than the current ability. */
+export function estimatePlayerPotential(player: PlayerRecord): number {
+  const potential = player.estimated.hidden?.potential;
+  if (typeof potential !== "number" || !Number.isFinite(potential)) {
+    return player.estimated.currentAbility;
+  }
+  return Math.max(player.estimated.currentAbility, potential);
+}
+
+/**
+ * Market value estimate in euros. Good players cost much more than average
+ * ones, young players and high-potential prospects carry a premium, and
+ * veterans lose value as they age.
+ */
 export function estimateMarketValue(player: PlayerRecord): number {
+  const ability = Math.max(1, player.estimated.currentAbility);
   const age = estimatePlayerAge(player);
-  const ovr99 = player.estimated.currentAbility * 5;
-  const ageFactor = age <= 23 ? 900 : age <= 29 ? 700 : 420;
-  return Math.round(ovr99 * ovr99 * ageFactor);
+  const baseValue = VALUE_BASE * Math.pow(VALUE_ABILITY_GROWTH, ability - 1);
+  const ageFactor =
+    age <= 21
+      ? 2
+      : age <= 23
+        ? 1.85
+        : age <= 25
+          ? 1.6
+          : age <= 27
+            ? 1.35
+            : age <= 29
+              ? 1.05
+              : age <= 31
+                ? 0.65
+                : 0.35;
+  const potentialGap = Math.max(0, estimatePlayerPotential(player) - ability);
+  const potentialFactor = age <= 23 ? Math.min(1.25, 1 + potentialGap * 0.06) : 1;
+  const raw = baseValue * ageFactor * potentialFactor;
+  return Math.max(300_000, roundTo(raw, 50_000));
 }
 
 /** Weekly wage estimate in euros from the market value. */
 export function estimateWage(marketValue: number): number {
-  return Math.max(500, Math.round(marketValue / 210));
+  return Math.max(500, roundTo(marketValue / WAGE_VALUE_DIVISOR, 100));
 }
 
 export function defaultContractFor(player: PlayerRecord): PlayerContractState {
@@ -140,18 +179,24 @@ export function defaultFinancesForClub(clubId: string): {
   transferBudget: number;
   wageBudget: number;
 } {
-  const club = getClub(clubId);
-  const reputation99 = (club?.estimated.reputation ?? 10) * 50;
-  const baseTransferBudget = reputation99 * 4200;
-  const baseWageBudget = reputation99 * 420;
+  const reputation = getClub(clubId)?.estimated.reputation ?? 10;
+  const reputationBase = reputation * reputation;
+  const baseTransferBudget = reputationBase * TRANSFER_BUDGET_FACTOR;
+  const baseWageBudget = reputationBase * WAGE_BUDGET_FACTOR;
   const weeklyBill = getSquadForClub(clubId).reduce(
     (sum, player) => sum + defaultContractFor(player).wage,
     0,
   );
   return {
     transferBudget: baseTransferBudget,
-    wageBudget: Math.max(baseWageBudget, roundTo(weeklyBill * 1.25, 100)),
+    wageBudget: Math.max(baseWageBudget, roundTo(weeklyBill * 1.2, 1000)),
   };
+}
+
+/** Transfer budget of a save created with the old reputation * 210000 rule. */
+function legacyTransferBudget(clubId: string): number {
+  const reputation = getClub(clubId)?.estimated.reputation ?? 10;
+  return reputation * 210_000;
 }
 
 /** Initial transfer state for a new career. */
@@ -162,7 +207,7 @@ export function createTransferStateForCareer(clubId: string): TransferStateField
   }
   const finances = defaultFinancesForClub(clubId);
   return {
-    version: 2,
+    version: TRANSFER_STATE_VERSION,
     transferBudget: finances.transferBudget,
     wageBudget: finances.wageBudget,
     contracts,
@@ -172,11 +217,14 @@ export function createTransferStateForCareer(clubId: string): TransferStateField
   };
 }
 
-/** Fill transfer fields for saves created before the market existed (v1). */
+/**
+ * Fill transfer fields for older saves and migrate old market values to the
+ * current scale. Club moves, contract dates and the transfer log are kept.
+ */
 export function ensureTransferState(save: LocalCareerSave): LocalCareerSave {
   const partial = save as Partial<TransferStateFields> & LocalCareerSave;
   if (
-    partial.version === 2 &&
+    partial.version === TRANSFER_STATE_VERSION &&
     typeof partial.transferBudget === "number" &&
     typeof partial.wageBudget === "number" &&
     partial.contracts &&
@@ -186,30 +234,36 @@ export function ensureTransferState(save: LocalCareerSave): LocalCareerSave {
   ) {
     return save;
   }
-  const contracts: Record<string, PlayerContractState> = {
-    ...(partial.contracts ?? {}),
-  };
+  const contracts: Record<string, PlayerContractState> = {};
   for (const player of getAllPlayers()) {
-    if (!contracts[player.id]) {
-      contracts[player.id] = defaultContractFor(player);
-    }
+    const fresh = defaultContractFor(player);
+    const previous = partial.contracts?.[player.id];
+    contracts[player.id] = previous
+      ? {
+          wage: fresh.wage,
+          contractEnd: previous.contractEnd || fresh.contractEnd,
+          transferListed: previous.transferListed ?? false,
+        }
+      : fresh;
   }
   const finances = defaultFinancesForClub(save.clubId);
+  const oldDefault = legacyTransferBudget(save.clubId);
+  let transferBudget = finances.transferBudget;
+  if (typeof partial.transferBudget === "number") {
+    transferBudget =
+      partial.version === 2 && oldDefault > 0
+        ? Math.round(partial.transferBudget * (finances.transferBudget / oldDefault))
+        : partial.transferBudget;
+  }
   return {
     ...save,
-    version: 2,
-    transferBudget:
-      typeof partial.transferBudget === "number"
-        ? partial.transferBudget
-        : finances.transferBudget,
-    wageBudget:
-      typeof partial.wageBudget === "number"
-        ? partial.wageBudget
-        : finances.wageBudget,
+    version: TRANSFER_STATE_VERSION,
+    transferBudget,
+    wageBudget: finances.wageBudget,
     contracts,
     playerClubs: partial.playerClubs ?? {},
     transferLog: partial.transferLog ?? [],
-    offers: partial.offers ?? [],
+    offers: [],
   };
 }
 
@@ -242,7 +296,11 @@ export function getFreeAgents(save: TransferSaveState): PlayerRecord[] {
   );
 }
 
-/** Minimum fee the selling club accepts, before negotiation. */
+/**
+ * Fee the selling club asks for a player. Key players, long contracts and
+ * small clubs that do not need money push the price up; expiring contracts
+ * make it drop.
+ */
 export function minimumAcceptableFee(
   save: TransferSaveState,
   player: PlayerRecord,
@@ -255,16 +313,85 @@ export function minimumAcceptableFee(
       ? sellerSquad.reduce((sum, item) => sum + item.estimated.currentAbility, 0) /
         sellerSquad.length
       : player.estimated.currentAbility;
-  const keyPremium = clamp(
-    1 + (player.estimated.currentAbility - meanAbility) * 0.05,
-    0.9,
-    1.4,
-  );
+  const ability = player.estimated.currentAbility;
+  const relativeKey = clamp(1 + (ability - meanAbility) * 0.05, 0.92, 1.35);
+  const starFactor = ability >= 16 ? 1.25 : ability >= 14 ? 1.12 : 1;
+  const age = estimatePlayerAge(player);
+  const potentialGap = Math.max(0, estimatePlayerPotential(player) - ability);
+  const prospectFactor = age <= 23 && potentialGap >= 2 ? 1.1 : 1;
+  const keyPremium = Math.min(1.55, relativeKey * starFactor * prospectFactor);
   const contract = getContract(save, player.id);
-  const expiringFactor = isContractExpiring(contract) ? 0.55 : 1;
-  const temperament = 0.92 + (hashString(`${save.careerSeed}:${player.id}:fee`) % 21) / 100;
-  const raw = estimateMarketValue(player) * expiringFactor * keyPremium * temperament;
+  const contractEndYear = Number(contract.contractEnd.slice(0, 4)) || SEASON_END_YEAR;
+  const yearsAfterSeason = contractEndYear - SEASON_END_YEAR;
+  const contractFactor = isContractExpiring(contract)
+    ? 0.55
+    : yearsAfterSeason <= 1
+      ? 1
+      : yearsAfterSeason === 2
+        ? 1.1
+        : 1.2;
+  const sellerReputation = getClub(sellerClubId)?.estimated.reputation ?? 10;
+  const buyerReputation = getClub(save.clubId)?.estimated.reputation ?? 10;
+  const clubFactor = clamp(1 + (sellerReputation - buyerReputation) * 0.01, 0.95, 1.12);
+  const temperament = 0.95 + (hashString(`${save.careerSeed}:${player.id}:fee`) % 16) / 100;
+  const raw =
+    estimateMarketValue(player) * contractFactor * keyPremium * clubFactor * temperament;
   return Math.max(50000, roundTo(raw, 10000));
+}
+
+export interface BidCredibility {
+  /** Fee divided by the selling club's asking fee. */
+  ratio: number;
+  /** Clamped 0-100 value for a progress bar. */
+  percent: number;
+  level: "low" | "close" | "fair" | "strong";
+  label: string;
+  hint: string;
+}
+
+/** How credible a bid looks to the selling club. */
+export function bidCredibility(
+  save: TransferSaveState,
+  player: PlayerRecord,
+  fee: number,
+): BidCredibility {
+  const askingFee = minimumAcceptableFee(save, player);
+  const ratio = askingFee > 0 && Number.isFinite(fee) ? fee / askingFee : 0;
+  const percent = clamp(Math.round(ratio * 100), 0, 100);
+  if (ratio < 0.8) {
+    return {
+      ratio,
+      percent,
+      level: "low",
+      label: "Bassa",
+      hint: "Offerta poco credibile: il club la rifiuterà.",
+    };
+  }
+  if (ratio < 1) {
+    return {
+      ratio,
+      percent,
+      level: "close",
+      label: "Vicina",
+      hint: "Offerta vicina alla richiesta: il club può controproporre.",
+    };
+  }
+  if (ratio < 1.25) {
+    return {
+      ratio,
+      percent,
+      level: "fair",
+      label: "Credibile",
+      hint: "Offerta credibile: il club può accettare.",
+    };
+  }
+  return {
+    ratio,
+    percent,
+    level: "strong",
+    label: "Alta",
+    hint: "Offerta molto alta: il club può accettare.",
+  };
 }
 
 export interface BidResult {
@@ -325,7 +452,7 @@ export function submitTransferBid(
       suggestedFee: null,
     };
   }
-  if (fee >= minimumFee * 0.6) {
+  if (fee >= minimumFee * 0.8) {
     return {
       decision: "counter",
       message: `Il ${sellerName} rifiuta ma chiede ${formatEuro(minimumFee)}.`,
@@ -334,7 +461,7 @@ export function submitTransferBid(
   }
   return {
     decision: "rejected",
-    message: `Il ${sellerName} rifiuta: l'offerta è troppo bassa.`,
+    message: `Il ${sellerName} rifiuta: ${formatEuro(fee)} non è un'offerta credibile per ${player.documented.name}.`,
     suggestedFee: null,
   };
 }
@@ -568,7 +695,7 @@ export function generateIncomingOffers(save: LocalCareerSave): LocalCareerSave {
     const pool = preferred.length > 0 ? preferred : buyers;
     const buyer = pool[hashString(`${seedBase}:buyer`) % pool.length];
     const expiringFactor = isContractExpiring(contract) ? 0.55 : 1;
-    const factor = 0.7 + (hashString(`${seedBase}:fee`) % 45) / 100;
+    const factor = 0.8 + (hashString(`${seedBase}:fee`) % 41) / 100;
     const fee = Math.max(
       25000,
       roundTo(estimateMarketValue(player) * expiringFactor * factor, 10000),
