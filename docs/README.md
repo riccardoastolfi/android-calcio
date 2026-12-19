@@ -28,6 +28,14 @@ Target model and roadmap for moving from the current mixed generated league to i
 
 Schema documentation for external definition files such as `default_names.json` and `default_teams.json`.
 
+### [DATA_SCHEMA.md](DATA_SCHEMA.md)
+
+Schema and JSON/CSV import pipeline for real football datasets: documented vs estimated fields, manifest, validation rules, warnings and engine adapter.
+
+### [DATA_SOURCES.md](DATA_SOURCES.md)
+
+Sources, revisions and licenses for the bundled Serie A 2026/27 dataset, plus the estimation method and known data limits.
+
 ## Legacy
 
 The `legacy/` directory keeps older design references that may still be useful while rebuilding deeper simulation systems for the web runtime.

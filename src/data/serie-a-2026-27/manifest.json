@@ -1,0 +1,883 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "serie-a-2026-27",
+  "name": "Serie A 2026/27",
+  "season": "2026/27",
+  "competition": {
+    "id": "serie-a",
+    "name": "Serie A",
+    "countryCode": "IT",
+    "teamCount": 20,
+    "format": "double-round-robin"
+  },
+  "snapshotDate": "2026-12-18",
+  "licenses": [
+    {
+      "id": "CC-BY-SA-4.0",
+      "name": "Creative Commons Attribution-ShareAlike 4.0 International",
+      "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attributionRequired": true,
+      "shareAlike": true
+    },
+    {
+      "id": "CC0-1.0",
+      "name": "Creative Commons Zero 1.0 Universal",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "shareAlike": false
+    }
+  ],
+  "datasetLicense": {
+    "id": "CC-BY-SA-4.0",
+    "name": "Creative Commons Attribution-ShareAlike 4.0 International",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "Wikipedia contributors (CC BY-SA 4.0) and Wikidata contributors (CC0 1.0)"
+  },
+  "fieldPolicy": [
+    {
+      "entity": "club",
+      "status": "documented",
+      "fields": [
+        "name",
+        "officialName",
+        "abbreviation",
+        "countryCode",
+        "city",
+        "region",
+        "stadium",
+        "stadiumCapacity",
+        "foundedYear",
+        "primaryColor",
+        "secondaryColor",
+        "manager",
+        "leagueId",
+        "season",
+        "previousSeason"
+      ]
+    },
+    {
+      "entity": "club",
+      "status": "estimated",
+      "fields": [
+        "reputation",
+        "squadStrength",
+        "method"
+      ]
+    },
+    {
+      "entity": "player",
+      "status": "documented",
+      "fields": [
+        "name",
+        "birthDate",
+        "nationalityCode",
+        "positions",
+        "positionGroup",
+        "shirtNumber",
+        "foot"
+      ]
+    },
+    {
+      "entity": "player",
+      "status": "estimated",
+      "fields": [
+        "role",
+        "alternateRoles",
+        "currentAbility",
+        "attributes",
+        "hidden",
+        "method"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "wikipedia-serie-a-2026-27",
+      "title": "2026–27 Serie A",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Serie_A",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "competition format",
+        "stadiums",
+        "stadium capacities",
+        "managers",
+        "promoted and relegated clubs"
+      ],
+      "language": "en",
+      "revisionId": "1392096807",
+      "revisionTimestamp": "2026-12-17T18:06:20Z"
+    },
+    {
+      "id": "wikipedia-serie-a-2025-26",
+      "title": "2025–26 Serie A",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2025%E2%80%9326_Serie_A",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "previous season final positions"
+      ],
+      "language": "en",
+      "revisionId": "1391306280",
+      "revisionTimestamp": "2026-12-13T14:27:01Z"
+    },
+    {
+      "id": "wikipedia-serie-b-2025-26",
+      "title": "2025–26 Serie B",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2025%E2%80%9326_Serie_B",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "previous season positions of promoted clubs"
+      ],
+      "language": "en",
+      "revisionId": "1391306276",
+      "revisionTimestamp": "2026-12-13T14:26:58Z"
+    },
+    {
+      "id": "wikipedia-en-atalanta-2026-27",
+      "title": "2026–27 Atalanta BC season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atalanta_BC_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1392152013",
+      "revisionTimestamp": "2026-12-18T00:48:22Z"
+    },
+    {
+      "id": "wikipedia-en-bologna-2026-27",
+      "title": "2026–27 Bologna FC 1909 season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Bologna_FC_1909_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1389096176",
+      "revisionTimestamp": "2026-12-01T20:15:47Z"
+    },
+    {
+      "id": "wikipedia-it-cagliari-2026-2027",
+      "title": "Cagliari Calcio 2026-2027",
+      "publisher": "Wikipedia contributors",
+      "url": "https://it.wikipedia.org/wiki/Cagliari_Calcio_2026-2027",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "it",
+      "revisionId": "153801589",
+      "revisionTimestamp": "2026-12-13T08:36:10Z"
+    },
+    {
+      "id": "wikipedia-en-como-2026-27",
+      "title": "2026–27 Como 1907 season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Como_1907_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391328933",
+      "revisionTimestamp": "2026-12-13T17:55:26Z"
+    },
+    {
+      "id": "wikipedia-en-fiorentina-2026-27",
+      "title": "2026–27 ACF Fiorentina season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_ACF_Fiorentina_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391974699",
+      "revisionTimestamp": "2026-12-17T02:12:19Z"
+    },
+    {
+      "id": "wikipedia-it-frosinone-2026-2027",
+      "title": "Frosinone Calcio 2026-2027",
+      "publisher": "Wikipedia contributors",
+      "url": "https://it.wikipedia.org/wiki/Frosinone_Calcio_2026-2027",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "it",
+      "revisionId": "153830011",
+      "revisionTimestamp": "2026-12-14T22:06:02Z"
+    },
+    {
+      "id": "wikipedia-en-genoa-2026-27",
+      "title": "2026–27 Genoa CFC season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Genoa_CFC_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1388524174",
+      "revisionTimestamp": "2026-11-28T16:06:22Z"
+    },
+    {
+      "id": "wikipedia-en-inter-2026-27",
+      "title": "2026–27 Inter Milan season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Inter_Milan_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391971758",
+      "revisionTimestamp": "2026-12-17T01:49:29Z"
+    },
+    {
+      "id": "wikipedia-en-juventus-2026-27",
+      "title": "2026–27 Juventus FC season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Juventus_FC_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391972163",
+      "revisionTimestamp": "2026-12-17T01:52:11Z"
+    },
+    {
+      "id": "wikipedia-en-lazio-2026-27",
+      "title": "2026–27 SS Lazio season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_SS_Lazio_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391971678",
+      "revisionTimestamp": "2026-12-17T01:48:58Z"
+    },
+    {
+      "id": "wikipedia-it-lecce-2026-2027",
+      "title": "Unione Sportiva Lecce 2026-2027",
+      "publisher": "Wikipedia contributors",
+      "url": "https://it.wikipedia.org/wiki/Unione_Sportiva_Lecce_2026-2027",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "it",
+      "revisionId": "153796713",
+      "revisionTimestamp": "2026-12-12T19:28:43Z"
+    },
+    {
+      "id": "wikipedia-en-milan-2026-27",
+      "title": "2026–27 AC Milan season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_AC_Milan_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391972464",
+      "revisionTimestamp": "2026-12-17T01:54:19Z"
+    },
+    {
+      "id": "wikipedia-en-monza-2026-27",
+      "title": "2026–27 AC Monza season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_AC_Monza_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391542264",
+      "revisionTimestamp": "2026-12-14T22:37:48Z"
+    },
+    {
+      "id": "wikipedia-en-napoli-2026-27",
+      "title": "2026–27 SSC Napoli season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_SSC_Napoli_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1392038769",
+      "revisionTimestamp": "2026-12-17T10:05:09Z"
+    },
+    {
+      "id": "wikipedia-it-parma-2026-2027",
+      "title": "Parma Calcio 1913 2026-2027",
+      "publisher": "Wikipedia contributors",
+      "url": "https://it.wikipedia.org/wiki/Parma_Calcio_1913_2026-2027",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "it",
+      "revisionId": "153824409",
+      "revisionTimestamp": "2026-12-14T14:13:38Z"
+    },
+    {
+      "id": "wikipedia-en-roma-2026-27",
+      "title": "2026–27 AS Roma season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_AS_Roma_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1391972228",
+      "revisionTimestamp": "2026-12-17T01:52:33Z"
+    },
+    {
+      "id": "wikipedia-it-sassuolo-2026-2027",
+      "title": "Unione Sportiva Sassuolo Calcio 2026-2027",
+      "publisher": "Wikipedia contributors",
+      "url": "https://it.wikipedia.org/wiki/Unione_Sportiva_Sassuolo_Calcio_2026-2027",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "it",
+      "revisionId": "153796705",
+      "revisionTimestamp": "2026-12-12T19:27:26Z"
+    },
+    {
+      "id": "wikipedia-it-torino-2026-2027",
+      "title": "Torino Football Club 2026-2027",
+      "publisher": "Wikipedia contributors",
+      "url": "https://it.wikipedia.org/wiki/Torino_Football_Club_2026-2027",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "it",
+      "revisionId": "153814578",
+      "revisionTimestamp": "2026-12-13T20:58:17Z"
+    },
+    {
+      "id": "wikipedia-it-udinese-2026-2027",
+      "title": "Udinese Calcio 2026-2027",
+      "publisher": "Wikipedia contributors",
+      "url": "https://it.wikipedia.org/wiki/Udinese_Calcio_2026-2027",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "it",
+      "revisionId": "153791815",
+      "revisionTimestamp": "2026-12-12T12:45:55Z"
+    },
+    {
+      "id": "wikipedia-en-venezia-2026-27",
+      "title": "2026–27 Venezia FC season",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Venezia_FC_season",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "first-team squad",
+        "shirt numbers",
+        "positions",
+        "nationalities",
+        "birth dates (when present in squad table)"
+      ],
+      "language": "en",
+      "revisionId": "1388524131",
+      "revisionTimestamp": "2026-11-28T16:06:02Z"
+    },
+    {
+      "id": "wikipedia-en-club-atalanta",
+      "title": "Atalanta BC",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Atalanta_BC",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1387956554",
+      "revisionTimestamp": "2026-11-26T04:25:13Z"
+    },
+    {
+      "id": "wikipedia-en-club-bologna",
+      "title": "Bologna FC 1909",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Bologna_FC_1909",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1389254001",
+      "revisionTimestamp": "2026-12-02T17:37:38Z"
+    },
+    {
+      "id": "wikipedia-en-club-cagliari",
+      "title": "Cagliari Calcio",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Cagliari_Calcio",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1391853254",
+      "revisionTimestamp": "2026-12-16T08:53:09Z"
+    },
+    {
+      "id": "wikipedia-en-club-como",
+      "title": "Como 1907",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Como_1907",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1390056873",
+      "revisionTimestamp": "2026-12-07T06:36:43Z"
+    },
+    {
+      "id": "wikipedia-en-club-fiorentina",
+      "title": "ACF Fiorentina",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/ACF_Fiorentina",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1390299451",
+      "revisionTimestamp": "2026-12-08T17:55:36Z"
+    },
+    {
+      "id": "wikipedia-en-club-frosinone",
+      "title": "Frosinone Calcio",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Frosinone_Calcio",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1387971662",
+      "revisionTimestamp": "2026-11-26T05:39:15Z"
+    },
+    {
+      "id": "wikipedia-en-club-genoa",
+      "title": "Genoa CFC",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Genoa_CFC",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1390644642",
+      "revisionTimestamp": "2026-12-10T09:03:17Z"
+    },
+    {
+      "id": "wikipedia-en-club-inter",
+      "title": "Inter Milan",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Inter_Milan",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1391352744",
+      "revisionTimestamp": "2026-12-13T20:56:22Z"
+    },
+    {
+      "id": "wikipedia-en-club-juventus",
+      "title": "Juventus FC",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Juventus_FC",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1392111399",
+      "revisionTimestamp": "2026-12-17T19:58:31Z"
+    },
+    {
+      "id": "wikipedia-en-club-lazio",
+      "title": "SS Lazio",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/SS_Lazio",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1391539484",
+      "revisionTimestamp": "2026-12-14T22:16:20Z"
+    },
+    {
+      "id": "wikipedia-en-club-lecce",
+      "title": "US Lecce",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/US_Lecce",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1392017595",
+      "revisionTimestamp": "2026-12-17T07:29:44Z"
+    },
+    {
+      "id": "wikipedia-en-club-milan",
+      "title": "AC Milan",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/AC_Milan",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1392100804",
+      "revisionTimestamp": "2026-12-17T18:40:30Z"
+    },
+    {
+      "id": "wikipedia-en-club-monza",
+      "title": "AC Monza",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/AC_Monza",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1389856836",
+      "revisionTimestamp": "2026-12-06T02:52:15Z"
+    },
+    {
+      "id": "wikipedia-en-club-napoli",
+      "title": "SSC Napoli",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/SSC_Napoli",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1388858204",
+      "revisionTimestamp": "2026-11-30T14:42:15Z"
+    },
+    {
+      "id": "wikipedia-en-club-parma",
+      "title": "Parma Calcio 1913",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Parma_Calcio_1913",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1390583929",
+      "revisionTimestamp": "2026-12-10T02:39:37Z"
+    },
+    {
+      "id": "wikipedia-en-club-roma",
+      "title": "AS Roma",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/AS_Roma",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1391527184",
+      "revisionTimestamp": "2026-12-14T20:45:01Z"
+    },
+    {
+      "id": "wikipedia-en-club-sassuolo",
+      "title": "US Sassuolo Calcio",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/US_Sassuolo_Calcio",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1387972292",
+      "revisionTimestamp": "2026-11-26T05:42:27Z"
+    },
+    {
+      "id": "wikipedia-en-club-torino",
+      "title": "Torino FC",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Torino_FC",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1391389282",
+      "revisionTimestamp": "2026-12-14T01:11:43Z"
+    },
+    {
+      "id": "wikipedia-en-club-udinese",
+      "title": "Udinese Calcio",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Udinese_Calcio",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1392107134",
+      "revisionTimestamp": "2026-12-17T19:24:44Z"
+    },
+    {
+      "id": "wikipedia-en-club-venezia",
+      "title": "Venezia FC",
+      "publisher": "Wikipedia contributors",
+      "url": "https://en.wikipedia.org/wiki/Venezia_FC",
+      "licenseId": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "official name",
+        "founded year",
+        "club colours"
+      ],
+      "language": "en",
+      "revisionId": "1388100499",
+      "revisionTimestamp": "2026-11-26T16:14:28Z"
+    },
+    {
+      "id": "wikidata",
+      "title": "Wikidata",
+      "publisher": "Wikidata contributors",
+      "url": "https://www.wikidata.org/",
+      "licenseId": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "retrievedAt": "2026-12-18",
+      "usedFor": [
+        "birth dates for players whose season-page squad list has no date"
+      ]
+    }
+  ],
+  "notes": [
+    "Documented fields are taken from the cited Wikipedia and Wikidata revisions retrieved on 2026-12-18.",
+    "All player roles, current ability values, attributes and hidden attributes are deterministic estimates (method heuristic-v1), not official ratings.",
+    "Squads are the first-team lists on the 2026/27 club season pages at the cited revisions; two Juventus youth players without a documented position were omitted.",
+    "25 players have no birthDate because their season page has no date and no Wikidata item with a date was found.",
+    "Sassuolo's source page lists shirt number 15 for two players (Duje Caleta-Car and Edoardo Pieragnolo); both are kept as documented."
+  ]
+}

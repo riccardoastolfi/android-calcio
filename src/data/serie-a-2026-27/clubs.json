@@ -1,0 +1,702 @@
+[
+  {
+    "id": "atalanta",
+    "documented": {
+      "name": "Atalanta",
+      "officialName": "Atalanta Bergamasca Calcio S.p.A.",
+      "abbreviation": "ATA",
+      "countryCode": "IT",
+      "city": "Bergamo",
+      "region": "Lombardy",
+      "stadium": "New Balance Arena",
+      "stadiumCapacity": 23439,
+      "foundedYear": 1907,
+      "primaryColor": "#000000",
+      "secondaryColor": "#1E71B8",
+      "manager": "Maurizio Sarri",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 7,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 16,
+      "squadStrength": 13.4,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-atalanta-2026-27",
+      "wikipedia-en-club-atalanta",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "bologna",
+    "documented": {
+      "name": "Bologna",
+      "officialName": "Bologna Football Club 1909 S.p.A.",
+      "abbreviation": "BOL",
+      "countryCode": "IT",
+      "city": "Bologna",
+      "region": "Emilia-Romagna",
+      "stadium": "Stadio Renato Dall'Ara",
+      "stadiumCapacity": 38279,
+      "foundedYear": 1909,
+      "primaryColor": "#00003C",
+      "secondaryColor": "#A22639",
+      "manager": "Raffaele Palladino",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 8,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 15,
+      "squadStrength": 12.3,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-bologna-2026-27",
+      "wikipedia-en-club-bologna",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "cagliari",
+    "documented": {
+      "name": "Cagliari",
+      "officialName": "Cagliari Calcio S.p.A.",
+      "abbreviation": "CAG",
+      "countryCode": "IT",
+      "city": "Cagliari",
+      "region": "Sardinia",
+      "stadium": "Unipol Domus",
+      "stadiumCapacity": 16416,
+      "foundedYear": 1920,
+      "primaryColor": "#022249",
+      "secondaryColor": "#FF0000",
+      "manager": "Fabio Pisacane",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 14,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 12,
+      "squadStrength": 10.2,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-it-cagliari-2026-2027",
+      "wikipedia-en-club-cagliari",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "como",
+    "documented": {
+      "name": "Como",
+      "officialName": "Como 1907 S.r.l.",
+      "abbreviation": "COM",
+      "countryCode": "IT",
+      "city": "Como",
+      "region": "Lombardy",
+      "stadium": "Stadio Giuseppe Sinigaglia",
+      "stadiumCapacity": 13602,
+      "foundedYear": 1907,
+      "primaryColor": "#215AAE",
+      "secondaryColor": "#FFFFFF",
+      "manager": "Cesc Fàbregas",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 4,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 16,
+      "squadStrength": 12.5,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-como-2026-27",
+      "wikipedia-en-club-como",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "fiorentina",
+    "documented": {
+      "name": "Fiorentina",
+      "officialName": "Associazione Calcio Firenze Fiorentina S.r.l.",
+      "abbreviation": "FIO",
+      "countryCode": "IT",
+      "city": "Florence",
+      "region": "Tuscany",
+      "stadium": "Stadio Artemio Franchi",
+      "stadiumCapacity": 43118,
+      "foundedYear": 1926,
+      "primaryColor": "#552A79",
+      "secondaryColor": "#FFFFFF",
+      "manager": "Paolo Vanoli",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 15,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 14,
+      "squadStrength": 11.8,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-fiorentina-2026-27",
+      "wikipedia-en-club-fiorentina",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "frosinone",
+    "documented": {
+      "name": "Frosinone",
+      "officialName": "Frosinone Calcio S.r.l.",
+      "abbreviation": "FRO",
+      "countryCode": "IT",
+      "city": "Frosinone",
+      "region": "Lazio",
+      "stadium": "Stadio Benito Stirpe",
+      "stadiumCapacity": 16227,
+      "foundedYear": 1928,
+      "primaryColor": "#F5D661",
+      "secondaryColor": "#0055A4",
+      "manager": "Massimiliano Alvini",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-b",
+        "position": 2,
+        "promoted": true
+      }
+    },
+    "estimated": {
+      "reputation": 10,
+      "squadStrength": 9.7,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-it-frosinone-2026-2027",
+      "wikipedia-en-club-frosinone",
+      "wikipedia-serie-b-2025-26"
+    ]
+  },
+  {
+    "id": "genoa",
+    "documented": {
+      "name": "Genoa",
+      "officialName": "Genoa Cricket and Football Club S.p.A.",
+      "abbreviation": "GEN",
+      "countryCode": "IT",
+      "city": "Genoa",
+      "region": "Liguria",
+      "stadium": "Stadio Luigi Ferraris",
+      "stadiumCapacity": 33205,
+      "foundedYear": 1893,
+      "primaryColor": "#B20000",
+      "secondaryColor": "#000040",
+      "manager": "Daniele De Rossi",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 16,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 13,
+      "squadStrength": 10.6,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-genoa-2026-27",
+      "wikipedia-en-club-genoa",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "inter",
+    "documented": {
+      "name": "Inter",
+      "officialName": "Football Club Internazionale Milano S.p.A.",
+      "abbreviation": "INT",
+      "countryCode": "IT",
+      "city": "Milan",
+      "region": "Lombardy",
+      "stadium": "Stadio Giuseppe Meazza",
+      "stadiumCapacity": 75710,
+      "foundedYear": 1908,
+      "primaryColor": "#0068A8",
+      "secondaryColor": "#000000",
+      "manager": "Cristian Chivu",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 1,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 19,
+      "squadStrength": 14.8,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-inter-2026-27",
+      "wikipedia-en-club-inter",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "juventus",
+    "documented": {
+      "name": "Juventus",
+      "officialName": "Juventus Football Club S.p.A.",
+      "abbreviation": "JUV",
+      "countryCode": "IT",
+      "city": "Turin",
+      "region": "Piedmont",
+      "stadium": "Allianz Stadium",
+      "stadiumCapacity": 41507,
+      "foundedYear": 1897,
+      "primaryColor": "#FFFFFF",
+      "secondaryColor": "#000000",
+      "manager": "Luciano Spalletti",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 6,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 17,
+      "squadStrength": 13.8,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-juventus-2026-27",
+      "wikipedia-en-club-juventus",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "lazio",
+    "documented": {
+      "name": "Lazio",
+      "officialName": "Società Sportiva Lazio S.p.A.",
+      "abbreviation": "LAZ",
+      "countryCode": "IT",
+      "city": "Rome",
+      "region": "Lazio",
+      "stadium": "Stadio Olimpico",
+      "stadiumCapacity": 70634,
+      "foundedYear": 1900,
+      "primaryColor": "#88BFF7",
+      "secondaryColor": "#FFFFFF",
+      "manager": "Gennaro Gattuso",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 9,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 15,
+      "squadStrength": 12.5,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-lazio-2026-27",
+      "wikipedia-en-club-lazio",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "lecce",
+    "documented": {
+      "name": "Lecce",
+      "officialName": "Unione Sportiva Lecce S.p.A.",
+      "abbreviation": "LEC",
+      "countryCode": "IT",
+      "city": "Lecce",
+      "region": "Apulia",
+      "stadium": "Stadio Via del Mare-Ettore Giardiniero",
+      "stadiumCapacity": 30354,
+      "foundedYear": 1908,
+      "primaryColor": "#FFFF00",
+      "secondaryColor": "#000055",
+      "manager": "Eusebio Di Francesco",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 17,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 11,
+      "squadStrength": 10.2,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-it-lecce-2026-2027",
+      "wikipedia-en-club-lecce",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "milan",
+    "documented": {
+      "name": "Milan",
+      "officialName": "Associazione Calcio Milan S.p.A.",
+      "abbreviation": "MIL",
+      "countryCode": "IT",
+      "city": "Milan",
+      "region": "Lombardy",
+      "stadium": "San Siro",
+      "stadiumCapacity": 75710,
+      "foundedYear": 1899,
+      "primaryColor": "#FB090B",
+      "secondaryColor": "#000000",
+      "manager": "Rúben Amorim",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 5,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 17,
+      "squadStrength": 13.7,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-milan-2026-27",
+      "wikipedia-en-club-milan",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "monza",
+    "documented": {
+      "name": "Monza",
+      "officialName": "Associazione Calcio Monza S.p.A.",
+      "abbreviation": "MON",
+      "countryCode": "IT",
+      "city": "Monza",
+      "region": "Lombardy",
+      "stadium": "Stadio Brianteo",
+      "stadiumCapacity": 17102,
+      "foundedYear": 1912,
+      "primaryColor": "#FF0000",
+      "secondaryColor": "#FFFFFF",
+      "manager": "Ivan Jurić",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-b",
+        "position": 3,
+        "promoted": true
+      }
+    },
+    "estimated": {
+      "reputation": 11,
+      "squadStrength": 9.6,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-monza-2026-27",
+      "wikipedia-en-club-monza",
+      "wikipedia-serie-b-2025-26"
+    ]
+  },
+  {
+    "id": "napoli",
+    "documented": {
+      "name": "Napoli",
+      "officialName": "Società Sportiva Calcio Napoli S.p.A.",
+      "abbreviation": "NAP",
+      "countryCode": "IT",
+      "city": "Naples",
+      "region": "Campania",
+      "stadium": "Stadio Diego Armando Maradona",
+      "stadiumCapacity": 54732,
+      "foundedYear": 1926,
+      "primaryColor": "#5F8EE6",
+      "secondaryColor": "#FFFFFF",
+      "manager": "Massimiliano Allegri",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 2,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 18,
+      "squadStrength": 14.7,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-napoli-2026-27",
+      "wikipedia-en-club-napoli",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "parma",
+    "documented": {
+      "name": "Parma",
+      "officialName": "Parma Calcio 1913 S.r.l.",
+      "abbreviation": "PAR",
+      "countryCode": "IT",
+      "city": "Parma",
+      "region": "Emilia-Romagna",
+      "stadium": "Stadio Ennio Tardini",
+      "stadiumCapacity": 22352,
+      "foundedYear": 1913,
+      "primaryColor": "#FFD700",
+      "secondaryColor": "#0055A4",
+      "manager": "Alberto Gilardino",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 13,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 12,
+      "squadStrength": 10.5,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-it-parma-2026-2027",
+      "wikipedia-en-club-parma",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "roma",
+    "documented": {
+      "name": "Roma",
+      "officialName": "Associazione Sportiva Roma S.p.A.",
+      "abbreviation": "ROM",
+      "countryCode": "IT",
+      "city": "Rome",
+      "region": "Lazio",
+      "stadium": "Stadio Olimpico",
+      "stadiumCapacity": 70634,
+      "foundedYear": 1927,
+      "primaryColor": "#980729",
+      "secondaryColor": "#F0BC42",
+      "manager": "Gian Piero Gasperini",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 3,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 17,
+      "squadStrength": 13.9,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-roma-2026-27",
+      "wikipedia-en-club-roma",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "sassuolo",
+    "documented": {
+      "name": "Sassuolo",
+      "officialName": "Unione Sportiva Sassuolo Calcio S.r.l.",
+      "abbreviation": "SAS",
+      "countryCode": "IT",
+      "city": "Sassuolo",
+      "region": "Emilia-Romagna",
+      "stadium": "Mapei Stadium – Città del Tricolore",
+      "stadiumCapacity": 21515,
+      "foundedYear": 1920,
+      "primaryColor": "#00A746",
+      "secondaryColor": "#000000",
+      "manager": "Roberto D'Aversa",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 11,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 12,
+      "squadStrength": 11.2,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-it-sassuolo-2026-2027",
+      "wikipedia-en-club-sassuolo",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "torino",
+    "documented": {
+      "name": "Torino",
+      "officialName": "Torino Football Club S.p.A.",
+      "abbreviation": "TOR",
+      "countryCode": "IT",
+      "city": "Turin",
+      "region": "Piedmont",
+      "stadium": "Stadio Olimpico Grande Torino",
+      "stadiumCapacity": 28177,
+      "foundedYear": 1906,
+      "primaryColor": "#65001B",
+      "secondaryColor": "#FFFFFF",
+      "manager": "Ignazio Abate",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 12,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 13,
+      "squadStrength": 11.2,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-it-torino-2026-2027",
+      "wikipedia-en-club-torino",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "udinese",
+    "documented": {
+      "name": "Udinese",
+      "officialName": "Udinese Calcio S.p.A.",
+      "abbreviation": "UDI",
+      "countryCode": "IT",
+      "city": "Udine",
+      "region": "Friuli-Venezia Giulia",
+      "stadium": "Bluenergy Stadium",
+      "stadiumCapacity": 25132,
+      "foundedYear": 1896,
+      "primaryColor": "#000000",
+      "secondaryColor": "#FFFFFF",
+      "manager": "Paolo Zanetti",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-a",
+        "position": 10,
+        "promoted": false
+      }
+    },
+    "estimated": {
+      "reputation": 13,
+      "squadStrength": 11.2,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-it-udinese-2026-2027",
+      "wikipedia-en-club-udinese",
+      "wikipedia-serie-a-2025-26"
+    ]
+  },
+  {
+    "id": "venezia",
+    "documented": {
+      "name": "Venezia",
+      "officialName": "Venezia Football Club S.r.l.",
+      "abbreviation": "VEN",
+      "countryCode": "IT",
+      "city": "Venice",
+      "region": "Veneto",
+      "stadium": "Stadio Pier Luigi Penzo",
+      "stadiumCapacity": 12048,
+      "foundedYear": 1907,
+      "primaryColor": "#000000",
+      "secondaryColor": "#FF7F00",
+      "manager": "Davide Nicola",
+      "leagueId": "serie-a",
+      "season": "2026/27",
+      "previousSeason": {
+        "competitionId": "serie-b",
+        "position": 1,
+        "promoted": true
+      }
+    },
+    "estimated": {
+      "reputation": 10,
+      "squadStrength": 9.8,
+      "method": "heuristic-v1"
+    },
+    "sourceIds": [
+      "wikipedia-serie-a-2026-27",
+      "wikipedia-en-venezia-2026-27",
+      "wikipedia-en-club-venezia",
+      "wikipedia-serie-b-2025-26"
+    ]
+  }
+]
