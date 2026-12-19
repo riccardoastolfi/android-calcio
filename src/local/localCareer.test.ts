@@ -123,6 +123,7 @@ describe("local Serie A season", () => {
       result,
       created.homeInput,
       created.awayInput,
+      true,
     );
     expect({ ...otherResults, [userFixture.id]: stored }).toEqual(full.results);
   });

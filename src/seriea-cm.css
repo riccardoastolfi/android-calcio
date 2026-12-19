@@ -1078,6 +1078,63 @@
   vertical-align: -1px;
 }
 
+.cm-red-card-icon {
+  display: inline-block;
+  width: 8px;
+  height: 11px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #e0604f, #9c2318);
+  border: 1px solid #4f100b;
+  vertical-align: -1px;
+}
+
+/* ---------- Player ratings ---------- */
+
+.cm-votes-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.cm-votes-team-name {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cm-yellow);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+.cm-vote {
+  display: inline-flex;
+  min-width: 34px;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #8fa878;
+  background: rgba(18, 42, 14, 0.75);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #e9f2d9;
+}
+
+.cm-vote.is-top {
+  border-color: #ffe36a;
+  background: linear-gradient(180deg, #ffe98b, #c89a24);
+  color: #2a1f03;
+  text-shadow: none;
+}
+
+.cm-vote.is-low {
+  border-color: #b8453a;
+  background: linear-gradient(180deg, #8f3a30, #5e1e17);
+  color: #ffe6e1;
+}
+
+.cm-vote-mvp {
+  margin-left: 3px;
+  color: var(--cm-yellow);
+  font-size: 11px;
+}
+
 /* ---------- Landing ---------- */
 
 .cm-landing {

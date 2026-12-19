@@ -18,11 +18,26 @@ export interface LocalScorer {
   extraMinute: number;
 }
 
+/** Player rating line stored for the user's own match. */
+export interface StoredPlayerRating {
+  playerId: string;
+  teamId: string;
+  started: boolean;
+  minutes: number;
+  rating: number;
+  goals: number;
+  assists: number;
+  yellowCards: number;
+  redCards: number;
+}
+
 /** Compact match result stored in a local career save. */
 export interface StoredMatchResult {
   homeGoals: number;
   awayGoals: number;
   scorers: LocalScorer[];
+  /** Player ratings of the user's match (older saves may not have them). */
+  players?: StoredPlayerRating[];
 }
 
 export interface StandingRow {

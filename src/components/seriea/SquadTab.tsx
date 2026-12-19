@@ -11,7 +11,12 @@ import {
   type DisciplineState,
   type PlayerDiscipline,
 } from "../../local/discipline";
-import { estimateMarketValue, formatEuro } from "../../local/transfers";
+import {
+  estimateMarketValue,
+  estimateWage,
+  formatEuro,
+  type PlayerContractState,
+} from "../../local/transfers";
 import {
   ATTRIBUTE_GROUPS,
   ATTRIBUTE_LABELS,
@@ -26,6 +31,7 @@ interface SquadTabProps {
   clubId: string;
   playerClubs?: PlayerClubOverrides;
   discipline?: DisciplineState;
+  contracts?: Record<string, PlayerContractState>;
 }
 
 type SquadFilter = "ALL" | PositionGroup;
@@ -34,6 +40,7 @@ export default function SquadTab({
   clubId,
   playerClubs,
   discipline,
+  contracts,
 }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [filter, setFilter] = useState<SquadFilter>("ALL");
@@ -43,7 +50,151 @@ export default function SquadTab({
       ? squad
       : squad.filter((player) => player.documented.positionGroup === filter);
 
+  const ages = squad
+    .map((player) => getPlayerAge(player))
+    .filter((age): age is number => age !== undefined);
+  const averageAge =
+    ages.length > 0 ? ages.reduce((sum, age) => sum + age, 0) / ages.length : null;
+  const averageAbility =
+    squad.length > 0
+      ? squad.reduce((sum, player) => sum + player.estimated.currentAbility, 0) /
+        squad.length
+      : 0;
+  const bestPlayer = squad.reduce<PlayerRecord | null>((best, player) => {
+    if (!best) return player;
+    return player.estimated.currentAbility > best.estimated.currentAbility
+      ? player
+      : best;
+  }, null);
+  const totalValue = squad.reduce(
+    (sum, player) => sum + estimateMarketValue(player),
+    0,
+  );
+  const totalWage = squad.reduce(
+    (sum, player) =>
+      sum +
+      (contracts?.[player.id]?.wage ??
+        estimateWage(estimateMarketValue(player))),
+    0,
+  );
+  const foreignCount = squad.filter(
+    (player) => player.documented.nationalityCode !== "ITA",
+  ).length;
+  const nationalityCount = new Set(
+    squad.map((player) => player.documented.nationalityCode),
+  ).size;
+  const suspendedCount = squad.filter(
+    (player) => getPlayerDiscipline(discipline, player.id).suspendedMatches > 0,
+  ).length;
+  const warnedCount = squad.filter((player) => {
+    const entry = getPlayerDiscipline(discipline, player.id);
+    return (
+      entry.suspendedMatches === 0 &&
+      entry.yellowCards === YELLOW_SUSPENSION_THRESHOLD - 1
+    );
+  }).length;
+  const groupRows = POSITION_GROUP_ORDER.map((group) => {
+    const players = squad.filter(
+      (player) => player.documented.positionGroup === group,
+    );
+    const groupAges = players
+      .map((player) => getPlayerAge(player))
+      .filter((age): age is number => age !== undefined);
+    return {
+      group,
+      count: players.length,
+      avgAge:
+        groupAges.length > 0
+          ? groupAges.reduce((sum, age) => sum + age, 0) / groupAges.length
+          : null,
+      avgAbility:
+        players.length > 0
+          ? players.reduce(
+              (sum, player) => sum + player.estimated.currentAbility,
+              0,
+            ) / players.length
+          : 0,
+      value: players.reduce(
+        (sum, player) => sum + estimateMarketValue(player),
+        0,
+      ),
+    };
+  });
+
   return (
+    <>
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        Statistiche squadra <small>{squad.length} in rosa · stime del progetto</small>
+      </div>
+      <div className="cm-panel-body space-y-2.5">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <SquadStatCard
+            label="Età media"
+            value={averageAge !== null ? `${averageAge.toFixed(1)} anni` : "–"}
+            detail={`${ages.length}/${squad.length} con età nota`}
+          />
+          <SquadStatCard
+            label="Abilità media"
+            value={`${averageAbility.toFixed(1)}/20`}
+            detail={
+              bestPlayer
+                ? `Migliore: ${bestPlayer.documented.name} (${bestPlayer.estimated.currentAbility})`
+                : "–"
+            }
+          />
+          <SquadStatCard
+            label="Valore rosa"
+            value={formatEuro(totalValue)}
+            detail={`Media ${formatEuro(squad.length > 0 ? totalValue / squad.length : 0)}`}
+          />
+          <SquadStatCard
+            label="Monte ingaggi"
+            value={`${formatEuro(totalWage)}/sett`}
+            detail={`Media ${formatEuro(squad.length > 0 ? totalWage / squad.length : 0)}/sett`}
+          />
+          <SquadStatCard
+            label="Stranieri"
+            value={`${foreignCount}`}
+            detail={`${nationalityCount} nazionalità in rosa`}
+          />
+          <SquadStatCard
+            label="Disponibili"
+            value={`${squad.length - suspendedCount}`}
+            detail={`${suspendedCount} squalificati · ${warnedCount} in diffida`}
+          />
+        </div>
+        <div className="cm-table-wrap">
+          <table className="cm-table" style={{ minWidth: 460 }}>
+            <thead>
+              <tr>
+                <th>Reparto</th>
+                <th className="cm-center">Giocatori</th>
+                <th className="cm-center">Età media</th>
+                <th className="cm-center">Abilità media</th>
+                <th className="cm-num">Valore</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groupRows.map((row) => (
+                <tr key={row.group}>
+                  <td>{POSITION_GROUP_LABELS[row.group]}</td>
+                  <td className="cm-center">{row.count}</td>
+                  <td className="cm-center">
+                    {row.avgAge !== null ? row.avgAge.toFixed(1) : "–"}
+                  </td>
+                  <td className="cm-center">
+                    {row.count > 0 ? `${row.avgAbility.toFixed(1)}/20` : "–"}
+                  </td>
+                  <td className="cm-num">{formatEuro(row.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section className="cm-panel">
       <div className="cm-panel-head">
         Squadra — Giocatori{" "}
@@ -190,6 +341,25 @@ export default function SquadTab({
         </table>
       </div>
     </section>
+    </>
+  );
+}
+
+function SquadStatCard({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+}) {
+  return (
+    <div className="cm-statcard">
+      <p className="cm-stat-label">{label}</p>
+      <p className="cm-stat-value">{value}</p>
+      <p className="cm-stat-detail">{detail}</p>
+    </div>
   );
 }
 

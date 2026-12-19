@@ -52,6 +52,7 @@ import {
   totalMatchdaysOf,
   type LocalFixture,
   type StoredMatchResult,
+  type StoredPlayerRating,
 } from "../local/fixtures";
 import {
   createLocalId,
@@ -82,6 +83,7 @@ interface LiveMatchState {
   awayInput: SimTeamInput;
   userClubId: string;
   message: string | null;
+  playerRatings: StoredPlayerRating[];
 }
 
 const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
@@ -234,6 +236,7 @@ export default function SerieASeason() {
         awayInput: created.awayInput,
         userClubId: current.clubId,
         message: null,
+        playerRatings: [],
       });
     } catch (error) {
       console.error("[serie-a] Match simulation failed:", error);
@@ -268,6 +271,7 @@ export default function SerieASeason() {
       fullResult,
       current.homeInput,
       current.awayInput,
+      true,
     );
     const matchday = current.matchday;
     setSaves((previous) =>
@@ -312,6 +316,7 @@ export default function SerieASeason() {
       snapshot: getMatchSnapshot(current.session),
       userPlayers: getMatchTeamPlayers(current.session, current.userClubId),
       message: null,
+      playerRatings: userStored.players ?? [],
     });
   };
 
@@ -476,6 +481,7 @@ export default function SerieASeason() {
               clubId={activeSave.clubId}
               playerClubs={activeSave.playerClubs}
               discipline={activeSave.discipline}
+              contracts={activeSave.contracts}
             />
           )}
 
@@ -507,6 +513,7 @@ export default function SerieASeason() {
                 userClubId={liveMatch.userClubId}
                 userPlayers={liveMatch.userPlayers}
                 message={liveMatch.message}
+                playerRatings={liveMatch.playerRatings}
                 suspendedNext={suspendedNext}
                 onSubstitute={handleSubstitute}
                 onPlaySecondHalf={handlePlaySecondHalf}

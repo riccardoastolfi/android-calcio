@@ -1,6 +1,7 @@
 import type {
   MatchEvent,
   MatchResult,
+  PlayerMatchStats,
   ShotSituation,
   TeamMatchStats,
 } from "../../engine";
@@ -19,9 +20,11 @@ import {
   fixturesForMatchday,
   type LocalFixture,
   type StoredMatchResult,
+  type StoredPlayerRating,
 } from "../../local/fixtures";
 import type { LocalCareerSave } from "../../local/storage";
 import ClubBadge from "./ClubBadge";
+import PlayerRatings from "./PlayerRatings";
 import { formatMinute } from "./helpers";
 
 interface MatchdayTabProps {
@@ -57,6 +60,24 @@ const STAT_ROWS: readonly { label: string; value: (stats: TeamMatchStats) => str
   { label: "Ammonizioni", value: (stats) => `${stats.yellowCards}` },
   { label: "Espulsioni", value: (stats) => `${stats.redCards}` },
 ];
+
+function ratingsFromPlayers(
+  players: Record<string, PlayerMatchStats>,
+): StoredPlayerRating[] {
+  return Object.values(players)
+    .filter((entry) => entry.minutes > 0)
+    .map((entry) => ({
+      playerId: entry.playerId,
+      teamId: entry.teamId,
+      started: entry.started,
+      minutes: entry.minutes,
+      rating: entry.rating,
+      goals: entry.goals,
+      assists: entry.assists,
+      yellowCards: entry.yellowCards,
+      redCards: entry.redCards,
+    }));
+}
 
 function describeEvent(event: MatchEvent): string | null {
   switch (event.type) {
@@ -326,12 +347,19 @@ export default function MatchdayTab({
           </section>
 
           {lastUserFixture && lastUserResult && lastDetail && (
-            <UserMatchDetail
-              save={save}
-              fixture={lastUserFixture}
-              result={lastUserResult}
-              detail={lastDetail}
-            />
+            <>
+              <UserMatchDetail
+                save={save}
+                fixture={lastUserFixture}
+                result={lastUserResult}
+                detail={lastDetail}
+              />
+              <UserMatchRatings
+                fixture={lastUserFixture}
+                detail={lastDetail}
+                result={lastUserResult}
+              />
+            </>
           )}
 
           {lastUserFixture &&
@@ -363,6 +391,26 @@ export default function MatchdayTab({
                       </li>
                     ))}
                   </ul>
+                </div>
+              </section>
+            )}
+
+          {lastUserFixture &&
+            lastUserResult &&
+            !lastDetail &&
+            lastUserResult.players &&
+            lastUserResult.players.length > 0 && (
+              <section className="cm-panel">
+                <div className="cm-panel-head">
+                  Voti giocatori <small>stime del motore</small>
+                </div>
+                <div className="cm-panel-body">
+                  <PlayerRatings
+                    ratings={lastUserResult.players}
+                    homeId={lastUserFixture.homeId}
+                    awayId={lastUserFixture.awayId}
+                    userClubId={save.clubId}
+                  />
                 </div>
               </section>
             )}
@@ -508,6 +556,36 @@ function UserMatchDetail({ save, fixture, result, detail }: UserMatchDetailProps
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
+  );
+}
+
+function UserMatchRatings({
+  fixture,
+  detail,
+  result,
+}: {
+  fixture: LocalFixture;
+  detail: MatchResult;
+  result: StoredMatchResult;
+}) {
+  const ratings =
+    result.players && result.players.length > 0
+      ? result.players
+      : ratingsFromPlayers(detail.players);
+  if (ratings.length === 0) return null;
+  return (
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        Voti giocatori <small>stime del motore</small>
+      </div>
+      <div className="cm-panel-body">
+        <PlayerRatings
+          ratings={ratings}
+          homeId={fixture.homeId}
+          awayId={fixture.awayId}
+        />
       </div>
     </section>
   );

@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MatchEvent, MatchSnapshot, MatchTeamPlayers } from "../../engine";
 import { getClub, getPlayerName } from "../../local/dataset";
-import type { LocalFixture } from "../../local/fixtures";
+import type {
+  LocalFixture,
+  StoredPlayerRating,
+} from "../../local/fixtures";
 import ClubBadge from "./ClubBadge";
+import PlayerRatings from "./PlayerRatings";
 import { describeMatchEvent, MATCH_STAT_ROWS } from "./matchCommentary";
 import { formatMinute, ROLE_LABELS } from "./helpers";
 
@@ -15,6 +19,7 @@ interface LiveMatchViewProps {
   userClubId: string;
   userPlayers: MatchTeamPlayers;
   message: string | null;
+  playerRatings?: readonly StoredPlayerRating[];
   suspendedNext?: readonly {
     id: string;
     name: string;
@@ -169,6 +174,7 @@ export default function LiveMatchView({
   userClubId,
   userPlayers,
   message,
+  playerRatings,
   suspendedNext,
   matchKey,
   onSubstitute,
@@ -781,6 +787,22 @@ export default function LiveMatchView({
               </table>
             </div>
           </section>
+
+          {playerRatings && playerRatings.length > 0 && (
+            <section className="cm-panel">
+              <div className="cm-panel-head">
+                Voti giocatori <small>stime del motore</small>
+              </div>
+              <div className="cm-panel-body">
+                <PlayerRatings
+                  ratings={playerRatings}
+                  homeId={fixture.homeId}
+                  awayId={fixture.awayId}
+                  userClubId={userClubId}
+                />
+              </div>
+            </section>
+          )}
 
           <div className="flex justify-center">
             <button type="button" className="cm-btn cm-btn-gold" onClick={onClose}>

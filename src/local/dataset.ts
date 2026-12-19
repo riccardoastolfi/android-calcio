@@ -20,6 +20,7 @@ import type {
   LocalFixture,
   LocalScorer,
   StoredMatchResult,
+  StoredPlayerRating,
 } from "./fixtures";
 
 /** Date used to compute player ages from the dataset snapshot. */
@@ -394,6 +395,7 @@ export function storedResultFromMatch(
   match: MatchResult,
   home: SimTeamInput,
   away: SimTeamInput,
+  includePlayerRatings = false,
 ): StoredMatchResult {
   const playerNames = new Map<string, string>();
   for (const player of [...home.players, ...away.players]) {
@@ -407,10 +409,26 @@ export function storedResultFromMatch(
       minute: event.minute,
       extraMinute: event.extraMinute,
     }));
+  const players: StoredPlayerRating[] | undefined = includePlayerRatings
+    ? Object.values(match.players)
+        .filter((entry) => entry.minutes > 0)
+        .map((entry) => ({
+          playerId: entry.playerId,
+          teamId: entry.teamId,
+          started: entry.started,
+          minutes: entry.minutes,
+          rating: entry.rating,
+          goals: entry.goals,
+          assists: entry.assists,
+          yellowCards: entry.yellowCards,
+          redCards: entry.redCards,
+        }))
+    : undefined;
   return {
     homeGoals: match.homeGoals,
     awayGoals: match.awayGoals,
     scorers,
+    ...(players ? { players } : {}),
   };
 }
 
@@ -426,7 +444,12 @@ export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimu
   params.onMatchDetail?.(match);
   return {
     fixture,
-    result: storedResultFromMatch(match, home, away),
+    result: storedResultFromMatch(
+      match,
+      home,
+      away,
+      homeIsUser || awayIsUser,
+    ),
     detail: homeIsUser || awayIsUser ? match : null,
   };
 }
