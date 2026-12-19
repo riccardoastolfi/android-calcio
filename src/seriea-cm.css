@@ -806,6 +806,35 @@
   box-shadow: 0 0 0 1px var(--cm-yellow), 0 2px 5px rgba(0, 0, 0, 0.6);
 }
 
+.cm-pitch-slot.is-out-of-role {
+  border-color: #ff8a6f;
+  background: linear-gradient(180deg, rgba(104, 36, 25, 0.96), rgba(52, 17, 12, 0.96));
+  box-shadow: 0 0 0 1px rgba(255, 120, 95, 0.55), 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.cm-pitch-slot.is-out-of-role .slot-name {
+  color: #ffe1dc;
+}
+
+.cm-pitch-slot.is-out-of-role.is-selected {
+  border-color: var(--cm-yellow);
+  box-shadow: 0 0 0 1px var(--cm-yellow), 0 0 0 3px rgba(255, 118, 92, 0.95);
+}
+
+.cm-pitch-slot .slot-warn {
+  display: block;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: rgba(255, 110, 85, 0.35);
+  color: #ffe1dc;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .cm-pitch-slot .slot-role {
   font-size: 9px;
   font-weight: 700;

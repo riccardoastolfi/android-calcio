@@ -3,6 +3,7 @@ import {
   FORMATION_NAMES,
   getFormationSlots,
   playerSlotRating,
+  roleFamiliarity,
   type FormationName,
   type FormationSlotSpec,
   type Tactics,
@@ -64,15 +65,45 @@ export default function TacticsTab({
     if (playerId) slotByPlayerId.set(playerId, slot);
   }
 
+  const isOutOfRole = (slot: FormationSlotSpec, playerId: string | undefined) => {
+    const player = playerId ? playersById.get(playerId) : undefined;
+    if (!player) return false;
+    const familiarity = roleFamiliarity(
+      slot.role,
+      player.estimated.role,
+      player.estimated.alternateRoles,
+    );
+    return familiarity.level === 0 && familiarity.multiplier < 0.7;
+  };
+
+  const outOfRolePlayers = slots.flatMap((slot) => {
+    const playerId = lineup[slot.id];
+    const player = playerId ? playersById.get(playerId) : undefined;
+    if (!player || !isOutOfRole(slot, playerId)) return [];
+    return [{ slot, player }];
+  });
+
   const slotCandidates = selectedSlot
     ? squad
-        .map((player) => ({
-          player,
-          fit: playerSlotRating(
-            toSimPlayer(player, SNAPSHOT_DATE),
+        .map((player) => {
+          const familiarity = roleFamiliarity(
             selectedSlot.role,
-          ),
-        }))
+            player.estimated.role,
+            player.estimated.alternateRoles,
+          );
+          return {
+            player,
+            fit: playerSlotRating(
+              toSimPlayer(player, SNAPSHOT_DATE),
+              selectedSlot.role,
+            ),
+            outOfRole:
+              familiarity.level === 0 && familiarity.multiplier < 0.7,
+            alternateRole: familiarity.level === 2,
+            adaptedRole:
+              familiarity.level === 0 && familiarity.multiplier >= 0.7,
+          };
+        })
         .sort(
           (a, b) =>
             b.fit - a.fit ||
@@ -151,14 +182,15 @@ export default function TacticsTab({
               const playerId = lineup[slot.id];
               const player = playerId ? playersById.get(playerId) : undefined;
               const selected = selectedSlotId === slot.id;
+              const outOfRole = isOutOfRole(slot, playerId);
               return (
                 <button
                   key={slot.id}
                   type="button"
                   onClick={() => handleSlotClick(slot.id)}
-                  title={`${slot.label} — ${player?.documented.name ?? "vuoto"}`}
+                  title={`${slot.label} — ${player?.documented.name ?? "vuoto"}${outOfRole ? " · FUORI RUOLO" : ""}`}
                   aria-pressed={selected}
-                  className={`cm-pitch-slot${selected ? " is-selected" : ""}`}
+                  className={`cm-pitch-slot${selected ? " is-selected" : ""}${outOfRole ? " is-out-of-role" : ""}`}
                   style={{
                     left: `${slot.x * 100}%`,
                     top: `${(1 - slot.y) * 100}%`,
@@ -168,14 +200,30 @@ export default function TacticsTab({
                   <span className="slot-name">
                     {player ? shortName(player.documented.name) : "—"}
                   </span>
+                  {outOfRole && (
+                    <span className="slot-warn">⚠ Fuori ruolo</span>
+                  )}
                 </button>
               );
             })}
           </div>
 
+          {outOfRolePlayers.length > 0 && (
+            <div className="cm-banner cm-banner-danger" role="status">
+              <strong>Fuori ruolo:</strong>{" "}
+              {outOfRolePlayers.map(({ slot, player }, index) => (
+                <span key={player.id}>
+                  {index > 0 ? " · " : ""}
+                  {player.documented.name} in {slot.label} (ruolo naturale:{" "}
+                  {ROLE_LABELS[player.estimated.role]})
+                </span>
+              ))}
+            </div>
+          )}
+
           <p className="cm-note" style={{ textAlign: "center", margin: 0 }}>
             Tocca uno slot per scegliere il giocatore, oppure tocca due slot
-            per scambiarli.
+            per scambiarli. In rosso gli slot con giocatori fuori ruolo.
           </p>
 
           {selectedSlot && (
@@ -211,11 +259,12 @@ export default function TacticsTab({
                     </tr>
                   </thead>
                   <tbody>
-                    {slotCandidates.map(({ player, fit }) => {
+                    {slotCandidates.map(
+                      ({ player, fit, outOfRole, alternateRole, adaptedRole }) => {
                       const assignedSlot = slotByPlayerId.get(player.id);
                       const isCurrent = assignedSlot?.id === selectedSlot.id;
                       const fitColor =
-                        fit >= 15 ? "#ffe36a" : fit >= 11 ? "#eef4df" : "#ffb5a5";
+                        fit >= 15 ? "#ffe36a" : fit >= 10 ? "#eef4df" : "#ff9a86";
                       return (
                         <tr
                           key={player.id}
@@ -232,6 +281,7 @@ export default function TacticsTab({
                         >
                           <td>
                             <span style={{ fontWeight: 700 }}>
+                              {outOfRole ? "⚠ " : ""}
                               {player.documented.shirtNumber ?? "–"}{" "}
                               {player.documented.name}
                             </span>
@@ -239,10 +289,22 @@ export default function TacticsTab({
                               style={{
                                 display: "block",
                                 fontSize: 10,
-                                color: isCurrent ? "#1e2b0e" : "var(--cm-muted)",
+                                color: isCurrent
+                                  ? "#1e2b0e"
+                                  : outOfRole
+                                    ? "#ffb5a5"
+                                    : "var(--cm-muted)",
+                                fontWeight: outOfRole ? 700 : 400,
                               }}
                             >
                               {ROLE_LABELS[player.estimated.role]}
+                              {outOfRole
+                                ? " · fuori ruolo"
+                                : alternateRole
+                                  ? " · ruolo alternativo"
+                                  : adaptedRole
+                                    ? " · ruolo adattato"
+                                    : ""}
                             </span>
                           </td>
                           <td className="cm-center">
@@ -286,7 +348,7 @@ export default function TacticsTab({
               <p className="cm-note" style={{ margin: "6px 0 0" }}>
                 Clicca un giocatore per metterlo in questo slot. Se è già in
                 campo, i due si scambiano di posto. Idoneità: quanto è adatto
-                al ruolo, da 1 a 20.
+                al ruolo, da 1 a 20. ⚠ = fuori ruolo.
               </p>
             </div>
           )}
