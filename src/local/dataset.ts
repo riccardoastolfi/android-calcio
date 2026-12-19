@@ -6,9 +6,11 @@ import {
   createTactics,
   FORMATION_NAMES,
   simulateMatch,
+  startMatch,
   validateLineup,
   type FormationName,
   type MatchResult,
+  type MatchSession,
   type SimTeamInput,
   type Tactics,
 } from "../engine";
@@ -236,8 +238,10 @@ export interface SimulateFixtureParams {
   playerClubs?: PlayerClubOverrides;
 }
 
-/** Simulate one fixture with the local engine. */
-export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimulation {
+function buildFixtureTeamInputs(params: SimulateFixtureParams): {
+  home: SimTeamInput;
+  away: SimTeamInput;
+} {
   const { fixture } = params;
   const homeIsUser = fixture.homeId === params.userClubId;
   const awayIsUser = fixture.awayId === params.userClubId;
@@ -264,16 +268,19 @@ export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimu
         clubId: fixture.awayId,
         playerClubs: params.playerClubs,
       });
+  return { home, away };
+}
 
-  const match = simulateMatch(home, away, {
-    seed: `${params.seed}:${fixture.id}`,
-  });
-
+/** Convert a full engine result into the compact result stored in the save. */
+export function storedResultFromMatch(
+  match: MatchResult,
+  home: SimTeamInput,
+  away: SimTeamInput,
+): StoredMatchResult {
   const playerNames = new Map<string, string>();
   for (const player of [...home.players, ...away.players]) {
     playerNames.set(player.id, player.name);
   }
-
   const scorers: LocalScorer[] = match.events
     .filter((event) => event.type === "goal")
     .map((event) => ({
@@ -282,16 +289,66 @@ export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimu
       minute: event.minute,
       extraMinute: event.extraMinute,
     }));
+  return {
+    homeGoals: match.homeGoals,
+    awayGoals: match.awayGoals,
+    scorers,
+  };
+}
 
+/** Simulate one fixture with the local engine. */
+export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimulation {
+  const { fixture } = params;
+  const homeIsUser = fixture.homeId === params.userClubId;
+  const awayIsUser = fixture.awayId === params.userClubId;
+  const { home, away } = buildFixtureTeamInputs(params);
+  const match = simulateMatch(home, away, {
+    seed: `${params.seed}:${fixture.id}`,
+  });
   return {
     fixture,
-    result: {
-      homeGoals: match.homeGoals,
-      awayGoals: match.awayGoals,
-      scorers,
-    },
+    result: storedResultFromMatch(match, home, away),
     detail: homeIsUser || awayIsUser ? match : null,
   };
+}
+
+export interface UserMatchSession {
+  session: MatchSession;
+  fixture: LocalFixture;
+  homeInput: SimTeamInput;
+  awayInput: SimTeamInput;
+}
+
+/** Start the user's match as a resumable session (first half, half-time, second half). */
+export function createUserMatchSession(
+  params: SimulateFixtureParams,
+): UserMatchSession {
+  const { home, away } = buildFixtureTeamInputs(params);
+  const session = startMatch(home, away, {
+    seed: `${params.seed}:${params.fixture.id}`,
+  });
+  return { session, fixture: params.fixture, homeInput: home, awayInput: away };
+}
+
+/** Simulate all fixtures of a matchday except the user's own match. */
+export function simulateOtherMatchdayFixtures(
+  params: SimulateMatchdayParams & { excludeFixtureId?: string },
+): Record<string, StoredMatchResult> {
+  const results: Record<string, StoredMatchResult> = {};
+  for (const fixture of params.fixtures) {
+    if (fixture.matchday !== params.matchday) continue;
+    if (fixture.id === params.excludeFixtureId) continue;
+    const simulation = simulateLocalFixture({
+      fixture,
+      userClubId: params.userClubId,
+      userTactics: params.userTactics,
+      userLineup: params.userLineup,
+      seed: params.seed,
+      playerClubs: params.playerClubs,
+    });
+    results[fixture.id] = simulation.result;
+  }
+  return results;
 }
 
 export interface SimulateMatchdayParams {

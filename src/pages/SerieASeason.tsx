@@ -7,9 +7,23 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import { createTactics, type FormationName, type MatchResult } from "../engine";
+import {
+  createTactics,
+  getMatchSnapshot,
+  getMatchTeamPlayers,
+  playFirstHalf,
+  playSecondHalf,
+  substituteMatchPlayer,
+  type FormationName,
+  type MatchResult,
+  type MatchSession,
+  type MatchSnapshot,
+  type MatchTeamPlayers,
+  type SimTeamInput,
+} from "../engine";
 import CareerLanding from "../components/seriea/CareerLanding";
 import ClubBadge from "../components/seriea/ClubBadge";
+import LiveMatchView from "../components/seriea/LiveMatchView";
 import MarketTab from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
 import SquadTab from "../components/seriea/SquadTab";
@@ -17,16 +31,20 @@ import StandingsTab from "../components/seriea/StandingsTab";
 import TacticsTab from "../components/seriea/TacticsTab";
 import {
   buildAutoLineup,
+  createUserMatchSession,
   DATASET_MANIFEST,
   getClub,
   SERIE_A_CLUB_IDS,
-  simulateLocalMatchday,
+  simulateOtherMatchdayFixtures,
+  storedResultFromMatch,
 } from "../local/dataset";
 import {
   buildRoundRobinFixtures,
   computeStandings,
   fixturesForMatchday,
   totalMatchdaysOf,
+  type LocalFixture,
+  type StoredMatchResult,
 } from "../local/fixtures";
 import {
   createLocalId,
@@ -44,6 +62,20 @@ import "../seriea-cm.css";
 
 type CareerTab = "matchday" | "squad" | "tactics" | "market" | "standings";
 
+interface LiveMatchState {
+  session: MatchSession;
+  fixture: LocalFixture;
+  matchday: number;
+  phase: "half-time" | "full-time";
+  snapshot: MatchSnapshot;
+  userPlayers: MatchTeamPlayers;
+  otherResults: Record<string, StoredMatchResult>;
+  homeInput: SimTeamInput;
+  awayInput: SimTeamInput;
+  userClubId: string;
+  message: string | null;
+}
+
 const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
   { id: "matchday", label: "Partita", icon: Play },
   { id: "squad", label: "Squadra", icon: Users },
@@ -57,6 +89,7 @@ export default function SerieASeason() {
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
   const [tab, setTab] = useState<CareerTab>("matchday");
   const [isSimulating, setIsSimulating] = useState(false);
+  const [liveMatch, setLiveMatch] = useState<LiveMatchState | null>(null);
   const [lastSimulation, setLastSimulation] = useState<{
     matchday: number;
     detail: MatchResult | null;
@@ -101,6 +134,7 @@ export default function SerieASeason() {
     };
     setSaves((previous) => [newSave, ...previous]);
     setLastSimulation(null);
+    setLiveMatch(null);
     setActiveSaveId(newSave.id);
     setTab("squad");
   };
@@ -127,15 +161,23 @@ export default function SerieASeason() {
     if (activeSaveId === saveId) {
       setActiveSaveId(null);
       setLastSimulation(null);
+      setLiveMatch(null);
     }
   };
 
   const handleSimulate = () => {
     const current = activeSave;
-    if (!current || isSimulating || current.matchday > totalMatchdays) return;
+    if (!current || isSimulating || liveMatch || current.matchday > totalMatchdays) return;
     setIsSimulating(true);
     try {
-      const simulation = simulateLocalMatchday({
+      const userFixture = fixturesForMatchday(fixtures, current.matchday).find(
+        (fixture) =>
+          fixture.homeId === current.clubId || fixture.awayId === current.clubId,
+      );
+      if (!userFixture) {
+        throw new Error("Fixture della squadra non trovata");
+      }
+      const params = {
         fixtures,
         matchday: current.matchday,
         userClubId: current.clubId,
@@ -143,27 +185,25 @@ export default function SerieASeason() {
         userLineup: current.lineup,
         seed: current.careerSeed,
         playerClubs: current.playerClubs,
+      };
+      const otherResults = simulateOtherMatchdayFixtures({
+        ...params,
+        excludeFixtureId: userFixture.id,
       });
-      setSaves((previous) =>
-        previous.map((save) => {
-          if (save.id !== current.id) return save;
-          let updated: LocalCareerSave = {
-            ...save,
-            matchday: current.matchday + 1,
-            results: { ...save.results, ...simulation.results },
-            updatedAt: new Date().toISOString(),
-          };
-          if (updated.matchday > totalMatchdays) {
-            updated = expireUserContracts(updated);
-          } else {
-            updated = generateIncomingOffers(updated);
-          }
-          return updated;
-        }),
-      );
-      setLastSimulation({
+      const created = createUserMatchSession({ ...params, fixture: userFixture });
+      playFirstHalf(created.session);
+      setLiveMatch({
+        session: created.session,
+        fixture: created.fixture,
         matchday: current.matchday,
-        detail: simulation.userDetail,
+        phase: "half-time",
+        snapshot: getMatchSnapshot(created.session),
+        userPlayers: getMatchTeamPlayers(created.session, current.clubId),
+        otherResults,
+        homeInput: created.homeInput,
+        awayInput: created.awayInput,
+        userClubId: current.clubId,
+        message: null,
       });
     } catch (error) {
       console.error("[serie-a] Match simulation failed:", error);
@@ -171,6 +211,64 @@ export default function SerieASeason() {
     } finally {
       setIsSimulating(false);
     }
+  };
+
+  const handleSubstitute = (playerOutId: string, playerInId: string) => {
+    const current = liveMatch;
+    if (!current || current.phase !== "half-time") return;
+    const result = substituteMatchPlayer(
+      current.session,
+      current.userClubId,
+      playerOutId,
+      playerInId,
+    );
+    setLiveMatch({
+      ...current,
+      snapshot: getMatchSnapshot(current.session),
+      userPlayers: getMatchTeamPlayers(current.session, current.userClubId),
+      message: result.message,
+    });
+  };
+
+  const handlePlaySecondHalf = () => {
+    const current = liveMatch;
+    if (!current || current.phase !== "half-time" || !activeSaveId) return;
+    const fullResult = playSecondHalf(current.session);
+    const userStored = storedResultFromMatch(
+      fullResult,
+      current.homeInput,
+      current.awayInput,
+    );
+    const matchday = current.matchday;
+    setSaves((previous) =>
+      previous.map((save) => {
+        if (save.id !== activeSaveId) return save;
+        let updated: LocalCareerSave = {
+          ...save,
+          matchday: matchday + 1,
+          results: {
+            ...save.results,
+            ...current.otherResults,
+            [current.fixture.id]: userStored,
+          },
+          updatedAt: new Date().toISOString(),
+        };
+        if (updated.matchday > totalMatchdays) {
+          updated = expireUserContracts(updated);
+        } else {
+          updated = generateIncomingOffers(updated);
+        }
+        return updated;
+      }),
+    );
+    setLastSimulation({ matchday, detail: fullResult });
+    setLiveMatch({
+      ...current,
+      phase: "full-time",
+      snapshot: getMatchSnapshot(current.session),
+      userPlayers: getMatchTeamPlayers(current.session, current.userClubId),
+      message: null,
+    });
   };
 
   if (!activeSave || !activeClub) {
@@ -182,6 +280,7 @@ export default function SerieASeason() {
         onLoad={(saveId) => {
           setActiveSaveId(saveId);
           setLastSimulation(null);
+          setLiveMatch(null);
           setTab("matchday");
         }}
         onDelete={handleDelete}
@@ -192,6 +291,7 @@ export default function SerieASeason() {
   const backToCareers = () => {
     setActiveSaveId(null);
     setLastSimulation(null);
+    setLiveMatch(null);
   };
 
   const positionRowIndex = standings.findIndex(
@@ -332,17 +432,32 @@ export default function SerieASeason() {
             <MarketTab save={activeSave} onReplaceSave={replaceActiveSave} />
           )}
 
-          {tab === "matchday" && (
-            <MatchdayTab
-              save={activeSave}
-              fixtures={fixtures}
-              totalMatchdays={totalMatchdays}
-              isSimulating={isSimulating}
-              lastSimulation={lastSimulation}
-              onSimulate={handleSimulate}
-              onExitToLanding={backToCareers}
-            />
-          )}
+          {tab === "matchday" &&
+            (liveMatch ? (
+              <LiveMatchView
+                fixture={liveMatch.fixture}
+                matchday={liveMatch.matchday}
+                totalMatchdays={totalMatchdays}
+                phase={liveMatch.phase}
+                snapshot={liveMatch.snapshot}
+                userClubId={liveMatch.userClubId}
+                userPlayers={liveMatch.userPlayers}
+                message={liveMatch.message}
+                onSubstitute={handleSubstitute}
+                onPlaySecondHalf={handlePlaySecondHalf}
+                onClose={() => setLiveMatch(null)}
+              />
+            ) : (
+              <MatchdayTab
+                save={activeSave}
+                fixtures={fixtures}
+                totalMatchdays={totalMatchdays}
+                isSimulating={isSimulating}
+                lastSimulation={lastSimulation}
+                onSimulate={handleSimulate}
+                onExitToLanding={backToCareers}
+              />
+            ))}
 
           {tab === "standings" && (
             <StandingsTab

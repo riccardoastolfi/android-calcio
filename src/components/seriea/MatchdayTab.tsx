@@ -214,14 +214,15 @@ export default function MatchdayTab({
                 className="cm-btn cm-btn-gold"
                 style={{ fontSize: 13, padding: "6px 16px" }}
               >
-                {isSimulating ? "Simulazione in corso…" : "Simula giornata"}
+                {isSimulating ? "Preparazione in corso…" : "Fischio d'inizio"}
               </button>
             </div>
             <p
               className="cm-note"
               style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
             >
-              Il motore locale simula anche le altre 9 partite della giornata.
+              Gioca il primo tempo: all'intervallo puoi fare le sostituzioni.
+              Le altre 9 partite vengono simulate insieme alla tua.
             </p>
           </div>
         </section>

@@ -10,6 +10,7 @@ import type {
   MatchEventType,
   MatchResult,
   PlayerMatchStats,
+  PlayerRole,
   PlannedSubstitution,
   ShotSituation,
   SimPlayer,
@@ -79,6 +80,10 @@ interface MatchState {
   events: MatchEvent[];
   minute: number;
   extraMinute: number;
+  /** Team that kicked off the first half; the other team kicks off the second half. */
+  firstKickSide: Side;
+  firstHalfPlayed: boolean;
+  secondHalfPlayed: boolean;
 }
 
 function emptyTeamStats(teamId: string): TeamMatchStats {
@@ -1182,12 +1187,75 @@ export interface SimulateMatchOptions {
   seed?: string | number;
 }
 
-/** Simulate a full match, event by event, and return the coherent result. */
-export function simulateMatch(
+/** Opaque handle of a match that can be played half by half. */
+export interface MatchSession {
+  readonly homeTeamId: string;
+  readonly awayTeamId: string;
+  readonly seed: string;
+}
+
+const sessionStates = new WeakMap<MatchSession, MatchState>();
+
+function sessionState(session: MatchSession): MatchState {
+  const state = sessionStates.get(session);
+  if (!state) throw new Error("Invalid match session");
+  return state;
+}
+
+export interface MatchSnapshot {
+  homeTeamId: string;
+  awayTeamId: string;
+  homeGoals: number;
+  awayGoals: number;
+  minute: number;
+  extraMinute: number;
+  events: MatchEvent[];
+  stats: { home: TeamMatchStats; away: TeamMatchStats };
+}
+
+export interface MatchPlayerState {
+  playerId: string;
+  name: string;
+  role: PlayerRole;
+  onPitch: boolean;
+  sentOff: boolean;
+  injured: boolean;
+  minutes: number;
+  /** Current condition, 0-100. */
+  stamina: number;
+  /** Live match rating, 4-10 (6 before the final whistle). */
+  rating: number;
+  goals: number;
+  assists: number;
+  yellowCards: number;
+  redCards: number;
+}
+
+export interface MatchTeamPlayers {
+  teamId: string;
+  onPitch: MatchPlayerState[];
+  bench: MatchPlayerState[];
+  substitutesMade: number;
+  substitutionsLeft: number;
+}
+
+export interface SubstitutionResult {
+  ok: boolean;
+  message: string;
+}
+
+function teamForSession(state: MatchState, teamId: string): TeamState {
+  if (teamId === state.home.input.id) return state.home;
+  if (teamId === state.away.input.id) return state.away;
+  throw new Error(`Unknown team for match session: ${teamId}`);
+}
+
+/** Create a match session and emit the kickoff event. */
+export function startMatch(
   homeInput: SimTeamInput,
   awayInput: SimTeamInput,
   options: SimulateMatchOptions = {},
-): MatchResult {
+): MatchSession {
   if (homeInput.id === awayInput.id) {
     throw new Error("simulateMatch: home and away teams need different ids");
   }
@@ -1201,62 +1269,162 @@ export function simulateMatch(
   const away = buildTeam(awayInput, "away");
   home.form = clamp(1 + rng.normal(0, 0.14), 0.72, 1.35);
   away.form = clamp(1 + rng.normal(0, 0.14), 0.72, 1.35);
+  const possessionSide: Side = rng.chance(0.5) ? "home" : "away";
   const state: MatchState = {
     rng,
     home,
     away,
-    possessionSide: rng.chance(0.5) ? "home" : "away",
+    possessionSide,
     zone: 1,
     counterTicks: 0,
     counterSide: null,
     events: [],
     minute: 0,
     extraMinute: 0,
+    firstKickSide: possessionSide,
+    firstHalfPlayed: false,
+    secondHalfPlayed: false,
   };
   refreshBoth(state);
-
   pushEvent(state, { type: "kickoff", teamId: home.input.id });
-  const firstKickSide = state.possessionSide;
 
+  const session: MatchSession = {
+    homeTeamId: home.input.id,
+    awayTeamId: away.input.id,
+    seed,
+  };
+  sessionStates.set(session, state);
+  return session;
+}
+
+/** Current score, stats and events of a match session. */
+export function getMatchSnapshot(session: MatchSession): MatchSnapshot {
+  const state = sessionState(session);
+  const totalTicks = state.home.possessionTicks + state.away.possessionTicks;
+  const homePct =
+    totalTicks > 0 ? Math.round((state.home.possessionTicks / totalTicks) * 100) : 50;
+  return {
+    homeTeamId: state.home.input.id,
+    awayTeamId: state.away.input.id,
+    homeGoals: state.home.score,
+    awayGoals: state.away.score,
+    minute: state.minute,
+    extraMinute: state.extraMinute,
+    events: state.events.map((event) => ({ ...event })),
+    stats: {
+      home: { ...state.home.stats, possessionPct: homePct, goals: state.home.score },
+      away: { ...state.away.stats, possessionPct: 100 - homePct, goals: state.away.score },
+    },
+  };
+}
+
+/** On-pitch players and available bench players of one team. */
+export function getMatchTeamPlayers(
+  session: MatchSession,
+  teamId: string,
+): MatchTeamPlayers {
+  const state = sessionState(session);
+  const team = teamForSession(state, teamId);
+  const toState = (player: RuntimePlayer): MatchPlayerState => ({
+    playerId: player.data.id,
+    name: player.data.name,
+    role: player.data.role,
+    onPitch: player.onPitch,
+    sentOff: player.sentOff,
+    injured: player.injured,
+    minutes: player.minutes,
+    stamina: Math.round(player.stamina),
+    rating: Math.round(clamp(6 + player.ratingDelta, 4, 10) * 10) / 10,
+    goals: player.stats.goals,
+    assists: player.stats.assists,
+    yellowCards: player.stats.yellowCards,
+    redCards: player.stats.redCards,
+  });
+  const onPitch = onPitchPlayers(team).map(toState);
+  const bench = team.benchIds
+    .map((id) => team.players.get(id))
+    .filter(
+      (player): player is RuntimePlayer =>
+        Boolean(player && !player.onPitch && !player.sentOff && !player.injured),
+    )
+    .map(toState);
+  return {
+    teamId,
+    onPitch,
+    bench,
+    substitutesMade: team.substitutesMade,
+    substitutionsLeft: Math.max(0, MAX_SUBSTITUTIONS - team.substitutesMade),
+  };
+}
+
+/**
+ * Make a substitution for a team during a break in play (for example at
+ * half-time). Returns ok=false with a reason when the change is not legal.
+ */
+export function substituteMatchPlayer(
+  session: MatchSession,
+  teamId: string,
+  playerOutId: string,
+  playerInId: string,
+): SubstitutionResult {
+  const state = sessionState(session);
+  if (state.secondHalfPlayed) {
+    return { ok: false, message: "La partita è già finita." };
+  }
+  const team = teamForSession(state, teamId);
+  if (team.substitutesMade >= MAX_SUBSTITUTIONS) {
+    return { ok: false, message: "Hai già usato tutte le 5 sostituzioni." };
+  }
+  if (playerOutId === playerInId) {
+    return { ok: false, message: "Scegli due giocatori diversi." };
+  }
+  const out = team.players.get(playerOutId);
+  const inn = team.players.get(playerInId);
+  if (!out || !inn) {
+    return { ok: false, message: "Giocatore non trovato." };
+  }
+  if (!out.onPitch || out.sentOff || out.injured) {
+    return { ok: false, message: "Il giocatore da sostituire non è in campo." };
+  }
+  if (inn.onPitch || inn.sentOff || inn.injured || !team.benchIds.includes(inn.data.id)) {
+    return { ok: false, message: "Il giocatore da inserire non è in panchina." };
+  }
+  const done = performSubstitution(state, team, out, inn);
+  if (!done) {
+    return { ok: false, message: "Sostituzione non valida." };
+  }
+  return {
+    ok: true,
+    message: `${inn.data.name} entra al posto di ${out.data.name}.`,
+  };
+}
+
+/** Play minutes 1-45 plus first-half stoppage time and reach half-time. */
+export function playFirstHalf(session: MatchSession): MatchSnapshot {
+  const state = sessionState(session);
+  if (state.firstHalfPlayed) {
+    throw new Error("playFirstHalf: first half already played");
+  }
   for (let minute = 1; minute <= 45; minute += 1) {
     state.minute = minute;
     state.extraMinute = 0;
     playMinute(state);
   }
-  const firstStoppage = rng.int(1, 3);
+  const firstStoppage = state.rng.int(1, 3);
   for (let extra = 1; extra <= firstStoppage; extra += 1) {
     state.minute = 45;
     state.extraMinute = extra;
     playMinute(state);
   }
-
   state.minute = 45;
   state.extraMinute = firstStoppage;
-  pushEvent(state, { type: "halftime", teamId: home.input.id });
+  pushEvent(state, { type: "halftime", teamId: state.home.input.id });
+  state.firstHalfPlayed = true;
+  return getMatchSnapshot(session);
+}
 
-  // Second half: the other team kicks off.
-  state.possessionSide = otherSide(firstKickSide);
-  state.zone = 1;
-  state.counterTicks = 0;
-  state.counterSide = null;
-  state.extraMinute = 0;
-
-  for (let minute = 46; minute <= 90; minute += 1) {
-    state.minute = minute;
-    state.extraMinute = 0;
-    playMinute(state);
-  }
-  const secondStoppage = rng.int(2, 5);
-  for (let extra = 1; extra <= secondStoppage; extra += 1) {
-    state.minute = 90;
-    state.extraMinute = extra;
-    playMinute(state);
-  }
-
-  state.minute = 90;
-  state.extraMinute = secondStoppage;
-  pushEvent(state, { type: "fulltime", teamId: home.input.id });
-
+function finalizeMatchResult(state: MatchState, seed: string): MatchResult {
+  const { home, away } = state;
   const totalTicks = home.possessionTicks + away.possessionTicks;
   const homePct = totalTicks > 0 ? Math.round((home.possessionTicks / totalTicks) * 100) : 50;
   home.stats.possessionPct = homePct;
@@ -1286,4 +1454,51 @@ export function simulateMatch(
     stats: { home: home.stats, away: away.stats },
     players,
   };
+}
+
+/** Play the second half plus stoppage time and return the final result. */
+export function playSecondHalf(session: MatchSession): MatchResult {
+  const state = sessionState(session);
+  if (!state.firstHalfPlayed) {
+    throw new Error("playSecondHalf: play the first half first");
+  }
+  if (state.secondHalfPlayed) {
+    throw new Error("playSecondHalf: second half already played");
+  }
+
+  // Second half: the other team kicks off.
+  state.possessionSide = otherSide(state.firstKickSide);
+  state.zone = 1;
+  state.counterTicks = 0;
+  state.counterSide = null;
+  state.extraMinute = 0;
+
+  for (let minute = 46; minute <= 90; minute += 1) {
+    state.minute = minute;
+    state.extraMinute = 0;
+    playMinute(state);
+  }
+  const secondStoppage = state.rng.int(2, 5);
+  for (let extra = 1; extra <= secondStoppage; extra += 1) {
+    state.minute = 90;
+    state.extraMinute = extra;
+    playMinute(state);
+  }
+
+  state.minute = 90;
+  state.extraMinute = secondStoppage;
+  pushEvent(state, { type: "fulltime", teamId: state.home.input.id });
+  state.secondHalfPlayed = true;
+  return finalizeMatchResult(state, session.seed);
+}
+
+/** Simulate a full match, event by event, and return the coherent result. */
+export function simulateMatch(
+  homeInput: SimTeamInput,
+  awayInput: SimTeamInput,
+  options: SimulateMatchOptions = {},
+): MatchResult {
+  const session = startMatch(homeInput, awayInput, options);
+  playFirstHalf(session);
+  return playSecondHalf(session);
 }

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { createTactics, validateLineup } from "../engine";
+import { createTactics, playFirstHalf, playSecondHalf, validateLineup } from "../engine";
 import {
   buildAutoLineup,
   buildTeamForMatch,
+  createUserMatchSession,
   getSortedSquad,
   SERIE_A_CLUB_IDS,
   SERIE_A_CLUBS,
   simulateLocalMatchday,
+  simulateOtherMatchdayFixtures,
+  storedResultFromMatch,
 } from "./dataset";
 import {
   buildRoundRobinFixtures,
@@ -85,5 +88,42 @@ describe("local Serie A season", () => {
     const table = computeStandings(SERIE_A_CLUB_IDS, fixtures, simulation.results);
     expect(table.reduce((sum, row) => sum + row.played, 0)).toBe(20);
     expect(table[0].points).toBeGreaterThanOrEqual(1);
+  });
+
+  it("plays the user match half by half with the same result as a full matchday", () => {
+    const clubId = "inter";
+    const tactics = createTactics("4-3-3");
+    const lineup = buildAutoLineup(clubId, "4-3-3");
+    const params = {
+      fixtures,
+      matchday: 1,
+      userClubId: clubId,
+      userTactics: tactics,
+      userLineup: lineup,
+      seed: "split-seed",
+    };
+    const full = simulateLocalMatchday(params);
+    const userFixture = fixturesForMatchday(fixtures, 1).find(
+      (fixture) => fixture.homeId === clubId || fixture.awayId === clubId,
+    );
+    expect(userFixture).toBeDefined();
+    if (!userFixture) return;
+
+    const otherResults = simulateOtherMatchdayFixtures({
+      ...params,
+      excludeFixtureId: userFixture.id,
+    });
+    expect(Object.keys(otherResults)).toHaveLength(9);
+
+    const created = createUserMatchSession({ ...params, fixture: userFixture });
+    const firstHalf = playFirstHalf(created.session);
+    expect(firstHalf.events.some((event) => event.type === "halftime")).toBe(true);
+    const result = playSecondHalf(created.session);
+    const stored = storedResultFromMatch(
+      result,
+      created.homeInput,
+      created.awayInput,
+    );
+    expect({ ...otherResults, [userFixture.id]: stored }).toEqual(full.results);
   });
 });
