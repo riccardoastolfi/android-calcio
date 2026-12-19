@@ -435,6 +435,8 @@ export default function SerieASeason() {
           {tab === "matchday" &&
             (liveMatch ? (
               <LiveMatchView
+                key={`${liveMatch.matchday}-${liveMatch.phase}`}
+                matchKey={liveMatch.session}
                 fixture={liveMatch.fixture}
                 matchday={liveMatch.matchday}
                 totalMatchdays={totalMatchdays}

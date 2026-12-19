@@ -853,6 +853,184 @@
   line-height: 1.15;
 }
 
+/* ---------- Live commentary, scorers and goal highlights ---------- */
+
+.cm-live-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 120, 95, 0.6);
+  background: rgba(120, 26, 18, 0.55);
+  color: #ffe1dc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff5b45;
+  box-shadow: 0 0 4px #ff5b45;
+  animation: cm-live-pulse 1s infinite;
+}
+
+@keyframes cm-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.cm-progress {
+  height: 6px;
+  border-radius: 3px;
+  border: 1px solid #2d4a1f;
+  background: rgba(10, 26, 10, 0.7);
+  overflow: hidden;
+}
+
+.cm-progress-fill {
+  height: 100%;
+  background: linear-gradient(180deg, #ffe36a, #c89a24);
+  transition: width 0.12s linear;
+}
+
+.cm-goal-banner {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #ffe36a;
+  background: linear-gradient(180deg, #a88a22, #6e5712);
+  color: #fff8d6;
+  text-align: center;
+  font-weight: 800;
+  font-size: 15px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 10px rgba(255, 227, 106, 0.3);
+}
+
+.cm-goal-banner small {
+  display: block;
+  margin-top: 1px;
+  font-weight: 600;
+  font-size: 11px;
+  color: #f4e7b0;
+}
+
+.cm-comm-feed {
+  max-height: 280px;
+  overflow-y: auto;
+  background: rgba(10, 28, 12, 0.55);
+  border: 1px solid #4f6f3c;
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.cm-comm-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 4px;
+  font-size: 12px;
+  color: #eef4df;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  animation: cm-line-in 0.25s ease-out;
+}
+
+.cm-comm-line:last-child {
+  border-bottom: 0;
+}
+
+.cm-comm-line.is-goal {
+  background: linear-gradient(90deg, rgba(255, 227, 106, 0.28), rgba(255, 227, 106, 0.08));
+  border-left: 3px solid var(--cm-yellow);
+  font-weight: 700;
+  color: #fff7cf;
+}
+
+.cm-comm-line.is-goal .cm-comm-minute {
+  color: #ffe9a8;
+}
+
+.cm-comm-line.is-kickoff,
+.cm-comm-line.is-end {
+  justify-content: center;
+  text-align: center;
+  font-style: italic;
+  font-weight: 700;
+  color: #ffe9a8;
+}
+
+.cm-comm-minute {
+  flex: 0 0 34px;
+  text-align: right;
+  color: var(--cm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes cm-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.cm-scorers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.cm-scorer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 227, 106, 0.55);
+  background: rgba(16, 38, 12, 0.8);
+  color: #fff7cf;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.cm-scorer-minute {
+  color: var(--cm-yellow);
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-scorer-team {
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 9px;
+  color: #e3eed2;
+}
+
+.cm-event-goal {
+  background: linear-gradient(90deg, rgba(255, 227, 106, 0.2), rgba(255, 227, 106, 0.04));
+  border-left: 3px solid var(--cm-yellow);
+  border-radius: 2px;
+  padding: 2px 5px;
+  font-weight: 700;
+  color: #fff7cf;
+}
+
 /* ---------- Landing ---------- */
 
 .cm-landing {

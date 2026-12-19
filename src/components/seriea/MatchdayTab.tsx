@@ -221,8 +221,9 @@ export default function MatchdayTab({
               className="cm-note"
               style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
             >
-              Gioca il primo tempo: all'intervallo puoi fare le sostituzioni.
-              Le altre 9 partite vengono simulate insieme alla tua.
+              Gioca il primo tempo con la telecronata scritta: all'intervallo
+              puoi fare le sostituzioni. Le altre 9 partite vengono simulate
+              insieme alla tua.
             </p>
           </div>
         </section>
@@ -387,6 +388,26 @@ function UserMatchDetail({ save, fixture, result, detail }: UserMatchDetailProps
           </div>
         </div>
 
+        {result.scorers.length > 0 && (
+          <div className="cm-scorers" aria-label="Marcatori">
+            {result.scorers.map((scorer, index) => (
+              <span
+                key={`${scorer.minute}-${scorer.extraMinute}-${index}`}
+                className="cm-scorer-pill"
+              >
+                <span aria-hidden="true">⚽</span>
+                <span className="cm-scorer-minute">
+                  {formatMinute(scorer.minute, scorer.extraMinute)}
+                </span>
+                <span>{scorer.playerName}</span>
+                <span className="cm-scorer-team">
+                  {getClub(scorer.teamId)?.documented.abbreviation ?? ""}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+
         {importantEvents.length > 0 && (
           <ul
             className="mx-auto mt-4 max-w-xl space-y-1"
@@ -397,7 +418,7 @@ function UserMatchDetail({ save, fixture, result, detail }: UserMatchDetailProps
               return (
                 <li
                   key={`${event.minute}-${event.extraMinute}-${index}`}
-                  className="flex items-start gap-2"
+                  className={`flex items-start gap-2${event.type === "goal" ? " cm-event-goal" : ""}`}
                   style={{ fontSize: 12 }}
                 >
                   <span
@@ -409,7 +430,10 @@ function UserMatchDetail({ save, fixture, result, detail }: UserMatchDetailProps
                   <span className={`shrink-0 cm-chip${forUser ? " cm-chip-gold" : ""}`}>
                     {getClub(event.teamId)?.documented.abbreviation ?? ""}
                   </span>
-                  <span>{text}</span>
+                  <span>
+                    {event.type === "goal" ? "⚽ " : ""}
+                    {text}
+                  </span>
                 </li>
               );
             })}
