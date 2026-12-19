@@ -20,21 +20,25 @@ export default function StandingsTab({
   const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, results);
 
   return (
-    <div>
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-navy-600 dark:bg-navy-800">
-        <table className="w-full min-w-[620px] text-sm">
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        Classifica Serie A 2026/27{" "}
+        <small>{standings.filter((row) => row.played > 0).length > 0 ? "Stagione in corso" : "Inizio stagione"}</small>
+      </div>
+      <div className="cm-table-wrap">
+        <table className="cm-table" style={{ minWidth: 640 }}>
           <thead>
-            <tr className="border-b border-gray-200 text-left text-[11px] uppercase tracking-wide text-gray-500 dark:border-navy-600 dark:text-gray-400">
-              <th className="px-3 py-2 font-semibold">Pos</th>
-              <th className="px-3 py-2 font-semibold">Squadra</th>
-              <th className="px-2 py-2 text-center font-semibold">G</th>
-              <th className="px-2 py-2 text-center font-semibold">V</th>
-              <th className="px-2 py-2 text-center font-semibold">N</th>
-              <th className="px-2 py-2 text-center font-semibold">P</th>
-              <th className="px-2 py-2 text-center font-semibold">GF</th>
-              <th className="px-2 py-2 text-center font-semibold">GS</th>
-              <th className="px-2 py-2 text-center font-semibold">DR</th>
-              <th className="px-3 py-2 text-center font-semibold">Pti</th>
+            <tr>
+              <th className="cm-center">Pos</th>
+              <th>Squadra</th>
+              <th className="cm-center">G</th>
+              <th className="cm-center">V</th>
+              <th className="cm-center">N</th>
+              <th className="cm-center">P</th>
+              <th className="cm-center">GF</th>
+              <th className="cm-center">GS</th>
+              <th className="cm-center">DR</th>
+              <th className="cm-center">Pti</th>
             </tr>
           </thead>
           <tbody>
@@ -43,16 +47,9 @@ export default function StandingsTab({
               const goalDifference = row.goalsFor - row.goalsAgainst;
               const isUser = row.clubId === userClubId;
               return (
-                <tr
-                  key={row.clubId}
-                  className={`border-b border-gray-100 last:border-b-0 dark:border-navy-700 ${
-                    isUser
-                      ? "bg-primary-50 font-semibold text-primary-900 dark:bg-primary-500/10 dark:text-primary-200"
-                      : "text-gray-800 dark:text-gray-200"
-                  }`}
-                >
-                  <td className="px-3 py-2 tabular-nums">{index + 1}</td>
-                  <td className="px-3 py-2">
+                <tr key={row.clubId} className={isUser ? "cm-row-user" : undefined}>
+                  <td className="cm-center">{index + 1}</td>
+                  <td>
                     <span className="flex items-center gap-2">
                       {club && <ClubBadge club={club} size="sm" />}
                       <span className="truncate">
@@ -60,16 +57,16 @@ export default function StandingsTab({
                       </span>
                     </span>
                   </td>
-                  <td className="px-2 py-2 text-center tabular-nums">{row.played}</td>
-                  <td className="px-2 py-2 text-center tabular-nums">{row.won}</td>
-                  <td className="px-2 py-2 text-center tabular-nums">{row.drawn}</td>
-                  <td className="px-2 py-2 text-center tabular-nums">{row.lost}</td>
-                  <td className="px-2 py-2 text-center tabular-nums">{row.goalsFor}</td>
-                  <td className="px-2 py-2 text-center tabular-nums">{row.goalsAgainst}</td>
-                  <td className="px-2 py-2 text-center tabular-nums">
+                  <td className="cm-center">{row.played}</td>
+                  <td className="cm-center">{row.won}</td>
+                  <td className="cm-center">{row.drawn}</td>
+                  <td className="cm-center">{row.lost}</td>
+                  <td className="cm-center">{row.goalsFor}</td>
+                  <td className="cm-center">{row.goalsAgainst}</td>
+                  <td className="cm-center">
                     {goalDifference > 0 ? `+${goalDifference}` : goalDifference}
                   </td>
-                  <td className="px-3 py-2 text-center font-bold tabular-nums">
+                  <td className="cm-center" style={{ fontWeight: 700 }}>
                     {row.points}
                   </td>
                 </tr>
@@ -78,10 +75,12 @@ export default function StandingsTab({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-gray-400">
-        G = giocate, V = vinte, N = pareggi, P = perse, GF = gol fatti, GS = gol
-        subiti, DR = differenza reti.
-      </p>
-    </div>
+      <div className="cm-panel-body">
+        <p className="cm-note" style={{ margin: 0 }}>
+          G = giocate, V = vinte, N = pareggi, P = perse, GF = gol fatti, GS =
+          gol subiti, DR = differenza reti.
+        </p>
+      </div>
+    </section>
   );
 }

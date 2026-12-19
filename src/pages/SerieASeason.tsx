@@ -22,7 +22,12 @@ import {
   SERIE_A_CLUB_IDS,
   simulateLocalMatchday,
 } from "../local/dataset";
-import { buildRoundRobinFixtures, totalMatchdaysOf } from "../local/fixtures";
+import {
+  buildRoundRobinFixtures,
+  computeStandings,
+  fixturesForMatchday,
+  totalMatchdaysOf,
+} from "../local/fixtures";
 import {
   createLocalId,
   loadLocalCareers,
@@ -32,8 +37,10 @@ import {
 import {
   createTransferStateForCareer,
   expireUserContracts,
+  formatEuro,
   generateIncomingOffers,
 } from "../local/transfers";
+import "../seriea-cm.css";
 
 type CareerTab = "matchday" | "squad" | "tactics" | "market" | "standings";
 
@@ -66,6 +73,11 @@ export default function SerieASeason() {
     ? saves.find((save) => save.id === activeSaveId) ?? null
     : null;
   const activeClub = activeSave ? getClub(activeSave.clubId) : undefined;
+
+  const standings = useMemo(
+    () => computeStandings(SERIE_A_CLUB_IDS, fixtures, activeSave?.results ?? {}),
+    [fixtures, activeSave?.results],
+  );
 
   const handleStart = (managerName: string, clubId: string) => {
     const club = getClub(clubId);
@@ -177,45 +189,75 @@ export default function SerieASeason() {
     );
   }
 
+  const backToCareers = () => {
+    setActiveSaveId(null);
+    setLastSimulation(null);
+  };
+
+  const positionRowIndex = standings.findIndex(
+    (row) => row.clubId === activeSave.clubId,
+  );
+  const positionRow = positionRowIndex >= 0 ? standings[positionRowIndex] : undefined;
+  const seasonOver = activeSave.matchday > totalMatchdays;
+  const headerStatus = seasonOver
+    ? "Stagione conclusa"
+    : positionRow && positionRow.played > 0
+      ? `${positionRowIndex + 1}° posto in Serie A · ${positionRow.points} punti`
+      : "Serie A 2026/27 · 20 squadre";
+
+  const nextFixture = seasonOver
+    ? undefined
+    : fixturesForMatchday(fixtures, activeSave.matchday).find(
+        (fixture) =>
+          fixture.homeId === activeSave.clubId ||
+          fixture.awayId === activeSave.clubId,
+      );
+  const nextHome = nextFixture ? getClub(nextFixture.homeId) : undefined;
+  const nextAway = nextFixture ? getClub(nextFixture.awayId) : undefined;
+
   return (
-    <div className="min-h-screen bg-gray-100 text-gray-900 dark:bg-navy-900 dark:text-gray-100">
-      <header className="sticky top-0 z-20 border-b border-gray-200 bg-white/95 backdrop-blur dark:border-navy-600 dark:bg-navy-800/95">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSaveId(null);
-              setLastSimulation(null);
-            }}
-            aria-label="Torna alle carriere"
-            className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-navy-700 dark:hover:text-gray-200"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <ClubBadge club={activeClub} size="md" />
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate font-heading text-base font-bold uppercase tracking-wide sm:text-lg">
+    <div className="cm-app">
+      <header className="cm-topbar">
+        <div className="cm-topbar-inner">
+          <div className="cm-top-meta">
+            <strong>
+              {seasonOver ? "Stagione conclusa" : `Giornata ${activeSave.matchday}/${totalMatchdays}`}
+            </strong>
+            Serie A 2026/27
+          </div>
+          <div className="cm-titlebar">
+            <h1>
+              <ClubBadge club={activeClub} size="sm" />
               {activeClub.documented.name}
             </h1>
-            <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-              Serie A 2026/27 · Mister {activeSave.managerName}
-            </p>
+            <p>{headerStatus}</p>
           </div>
-          <div className="shrink-0 text-right">
-            <p className="font-heading text-sm font-bold uppercase tracking-wide">
-              {activeSave.matchday > totalMatchdays
-                ? "Stagione conclusa"
-                : `Giornata ${activeSave.matchday}/${totalMatchdays}`}
-            </p>
-            <p className="text-[10px] uppercase tracking-wide text-gray-400">
-              Salvataggio automatico
-            </p>
+          <div className="cm-top-meta right">
+            <strong>Mister {activeSave.managerName}</strong>
+            Salvataggio automatico
           </div>
         </div>
-        <nav
-          aria-label="Sezioni carriera"
-          className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2"
-        >
+      </header>
+
+      <nav aria-label="Sezioni carriera" className="cm-menubar">
+        <div className="cm-menubar-inner">
+          <button
+            type="button"
+            onClick={backToCareers}
+            className="cm-menubar-btn"
+            aria-label="Torna alle carriere"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Carriere
+          </button>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 1,
+              alignSelf: "stretch",
+              background: "rgba(255,255,255,0.3)",
+              margin: "0 3px",
+            }}
+          />
           {TABS.map((tabItem) => {
             const Icon = tabItem.icon;
             const active = tab === tabItem.id;
@@ -225,77 +267,107 @@ export default function SerieASeason() {
                 type="button"
                 onClick={() => setTab(tabItem.id)}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
-                  active
-                    ? "bg-primary-500 text-white shadow-sm"
-                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-navy-700"
-                }`}
+                className={`cm-menubar-btn${active ? " is-active" : ""}`}
               >
-                <Icon className="h-4 w-4" /> {tabItem.label}
+                <Icon className="h-3.5 w-3.5" /> {tabItem.label}
               </button>
             );
           })}
-        </nav>
-      </header>
+        </div>
+      </nav>
 
-      <main className="mx-auto max-w-5xl px-4 py-6">
-        {tab === "squad" && (
-          <SquadTab
-            clubId={activeSave.clubId}
-            playerClubs={activeSave.playerClubs}
-          />
-        )}
+      <div className="cm-layout">
+        <aside className="cm-sidebar" aria-label="Menu carriera">
+          <div className="cm-sidebar-section">{activeClub.documented.name}</div>
+          {TABS.map((tabItem) => {
+            const Icon = tabItem.icon;
+            const active = tab === tabItem.id;
+            return (
+              <button
+                key={tabItem.id}
+                type="button"
+                onClick={() => setTab(tabItem.id)}
+                aria-current={active ? "page" : undefined}
+                className={`cm-sidebar-item${active ? " is-active" : ""}`}
+              >
+                <Icon /> {tabItem.label}
+              </button>
+            );
+          })}
+          <div className="cm-sidebar-block">
+            <strong>Prossima partita</strong>
+            {nextFixture && nextHome && nextAway
+              ? `${nextHome.documented.name} - ${nextAway.documented.name}`
+              : "Stagione conclusa"}
+          </div>
+          <div className="cm-sidebar-block">
+            <strong>Budget trasferimenti</strong>
+            {formatEuro(activeSave.transferBudget)}
+          </div>
+          <div className="cm-sidebar-block">
+            <strong>Serie A 2026/27</strong>
+            {activeClub.documented.stadium}
+          </div>
+        </aside>
 
-        {tab === "tactics" && (
-          <TacticsTab
-            clubId={activeSave.clubId}
-            playerClubs={activeSave.playerClubs}
-            tactics={activeSave.tactics}
-            lineup={activeSave.lineup}
-            onSave={updateActiveSave}
-          />
-        )}
+        <main className="cm-main">
+          {tab === "squad" && (
+            <SquadTab
+              clubId={activeSave.clubId}
+              playerClubs={activeSave.playerClubs}
+            />
+          )}
 
-        {tab === "market" && (
-          <MarketTab save={activeSave} onReplaceSave={replaceActiveSave} />
-        )}
+          {tab === "tactics" && (
+            <TacticsTab
+              clubId={activeSave.clubId}
+              playerClubs={activeSave.playerClubs}
+              tactics={activeSave.tactics}
+              lineup={activeSave.lineup}
+              onSave={updateActiveSave}
+            />
+          )}
 
-        {tab === "matchday" && (
-          <MatchdayTab
-            save={activeSave}
-            fixtures={fixtures}
-            totalMatchdays={totalMatchdays}
-            isSimulating={isSimulating}
-            lastSimulation={lastSimulation}
-            onSimulate={handleSimulate}
-            onExitToLanding={() => {
-              setActiveSaveId(null);
-              setLastSimulation(null);
-            }}
-          />
-        )}
+          {tab === "market" && (
+            <MarketTab save={activeSave} onReplaceSave={replaceActiveSave} />
+          )}
 
-        {tab === "standings" && (
-          <StandingsTab
-            fixtures={fixtures}
-            results={activeSave.results}
-            userClubId={activeSave.clubId}
-          />
-        )}
+          {tab === "matchday" && (
+            <MatchdayTab
+              save={activeSave}
+              fixtures={fixtures}
+              totalMatchdays={totalMatchdays}
+              isSimulating={isSimulating}
+              lastSimulation={lastSimulation}
+              onSimulate={handleSimulate}
+              onExitToLanding={backToCareers}
+            />
+          )}
 
-        <footer className="mt-10 border-t border-gray-200 pt-4 text-[11px] leading-relaxed text-gray-400 dark:border-navy-600">
-          <p>
-            Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0). Ruoli,
-            attributi, valore di mercato e ingaggi sono stime del progetto
-            (heuristic-v1), non dati ufficiali. Snapshot dati:{" "}
-            {DATASET_MANIFEST.snapshotDate}.
-          </p>
-          <p className="mt-1">
-            I salvataggi sono locali (solo su questo dispositivo). Motore:{" "}
-            <code>src/engine</code> v0.1.
-          </p>
-        </footer>
-      </main>
+          {tab === "standings" && (
+            <StandingsTab
+              fixtures={fixtures}
+              results={activeSave.results}
+              userClubId={activeSave.clubId}
+            />
+          )}
+        </main>
+      </div>
+
+      <footer className="cm-bottombar">
+        <div className="cm-bottombar-inner">
+          <span>
+            <strong>{activeClub.documented.name}</strong> · Serie A 2026/27 ·
+            Mister {activeSave.managerName}
+          </span>
+          <span>
+            Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0).
+            Ruoli, attributi, valore di mercato e ingaggi sono stime del progetto
+            (heuristic-v1). Snapshot dati: {DATASET_MANIFEST.snapshotDate}.
+            Salvataggi locali · Motore: src/engine v0.1.
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

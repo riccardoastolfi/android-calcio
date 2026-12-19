@@ -96,28 +96,44 @@ export default function MatchdayTab({
       (entry) => entry.type === "expire" && entry.matchday === save.matchday,
     ).length;
     return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm dark:border-navy-600 dark:bg-navy-800">
-        <p className="font-heading text-xl font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
-          Stagione conclusa
-        </p>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-          {club?.documented.name ?? save.clubId}: {position}° posto con {row?.points ?? 0}{" "}
-          punti.
-        </p>
-        {expiredCount > 0 && (
-          <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
-            {expiredCount} {expiredCount === 1 ? "contratto è scaduto" : "contratti sono scaduti"}: ora i
-            giocatori sono svincolati. Puoi tesserarli dalla sezione Mercato.
+      <section className="cm-panel">
+        <div className="cm-panel-head">Stagione conclusa</div>
+        <div className="cm-panel-body" style={{ textAlign: "center", padding: 20 }}>
+          <p
+            style={{
+              fontSize: 20,
+              fontWeight: 800,
+              color: "var(--cm-yellow)",
+              textShadow: "0 1px 2px #000",
+              margin: 0,
+            }}
+          >
+            Stagione conclusa
           </p>
-        )}
-        <button
-          type="button"
-          onClick={onExitToLanding}
-          className="mt-5 inline-flex items-center justify-center rounded-xl bg-primary-500 px-4 py-2.5 font-heading text-sm font-bold uppercase tracking-wide text-white shadow transition-colors hover:bg-primary-600"
-        >
-          Torna alle carriere
-        </button>
-      </div>
+          <p style={{ margin: "8px 0 0", fontSize: 13 }}>
+            {club?.documented.name ?? save.clubId}: <strong>{position}° posto</strong>{" "}
+            con <strong>{row?.points ?? 0} punti</strong>.
+          </p>
+          {expiredCount > 0 && (
+            <p style={{ margin: "8px 0 0", fontSize: 12, color: "#ffe36a" }}>
+              {expiredCount}{" "}
+              {expiredCount === 1
+                ? "contratto è scaduto"
+                : "contratti sono scaduti"}
+              : ora i giocatori sono svincolati. Puoi tesserarli dalla sezione
+              Mercato.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={onExitToLanding}
+            className="cm-btn cm-btn-gold"
+            style={{ marginTop: 14 }}
+          >
+            Torna alle carriere
+          </button>
+        </div>
+      </section>
     );
   }
 
@@ -143,88 +159,127 @@ export default function MatchdayTab({
       : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2.5">
       {userFixture && userHomeClub && userAwayClub && (
-        <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-            Prossima partita · Giornata {save.matchday} di {totalMatchdays}
-          </p>
-          <div className="mt-4 flex items-center justify-center gap-3 sm:gap-6">
-            <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
-              <ClubBadge club={userHomeClub} size="lg" />
-              <span className="w-full truncate font-heading text-sm font-bold uppercase tracking-wide sm:text-base">
-                {userHomeClub.documented.name}
-              </span>
-            </div>
-            <span className="font-heading text-lg font-bold text-gray-400">VS</span>
-            <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
-              <ClubBadge club={userAwayClub} size="lg" />
-              <span className="w-full truncate font-heading text-sm font-bold uppercase tracking-wide sm:text-base">
-                {userAwayClub.documented.name}
-              </span>
-            </div>
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Prossima partita{" "}
+            <small>
+              Giornata {save.matchday} di {totalMatchdays}
+            </small>
           </div>
-          <p className="mt-3 text-center text-xs text-gray-500 dark:text-gray-400">
-            {userFixture.homeId === save.clubId ? "In casa" : "In trasferta"} ·{" "}
-            {userHomeClub.documented.stadium}
-          </p>
-          <div className="mt-3 flex justify-center">
-            <button
-              type="button"
-              onClick={onSimulate}
-              disabled={isSimulating}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary-500 px-5 py-2.5 font-heading text-sm font-bold uppercase tracking-wide text-white shadow transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
+          <div className="cm-panel-body">
+            <div className="flex items-center justify-center gap-3 sm:gap-6">
+              <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+                <ClubBadge club={userHomeClub} size="lg" />
+                <span
+                  className="w-full truncate"
+                  style={{ fontWeight: 700, fontSize: 14 }}
+                >
+                  {userHomeClub.documented.name}
+                </span>
+              </div>
+              <span
+                style={{
+                  fontSize: 20,
+                  fontWeight: 800,
+                  color: "var(--cm-yellow)",
+                  textShadow: "0 1px 2px #000",
+                }}
+              >
+                VS
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+                <ClubBadge club={userAwayClub} size="lg" />
+                <span
+                  className="w-full truncate"
+                  style={{ fontWeight: 700, fontSize: 14 }}
+                >
+                  {userAwayClub.documented.name}
+                </span>
+              </div>
+            </div>
+            <p
+              className="cm-note"
+              style={{ textAlign: "center", margin: "8px 0 0" }}
             >
-              {isSimulating ? "Simulazione in corso…" : "Simula giornata"}
-            </button>
+              {userFixture.homeId === save.clubId ? "In casa" : "In trasferta"} ·{" "}
+              {userHomeClub.documented.stadium}
+            </p>
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={onSimulate}
+                disabled={isSimulating}
+                className="cm-btn cm-btn-gold"
+                style={{ fontSize: 13, padding: "6px 16px" }}
+              >
+                {isSimulating ? "Simulazione in corso…" : "Simula giornata"}
+              </button>
+            </div>
+            <p
+              className="cm-note"
+              style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
+            >
+              Il motore locale simula anche le altre 9 partite della giornata.
+            </p>
           </div>
-          <p className="mt-2 text-center text-[11px] text-gray-400">
-            Il motore locale simula anche le altre 9 partite della giornata.
-          </p>
         </section>
       )}
 
       {hasLastMatchday && (
-        <section className="space-y-3">
-          <h3 className="font-heading text-sm font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-            Risultati giornata {lastMatchday}
-          </h3>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {lastFixtures.map((fixture) => {
-              const home = getClub(fixture.homeId);
-              const away = getClub(fixture.awayId);
-              if (!home || !away) return null;
-              const result = save.results[fixture.id];
-              const isUser =
-                fixture.homeId === save.clubId || fixture.awayId === save.clubId;
-              return (
-                <div
-                  key={fixture.id}
-                  className={`rounded-xl border p-3 ${
-                    isUser
-                      ? "border-primary-400 bg-primary-50/70 dark:border-primary-500/50 dark:bg-primary-500/10"
-                      : "border-gray-200 bg-white dark:border-navy-600 dark:bg-navy-800"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                      <ClubBadge club={home} size="sm" />
-                      <span className="truncate">{home.documented.name}</span>
-                    </span>
-                    <span className="shrink-0 font-bold tabular-nums text-gray-900 dark:text-gray-100">
-                      {result ? `${result.homeGoals} - ${result.awayGoals}` : "—"}
-                    </span>
-                    <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-                      <span className="truncate text-right">
-                        {away.documented.name}
-                      </span>
-                      <ClubBadge club={away} size="sm" />
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <>
+          <section className="cm-panel">
+            <div className="cm-panel-head">
+              Risultati giornata {lastMatchday}
+            </div>
+            <div className="cm-table-wrap">
+              <table className="cm-table" style={{ minWidth: 480 }}>
+                <thead>
+                  <tr>
+                    <th>Squadra di casa</th>
+                    <th className="cm-center">Risultato</th>
+                    <th>Squadra in trasferta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lastFixtures.map((fixture) => {
+                    const home = getClub(fixture.homeId);
+                    const away = getClub(fixture.awayId);
+                    if (!home || !away) return null;
+                    const result = save.results[fixture.id];
+                    const isUser =
+                      fixture.homeId === save.clubId || fixture.awayId === save.clubId;
+                    return (
+                      <tr
+                        key={fixture.id}
+                        className={isUser ? "cm-row-user" : undefined}
+                      >
+                        <td>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <ClubBadge club={home} size="sm" />
+                            <span className="truncate">{home.documented.name}</span>
+                          </span>
+                        </td>
+                        <td
+                          className="cm-center"
+                          style={{ fontWeight: 700, whiteSpace: "nowrap" }}
+                        >
+                          {result ? `${result.homeGoals} - ${result.awayGoals}` : "—"}
+                        </td>
+                        <td>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <ClubBadge club={away} size="sm" />
+                            <span className="truncate">{away.documented.name}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           {lastUserFixture && lastUserResult && lastDetail && (
             <UserMatchDetail
@@ -239,28 +294,35 @@ export default function MatchdayTab({
             lastUserResult &&
             !lastDetail &&
             lastUserResult.scorers.length > 0 && (
-              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  Marcatori della tua partita
-                </p>
-                <ul className="mt-2 space-y-1 text-sm text-gray-700 dark:text-gray-200">
-                  {lastUserResult.scorers.map((scorer, index) => (
-                    <li key={`${scorer.minute}-${index}`} className="flex gap-2">
-                      <span className="w-9 text-right font-mono text-xs text-gray-400">
-                        {formatMinute(scorer.minute, scorer.extraMinute)}
-                      </span>
-                      <span>
-                        {scorer.playerName}{" "}
-                        <span className="text-gray-400">
-                          ({getClub(scorer.teamId)?.documented.abbreviation ?? ""})
+              <section className="cm-panel">
+                <div className="cm-panel-head">Marcatori della tua partita</div>
+                <div className="cm-panel-body">
+                  <ul className="space-y-1" style={{ margin: 0, padding: 0, listStyle: "none" }}>
+                    {lastUserResult.scorers.map((scorer, index) => (
+                      <li
+                        key={`${scorer.minute}-${index}`}
+                        className="flex gap-2"
+                        style={{ fontSize: 12 }}
+                      >
+                        <span
+                          className="w-9 text-right"
+                          style={{ color: "var(--cm-muted)", fontVariantNumeric: "tabular-nums" }}
+                        >
+                          {formatMinute(scorer.minute, scorer.extraMinute)}
                         </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                        <span>
+                          {scorer.playerName}{" "}
+                          <span style={{ color: "var(--cm-muted)" }}>
+                            ({getClub(scorer.teamId)?.documented.abbreviation ?? ""})
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
             )}
-        </section>
+        </>
       )}
     </div>
   );
@@ -283,78 +345,103 @@ function UserMatchDetail({ save, fixture, result, detail }: UserMatchDetailProps
     .filter((item): item is { event: MatchEvent; text: string } => item.text !== null);
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-      <p className="text-center text-xs font-semibold uppercase tracking-wide text-gray-400">
-        La tua partita
-      </p>
-      <div className="mt-3 flex items-center justify-center gap-3 sm:gap-6">
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-          <span className="truncate font-heading text-sm font-bold uppercase tracking-wide sm:text-base">
-            {homeClub.documented.name}
+    <section className="cm-panel">
+      <div className="cm-panel-head">La tua partita</div>
+      <div className="cm-panel-body">
+        <div className="flex items-center justify-center gap-2 sm:gap-5">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            <span
+              className="truncate"
+              style={{ fontWeight: 700, fontSize: 13 }}
+            >
+              {homeClub.documented.name}
+            </span>
+            <ClubBadge club={homeClub} size="md" />
+          </div>
+          <span
+            className="shrink-0"
+            style={{
+              padding: "2px 12px",
+              borderRadius: 6,
+              border: "1px solid #9ab27c",
+              background: "rgba(14, 36, 12, 0.8)",
+              boxShadow: "inset 0 1px 3px rgba(0,0,0,.6)",
+              color: "var(--cm-yellow)",
+              fontSize: 22,
+              fontWeight: 800,
+              fontVariantNumeric: "tabular-nums",
+              textShadow: "0 1px 2px #000",
+            }}
+          >
+            {result.homeGoals} - {result.awayGoals}
           </span>
-          <ClubBadge club={homeClub} size="md" />
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <ClubBadge club={awayClub} size="md" />
+            <span
+              className="truncate"
+              style={{ fontWeight: 700, fontSize: 13 }}
+            >
+              {awayClub.documented.name}
+            </span>
+          </div>
         </div>
-        <span className="shrink-0 rounded-xl bg-gray-100 px-3 py-1.5 font-heading text-xl font-bold tabular-nums dark:bg-navy-700">
-          {result.homeGoals} - {result.awayGoals}
-        </span>
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <ClubBadge club={awayClub} size="md" />
-          <span className="truncate font-heading text-sm font-bold uppercase tracking-wide sm:text-base">
-            {awayClub.documented.name}
-          </span>
-        </div>
-      </div>
 
-      {importantEvents.length > 0 && (
-        <ul className="mx-auto mt-5 max-w-xl space-y-1.5">
-          {importantEvents.map(({ event, text }, index) => {
-            const forUser = event.teamId === save.clubId;
-            return (
-              <li
-                key={`${event.minute}-${event.extraMinute}-${index}`}
-                className="flex items-start gap-2 text-sm"
-              >
-                <span className="w-9 shrink-0 text-right font-mono text-xs font-semibold text-gray-500 dark:text-gray-400">
-                  {formatMinute(event.minute, event.extraMinute)}
-                </span>
-                <span
-                  className={`shrink-0 rounded px-1.5 text-[10px] font-bold ${
-                    forUser
-                      ? "bg-primary-100 text-primary-800 dark:bg-primary-500/20 dark:text-primary-300"
-                      : "bg-gray-100 text-gray-600 dark:bg-navy-700 dark:text-gray-300"
-                  }`}
+        {importantEvents.length > 0 && (
+          <ul
+            className="mx-auto mt-4 max-w-xl space-y-1"
+            style={{ margin: "12px auto 0", padding: 0, listStyle: "none" }}
+          >
+            {importantEvents.map(({ event, text }, index) => {
+              const forUser = event.teamId === save.clubId;
+              return (
+                <li
+                  key={`${event.minute}-${event.extraMinute}-${index}`}
+                  className="flex items-start gap-2"
+                  style={{ fontSize: 12 }}
                 >
-                  {getClub(event.teamId)?.documented.abbreviation ?? ""}
-                </span>
-                <span className="text-gray-700 dark:text-gray-200">{text}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  <span
+                    className="w-9 shrink-0 text-right"
+                    style={{ color: "var(--cm-muted)", fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {formatMinute(event.minute, event.extraMinute)}
+                  </span>
+                  <span className={`shrink-0 cm-chip${forUser ? " cm-chip-gold" : ""}`}>
+                    {getClub(event.teamId)?.documented.abbreviation ?? ""}
+                  </span>
+                  <span>{text}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
-      <div className="mx-auto mt-6 max-w-xl">
-        <table className="w-full text-sm">
-          <tbody>
-            {STAT_ROWS.map((row) => (
-              <tr
-                key={row.label}
-                className="border-b border-gray-100 last:border-b-0 dark:border-navy-700"
-              >
-                <td className="w-20 py-1.5 text-right font-semibold tabular-nums text-gray-800 dark:text-gray-100">
-                  {row.value(detail.stats.home)}
-                </td>
-                <td className="py-1.5 text-center text-xs text-gray-500 dark:text-gray-400">
-                  {row.label}
-                </td>
-                <td className="w-20 py-1.5 text-left font-semibold tabular-nums text-gray-800 dark:text-gray-100">
-                  {row.value(detail.stats.away)}
-                </td>
+        <div className="cm-table-wrap" style={{ marginTop: 12 }}>
+          <table className="cm-table" style={{ maxWidth: 520, margin: "0 auto" }}>
+            <thead>
+              <tr>
+                <th className="cm-num">{homeClub.documented.abbreviation}</th>
+                <th className="cm-center">Statistica</th>
+                <th>{awayClub.documented.abbreviation}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {STAT_ROWS.map((row) => (
+                <tr key={row.label}>
+                  <td className="cm-num" style={{ fontWeight: 700 }}>
+                    {row.value(detail.stats.home)}
+                  </td>
+                  <td className="cm-center" style={{ color: "#dce8c8" }}>
+                    {row.label}
+                  </td>
+                  <td style={{ fontWeight: 700 }}>
+                    {row.value(detail.stats.away)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

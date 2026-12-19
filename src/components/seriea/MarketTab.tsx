@@ -86,20 +86,7 @@ function Banner({
   tone: "info" | "success" | "warning" | "danger";
   children: ReactNode;
 }) {
-  const toneClasses: Record<typeof tone, string> = {
-    info: "border-gray-200 bg-gray-50 text-gray-700 dark:border-navy-600 dark:bg-navy-700/60 dark:text-gray-200",
-    success:
-      "border-primary-300 bg-primary-50 text-primary-800 dark:border-primary-500/40 dark:bg-primary-500/10 dark:text-primary-200",
-    warning:
-      "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200",
-    danger:
-      "border-red-300 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200",
-  };
-  return (
-    <div className={`rounded-lg border px-3 py-2 text-sm ${toneClasses[tone]}`}>
-      {children}
-    </div>
-  );
+  return <div className={`cm-banner cm-banner-${tone}`}>{children}</div>;
 }
 
 function clampNumber(value: number, min: number, max: number): number {
@@ -252,7 +239,7 @@ function ContractForm({
   };
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-navy-600 dark:bg-navy-700/40">
+    <div className="cm-subpanel">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
@@ -378,18 +365,14 @@ export default function MarketTab({ save, onReplaceSave }: MarketTabProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1 dark:border-navy-600 dark:bg-navy-800">
+      <div className="cm-subtabs">
         {SECTIONS.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setSection(item.id)}
             aria-current={section === item.id ? "page" : undefined}
-            className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
-              section === item.id
-                ? "bg-primary-500 text-white shadow-sm"
-                : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-navy-700"
-            }`}
+            className={`cm-subtab${section === item.id ? " is-active" : ""}`}
           >
             {item.label}
           </button>
@@ -456,11 +439,10 @@ function MarketOverview({
         </Banner>
       )}
 
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-        <p className="font-heading text-sm font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-          Come funziona il mercato
-        </p>
-        <ul className="mt-2 space-y-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+      <div className="cm-panel">
+        <div className="cm-panel-head">Come funziona il mercato</div>
+        <div className="cm-panel-body">
+        <ul className="space-y-1 text-xs leading-relaxed" style={{ color: "#e3eed2", margin: 0, paddingLeft: 18 }}>
           <li>
             Il valore di mercato cresce molto con l'abilità: i giocatori forti e
             giovani costano tanto, i veterani costano meno.
@@ -479,23 +461,23 @@ function MarketOverview({
             giocando le giornate.
           </li>
         </ul>
+        </div>
       </div>
 
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-heading text-sm font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-            Ultime operazioni
-          </p>
+      <div className="cm-panel">
+        <div className="cm-panel-head">
+          Ultime operazioni
           {expiring.length > 0 && (
             <button
               type="button"
               onClick={() => onNavigate("squad")}
-              className="text-xs font-semibold text-primary-600 underline dark:text-primary-400"
+              className="cm-btn cm-btn-sm"
             >
               Rinnova i contratti in scadenza
             </button>
           )}
         </div>
+        <div className="cm-panel-body">
         {log.length === 0 ? (
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
             Nessuna operazione conclusa.
@@ -517,6 +499,7 @@ function MarketOverview({
             ))}
           </ul>
         )}
+        </div>
       </div>
     </div>
   );
@@ -532,14 +515,10 @@ function SummaryCard({
   detail: string;
 }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-        {label}
-      </p>
-      <p className="mt-1 font-heading text-lg font-bold text-gray-900 dark:text-gray-100">
-        {value}
-      </p>
-      <p className="mt-0.5 text-[11px] text-gray-400">{detail}</p>
+    <div className="cm-statcard">
+      <p className="cm-stat-label">{label}</p>
+      <p className="cm-stat-value">{value}</p>
+      <p className="cm-stat-detail">{detail}</p>
     </div>
   );
 }
@@ -578,14 +557,14 @@ function SquadContracts({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-        <h3 className="font-heading text-sm font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-          Contratti della rosa
-        </h3>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Rinnova i contratti in scadenza o metti sul mercato un giocatore. Le
-          offerte degli altri club arrivano quando simuli una giornata.
-        </p>
+      <div className="cm-panel">
+        <div className="cm-panel-head">Contratti della rosa</div>
+        <div className="cm-panel-body">
+          <p className="cm-note" style={{ margin: 0 }}>
+            Rinnova i contratti in scadenza o metti sul mercato un giocatore. Le
+            offerte degli altri club arrivano quando simuli una giornata.
+          </p>
+        </div>
       </div>
 
       {feedback && <Banner tone="info">{feedback}</Banner>}
@@ -631,14 +610,14 @@ function SquadContracts({
                   <button
                     type="button"
                     onClick={() => setRenewingId(renewing ? null : player.id)}
-                    className="rounded-lg border border-primary-300 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-primary-700 transition-colors hover:bg-primary-50 dark:border-primary-500/50 dark:text-primary-300 dark:hover:bg-primary-500/10"
+                    className="cm-btn cm-btn-sm"
                   >
                     {renewing ? "Chiudi" : "Rinnova"}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleToggleList(player.id)}
-                    className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-gray-600 transition-colors hover:border-amber-300 hover:text-amber-700 dark:border-navy-600 dark:text-gray-300 dark:hover:text-amber-300"
+                    className="cm-btn cm-btn-sm"
                   >
                     {contract.transferListed ? "Ritira" : "Metti sul mercato"}
                   </button>
@@ -665,14 +644,14 @@ function SquadContracts({
                           <button
                             type="button"
                             onClick={() => handleOffer(offer.id, true)}
-                            className="rounded bg-primary-500 px-2.5 py-1 font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
+                            className="cm-btn cm-btn-gold cm-btn-sm"
                           >
                             Accetta
                           </button>
                           <button
                             type="button"
                             onClick={() => handleOffer(offer.id, false)}
-                            className="rounded border border-gray-300 px-2.5 py-1 font-semibold text-gray-600 transition-colors hover:bg-gray-100 dark:border-navy-600 dark:text-gray-300 dark:hover:bg-navy-700"
+                            className="cm-btn cm-btn-sm"
                           >
                             Rifiuta
                           </button>
@@ -915,7 +894,7 @@ function BuyNegotiationPanel({
   };
 
   return (
-    <div className="rounded-2xl border border-primary-300 bg-white p-4 shadow-sm dark:border-primary-500/50 dark:bg-navy-800">
+    <div className="cm-panel p-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-heading text-base font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
@@ -1066,14 +1045,14 @@ function FreeAgents({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-        <h3 className="font-heading text-sm font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-          Svincolati
-        </h3>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Giocatori senza contratto: puoi tesserarli senza costo di cartellino.
-          I contratti non rinnovati scadono il 30/06/2027 e finiscono qui.
-        </p>
+      <div className="cm-panel">
+        <div className="cm-panel-head">Svincolati</div>
+        <div className="cm-panel-body">
+          <p className="cm-note" style={{ margin: 0 }}>
+            Giocatori senza contratto: puoi tesserarli senza costo di cartellino.
+            I contratti non rinnovati scadono il 30/06/2027 e finiscono qui.
+          </p>
+        </div>
       </div>
 
       {sorted.length === 0 ? (

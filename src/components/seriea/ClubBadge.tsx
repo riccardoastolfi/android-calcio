@@ -15,7 +15,7 @@ interface ClubBadgeProps {
 export default function ClubBadge({ club, size = "md" }: ClubBadgeProps) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center font-heading font-bold ${SIZE_CLASSES[size]}`}
+      className={`cm-badge inline-flex shrink-0 items-center justify-center font-heading font-bold ${SIZE_CLASSES[size]}`}
       style={{
         backgroundColor: club.documented.primaryColor,
         color: club.documented.secondaryColor,

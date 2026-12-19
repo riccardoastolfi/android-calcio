@@ -29,186 +29,278 @@ export default function CareerLanding({
   const clubNameOf = (clubId: string) =>
     SERIE_A_CLUBS.find((club) => club.id === clubId)?.documented.name ?? clubId;
 
+  const selectedClub = selectedClubId
+    ? SERIE_A_CLUBS.find((club) => club.id === selectedClubId)
+    : undefined;
+
   const handleStart = () => {
     if (!selectedClubId) return;
     onStart(managerName.trim() || "Mister", selectedClubId);
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 text-gray-900 dark:bg-navy-900 dark:text-gray-100">
-      <header className="sticky top-0 z-20 border-b border-gray-200 bg-white/95 backdrop-blur dark:border-navy-600 dark:bg-navy-800/95">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="font-heading text-lg font-bold uppercase tracking-wide">
-              Serie A 2026/27
-            </h1>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Carriera locale con dati reali, motore locale e calciomercato
-            </p>
+    <div className="cm-app">
+      <header className="cm-topbar">
+        <div className="cm-topbar-inner">
+          <div className="cm-top-meta">
+            <strong>Stagione 2026/27</strong>
+            20 squadre · {totalMatchdays} giornate
           </div>
-          <button
-            type="button"
-            onClick={() => navigate("/settings", { state: { from: "/" } })}
-            aria-label="Impostazioni"
-            className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-navy-700 dark:hover:text-gray-200"
-          >
-            <Settings className="h-5 w-5" />
-          </button>
+          <div className="cm-titlebar">
+            <h1>Serie A 2026/27</h1>
+            <p>Carriera locale · dati reali · calciomercato</p>
+          </div>
+          <div className="cm-top-meta right">
+            <strong>OpenFoot Manager</strong>
+            <button
+              type="button"
+              onClick={() => navigate("/settings", { state: { from: "/" } })}
+              aria-label="Impostazioni"
+              className="cm-icon-btn"
+              style={{ marginTop: 3 }}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-6">
-        {saves.length > 0 && (
-          <section>
-            <h2 className="mb-3 font-heading text-sm font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-              Carriere salvate
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {saves.map((save) => {
-                const club = SERIE_A_CLUBS.find((item) => item.id === save.clubId);
-                const seasonOver = save.matchday > totalMatchdays;
-                return (
-                  <div
-                    key={save.id}
-                    className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-navy-600 dark:bg-navy-800"
-                  >
-                    <div className="flex items-start gap-3">
-                      {club && <ClubBadge club={club} size="lg" />}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold">{save.name}</p>
-                        <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                          {clubNameOf(save.clubId)} · Mister {save.managerName}
-                        </p>
-                        <p className="mt-0.5 text-xs text-gray-400">
-                          {seasonOver
-                            ? "Stagione conclusa"
-                            : `Giornata ${save.matchday} di ${totalMatchdays}`}{" "}
-                          · {formatUpdatedAt(save.updatedAt)}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onLoad(save.id)}
-                        className="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white shadow-sm transition-colors hover:bg-primary-600"
-                      >
-                        Carica
-                      </button>
-                      {confirmDeleteId === save.id ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDelete(save.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="rounded-lg bg-red-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-600"
-                          >
-                            Conferma eliminazione
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50 dark:border-navy-600 dark:text-gray-300 dark:hover:bg-navy-700"
-                          >
-                            Annulla
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(save.id)}
-                          aria-label={`Elimina ${save.name}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:border-red-300 hover:text-red-600 dark:border-navy-600 dark:text-gray-300"
+      <div className="cm-landing">
+        <aside className="cm-sidebar" aria-label="Informazioni">
+          <div className="cm-sidebar-section">Menu</div>
+          <div className="cm-sidebar-block">
+            <strong>Fonti dati</strong>
+            Wikipedia (CC BY-SA 4.0)
+            <br />
+            Wikidata (CC0 1.0)
+          </div>
+          <div className="cm-sidebar-block">
+            <strong>Snapshot dati</strong>
+            {DATASET_MANIFEST.snapshotDate}
+          </div>
+          <div className="cm-sidebar-block">
+            <strong>Salvataggi</strong>
+            Solo su questo dispositivo
+          </div>
+          <div className="cm-sidebar-block">
+            <strong>Mercato</strong>
+            Offerte, rinnovi, scadenze e svincolati
+          </div>
+        </aside>
+
+        <main className="cm-landing-main">
+          {saves.length > 0 && (
+            <section className="cm-panel">
+              <div className="cm-panel-head">
+                Carriere salvate <small>{saves.length}</small>
+              </div>
+              <div className="cm-table-wrap">
+                <table className="cm-table" style={{ minWidth: 620 }}>
+                  <thead>
+                    <tr>
+                      <th>Club</th>
+                      <th>Mister</th>
+                      <th>Stato</th>
+                      <th>Ultimo salvataggio</th>
+                      <th className="cm-num">Azioni</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {saves.map((save) => {
+                      const club = SERIE_A_CLUBS.find(
+                        (item) => item.id === save.clubId,
+                      );
+                      const seasonOver = save.matchday > totalMatchdays;
+                      return (
+                        <tr key={save.id} className="cm-club-row">
+                          <td>
+                            <span className="flex items-center gap-2">
+                              {club && <ClubBadge club={club} size="sm" />}
+                              <span className="font-bold">
+                                {clubNameOf(save.clubId)}
+                              </span>
+                            </span>
+                          </td>
+                          <td>{save.managerName}</td>
+                          <td>
+                            {seasonOver
+                              ? "Stagione conclusa"
+                              : `Giornata ${save.matchday} di ${totalMatchdays}`}
+                          </td>
+                          <td>{formatUpdatedAt(save.updatedAt)}</td>
+                          <td>
+                            <span className="flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onLoad(save.id)}
+                                className="cm-btn cm-btn-gold cm-btn-sm"
+                              >
+                                Carica
+                              </button>
+                              {confirmDeleteId === save.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onDelete(save.id);
+                                      setConfirmDeleteId(null);
+                                    }}
+                                    className="cm-btn cm-btn-sm"
+                                    style={{
+                                      background:
+                                        "linear-gradient(180deg,#c9564a,#7a221a)",
+                                    }}
+                                  >
+                                    Conferma
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="cm-btn cm-btn-sm"
+                                  >
+                                    Annulla
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(save.id)}
+                                  aria-label={`Elimina ${save.name}`}
+                                  className="cm-btn cm-btn-sm"
+                                >
+                                  <Trash2 className="h-3 w-3" /> Elimina
+                                </button>
+                              )}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          <section className="cm-panel">
+            <div className="cm-panel-head">
+              Nuova carriera{" "}
+              <small>Scegli il nome del mister e una delle 20 squadre</small>
+            </div>
+            <div className="cm-panel-body">
+              <label
+                className="block"
+                style={{ maxWidth: 340, marginBottom: 10 }}
+              >
+                <span
+                  className="block"
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: "#d6e4bd",
+                    marginBottom: 3,
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Nome del mister
+                </span>
+                <input
+                  type="text"
+                  value={managerName}
+                  onChange={(event) => setManagerName(event.target.value)}
+                  maxLength={40}
+                  placeholder="Mister"
+                  className="w-full"
+                />
+              </label>
+
+              <div className="cm-table-wrap cm-club-picker">
+                <table className="cm-table cm-club-table" style={{ minWidth: 560 }}>
+                  <thead>
+                    <tr>
+                      <th>Club</th>
+                      <th>Città</th>
+                      <th>Stadio</th>
+                      <th className="cm-num">Forza (stima)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {SERIE_A_CLUBS.map((club) => {
+                      const selected = selectedClubId === club.id;
+                      return (
+                        <tr
+                          key={club.id}
+                          className={`cm-row-click${selected ? " is-selected" : ""}`}
+                          onClick={() => setSelectedClubId(club.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              setSelectedClubId(club.id);
+                            }
+                          }}
+                          tabIndex={0}
+                          role="button"
+                          aria-pressed={selected}
                         >
-                          <Trash2 className="h-3.5 w-3.5" /> Elimina
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                          <td>
+                            <span className="flex items-center gap-2">
+                              <ClubBadge club={club} size="sm" />
+                              <span className="font-bold">
+                                {club.documented.name}
+                              </span>
+                            </span>
+                          </td>
+                          <td>{club.documented.city}</td>
+                          <td>{club.documented.stadium}</td>
+                          <td className="cm-num">
+                            {club.estimated.squadStrength.toFixed(1)}/20
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div
+                className="flex flex-wrap items-center gap-3"
+                style={{ marginTop: 10 }}
+              >
+                <button
+                  type="button"
+                  disabled={!selectedClubId}
+                  onClick={handleStart}
+                  className="cm-btn cm-btn-gold"
+                >
+                  <PlusCircle className="h-4 w-4" /> Inizia carriera
+                </button>
+                <span style={{ fontSize: 11, color: "#d6e4bd" }}>
+                  {selectedClub
+                    ? `${selectedClub.documented.name} · ${selectedClub.documented.stadium}`
+                    : "Nessuna squadra selezionata"}
+                </span>
+              </div>
             </div>
           </section>
-        )}
 
-        <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-navy-600 dark:bg-navy-800">
-          <h2 className="font-heading text-lg font-bold uppercase tracking-wide">
-            Nuova carriera
-          </h2>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Scegli il nome del mister e una delle 20 squadre della Serie A 2026/27.
+          <p className="cm-note" style={{ margin: 0 }}>
+            Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0).
+            Ruoli, attributi, forza rosa, valore di mercato e ingaggi sono stime
+            del progetto (heuristic-v1). Snapshot dati:{" "}
+            {DATASET_MANIFEST.snapshotDate}. I salvataggi restano solo su questo
+            dispositivo.
           </p>
+        </main>
+      </div>
 
-          <label className="mt-4 block max-w-sm">
-            <span className="mb-1 block text-xs font-semibold text-gray-500 dark:text-gray-400">
-              Nome del mister
-            </span>
-            <input
-              value={managerName}
-              onChange={(event) => setManagerName(event.target.value)}
-              maxLength={40}
-              placeholder="Mister"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-navy-600 dark:bg-navy-700 dark:text-gray-100"
-            />
-          </label>
-
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {SERIE_A_CLUBS.map((club) => {
-              const selected = selectedClubId === club.id;
-              return (
-                <button
-                  key={club.id}
-                  type="button"
-                  onClick={() => setSelectedClubId(club.id)}
-                  aria-pressed={selected}
-                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
-                    selected
-                      ? "border-primary-500 bg-primary-50 ring-2 ring-primary-500/40 dark:bg-primary-500/10"
-                      : "border-gray-200 bg-white hover:border-primary-300 dark:border-navy-600 dark:bg-navy-800 dark:hover:border-primary-500/50"
-                  }`}
-                >
-                  <ClubBadge club={club} size="md" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">
-                      {club.documented.name}
-                    </span>
-                    <span className="block truncate text-[11px] text-gray-500 dark:text-gray-400">
-                      {club.documented.city} · {club.documented.stadium}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-xs font-bold tabular-nums">
-                      {club.estimated.squadStrength.toFixed(1)}
-                      <span className="text-[10px] font-normal text-gray-400">/20</span>
-                    </span>
-                    <span className="block text-[9px] uppercase tracking-wide text-gray-400">
-                      Stima
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            disabled={!selectedClubId}
-            onClick={handleStart}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary-500 px-4 py-3 font-heading text-base font-bold uppercase tracking-wide text-white shadow transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
-          >
-            <PlusCircle className="h-5 w-5" /> Inizia carriera
-          </button>
-        </section>
-
-        <p className="text-[11px] leading-relaxed text-gray-400">
-          Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0). Ruoli,
-          attributi, forza rosa, valore di mercato e ingaggi sono stime del
-          progetto (heuristic-v1). Snapshot dati: {DATASET_MANIFEST.snapshotDate}.
-          I salvataggi restano solo su questo dispositivo.
-        </p>
-      </main>
+      <footer className="cm-bottombar">
+        <div className="cm-bottombar-inner">
+          <span>
+            <strong>OpenFoot Manager</strong> · Serie A 2026/27
+          </span>
+          <span>Salvataggi locali · Motore: src/engine v0.1</span>
+        </div>
+      </footer>
     </div>
   );
 }

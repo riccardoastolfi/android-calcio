@@ -1,10 +1,11 @@
-import { useState } from "react";
-import type { PlayerRecord } from "../../data/schema";
+import { Fragment, useState } from "react";
+import type { PlayerRecord, PositionGroup } from "../../data/schema";
 import {
   getPlayerAge,
   getSortedSquad,
   type PlayerClubOverrides,
 } from "../../local/dataset";
+import { estimateMarketValue, formatEuro } from "../../local/transfers";
 import {
   ATTRIBUTE_GROUPS,
   ATTRIBUTE_LABELS,
@@ -20,189 +21,211 @@ interface SquadTabProps {
   playerClubs?: PlayerClubOverrides;
 }
 
+type SquadFilter = "ALL" | PositionGroup;
+
 export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<SquadFilter>("ALL");
   const squad = getSortedSquad(clubId, playerClubs);
+  const visible =
+    filter === "ALL"
+      ? squad
+      : squad.filter((player) => player.documented.positionGroup === filter);
 
   return (
-    <div className="space-y-6">
-      <p className="text-xs text-gray-500 dark:text-gray-400">
-        Dati anagrafici e ruoli di base sono documentati. Ruolo di gioco, abilità e
-        attributi sono stime del motore locale.
-      </p>
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        Squadra — Giocatori{" "}
+        <small>{squad.length} in rosa · valori stimati</small>
+      </div>
+      <div className="cm-panel-body" style={{ paddingBottom: 8 }}>
+        <p className="cm-note" style={{ marginBottom: 6 }}>
+          Dati anagrafici e ruoli di base sono documentati. Ruolo di gioco,
+          abilità, valore e attributi sono stime del motore locale. Clicca una
+          riga per aprire la scheda del giocatore.
+        </p>
+        <div className="cm-subtabs" style={{ display: "inline-flex" }}>
+          <button
+            type="button"
+            className={`cm-subtab${filter === "ALL" ? " is-active" : ""}`}
+            onClick={() => setFilter("ALL")}
+          >
+            Tutti ({squad.length})
+          </button>
+          {POSITION_GROUP_ORDER.map((group) => {
+            const count = squad.filter(
+              (player) => player.documented.positionGroup === group,
+            ).length;
+            return (
+              <button
+                key={group}
+                type="button"
+                className={`cm-subtab${filter === group ? " is-active" : ""}`}
+                onClick={() => setFilter(group)}
+              >
+                {POSITION_GROUP_LABELS[group]} ({count})
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      {POSITION_GROUP_ORDER.map((group) => {
-        const players = squad.filter(
-          (player) => player.documented.positionGroup === group,
-        );
-        if (players.length === 0) return null;
-        return (
-          <section key={group}>
-            <h3 className="mb-2 font-heading text-sm font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-              {POSITION_GROUP_LABELS[group]}{" "}
-              <span className="font-normal text-gray-400">({players.length})</span>
-            </h3>
-            <div className="space-y-2">
-              {players.map((player) => (
-                <PlayerRow
-                  key={player.id}
-                  player={player}
-                  expanded={selectedPlayerId === player.id}
-                  onToggle={() =>
-                    setSelectedPlayerId((current) =>
-                      current === player.id ? null : player.id,
-                    )
-                  }
-                />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+      <div className="cm-table-wrap">
+        <table className="cm-table" style={{ minWidth: 640 }}>
+          <thead>
+            <tr>
+              <th className="cm-center">#</th>
+              <th>Nome</th>
+              <th>Ruolo</th>
+              <th className="cm-center">Età</th>
+              <th className="cm-center">Naz.</th>
+              <th className="cm-num">Valore</th>
+              <th className="cm-center">CA</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((player) => {
+              const expanded = selectedPlayerId === player.id;
+              const age = getPlayerAge(player);
+              return (
+                <Fragment key={player.id}>
+                  <tr
+                    className={`cm-row-click${expanded ? " is-selected" : ""}`}
+                    onClick={() =>
+                      setSelectedPlayerId((current) =>
+                        current === player.id ? null : player.id,
+                      )
+                    }
+                    tabIndex={0}
+                    aria-expanded={expanded}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setSelectedPlayerId((current) =>
+                          current === player.id ? null : player.id,
+                        );
+                      }
+                    }}
+                  >
+                    <td className="cm-center" style={{ width: 34 }}>
+                      {player.documented.shirtNumber ?? "–"}
+                    </td>
+                    <td style={{ fontWeight: 700 }}>
+                      {player.documented.name}
+                    </td>
+                    <td>{ROLE_LABELS[player.estimated.role]}</td>
+                    <td className="cm-center">
+                      {age !== undefined ? age : "–"}
+                    </td>
+                    <td className="cm-center">
+                      {player.documented.nationalityCode}
+                    </td>
+                    <td className="cm-num">
+                      {formatEuro(estimateMarketValue(player))}
+                    </td>
+                    <td className="cm-center" style={{ fontWeight: 700 }}>
+                      {player.estimated.currentAbility}
+                      <span style={{ fontWeight: 400, opacity: 0.75 }}>/20</span>
+                    </td>
+                  </tr>
+                  {expanded && (
+                    <tr className="cm-detail-row">
+                      <td colSpan={7} className="cm-detail-cell">
+                        <PlayerDetail player={player} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
-interface PlayerRowProps {
-  player: PlayerRecord;
-  expanded: boolean;
-  onToggle: () => void;
-}
-
-function PlayerRow({ player, expanded, onToggle }: PlayerRowProps) {
+function PlayerDetail({ player }: { player: PlayerRecord }) {
   const { documented, estimated } = player;
   const age = getPlayerAge(player);
   const showGoalkeeperAttributes =
     documented.positionGroup === "GK" || estimated.role === "GK";
 
   return (
-    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-navy-600 dark:bg-navy-800">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-gray-50 dark:hover:bg-navy-700/60"
-      >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-sm font-bold text-gray-700 dark:bg-navy-700 dark:text-gray-200">
-          {documented.shirtNumber ?? "–"}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-gray-900 dark:text-gray-100">
-            {documented.name}
-          </span>
-          <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
-            {ROLE_LABELS[estimated.role]} · {documented.nationalityCode}
-            {age !== undefined ? ` · ${age} anni` : ""}
-          </span>
-        </span>
-        <span className="shrink-0 text-right">
-          <span className="block text-sm font-bold text-gray-900 dark:text-gray-100">
-            {estimated.currentAbility}
-            <span className="text-xs font-normal text-gray-400">/20</span>
-          </span>
-          <span className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-            Stima
-          </span>
-        </span>
-      </button>
+    <div className="cm-detail-grid">
+      <div>
+        <h4 className="cm-detail-title">Dati documentati</h4>
+        <dl className="cm-dl">
+          <dt>Nome</dt>
+          <dd>{documented.name}</dd>
+          <dt>Nascita</dt>
+          <dd>{formatBirthDate(documented.birthDate)}</dd>
+          <dt>Età</dt>
+          <dd>{age !== undefined ? `${age} anni` : "Non disponibile"}</dd>
+          <dt>Nazionalità</dt>
+          <dd>{documented.nationalityCode}</dd>
+          <dt>Posizioni</dt>
+          <dd>{documented.positions.join(", ")}</dd>
+          <dt>Ruolo di base</dt>
+          <dd>{POSITION_GROUP_LABELS[documented.positionGroup]}</dd>
+          <dt>Maglia</dt>
+          <dd>
+            {documented.shirtNumber !== null
+              ? `#${documented.shirtNumber}`
+              : "Non disponibile"}
+          </dd>
+          <dt>Piede</dt>
+          <dd>{formatFoot(documented.foot)}</dd>
+        </dl>
+        <p className="cm-note" style={{ marginTop: 8, marginBottom: 0 }}>
+          Valori stimati dal progetto (heuristic-v1), non dati ufficiali.
+        </p>
+      </div>
 
-      {expanded && (
-        <div className="grid gap-5 border-t border-gray-200 p-4 dark:border-navy-600 md:grid-cols-2">
-          <div>
-            <h4 className="mb-2 font-heading text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Dati documentati
-            </h4>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-gray-500 dark:text-gray-400">Nome</dt>
-              <dd className="text-gray-900 dark:text-gray-100">{documented.name}</dd>
-              <dt className="text-gray-500 dark:text-gray-400">Nascita</dt>
-              <dd className="text-gray-900 dark:text-gray-100">
-                {formatBirthDate(documented.birthDate)}
-              </dd>
-              <dt className="text-gray-500 dark:text-gray-400">Età</dt>
-              <dd className="text-gray-900 dark:text-gray-100">
-                {age !== undefined ? `${age} anni` : "Non disponibile"}
-              </dd>
-              <dt className="text-gray-500 dark:text-gray-400">Nazionalità</dt>
-              <dd className="text-gray-900 dark:text-gray-100">
-                {documented.nationalityCode}
-              </dd>
-              <dt className="text-gray-500 dark:text-gray-400">Posizioni</dt>
-              <dd className="text-gray-900 dark:text-gray-100">
-                {documented.positions.join(", ")}
-              </dd>
-              <dt className="text-gray-500 dark:text-gray-400">Ruolo di base</dt>
-              <dd className="text-gray-900 dark:text-gray-100">
-                {POSITION_GROUP_LABELS[documented.positionGroup]}
-              </dd>
-              <dt className="text-gray-500 dark:text-gray-400">Maglia</dt>
-              <dd className="text-gray-900 dark:text-gray-100">
-                {documented.shirtNumber !== null
-                  ? `#${documented.shirtNumber}`
-                  : "Non disponibile"}
-              </dd>
-              <dt className="text-gray-500 dark:text-gray-400">Piede</dt>
-              <dd className="text-gray-900 dark:text-gray-100">
-                {formatFoot(documented.foot)}
-              </dd>
-            </dl>
-          </div>
+      <div>
+        <h4 className="cm-detail-title">
+          Stime del motore{" "}
+          <span className="cm-chip cm-chip-gold">stima</span>
+        </h4>
+        <p style={{ margin: "0 0 6px", fontSize: 11 }}>
+          Ruolo: <strong>{ROLE_LABELS[estimated.role]}</strong>
+          {estimated.alternateRoles.length > 0
+            ? ` (alternativi: ${estimated.alternateRoles.map((role) => ROLE_LABELS[role]).join(", ")})`
+            : ""}
+          {" · "}
+          Abilità attuale: <strong>{estimated.currentAbility}/20</strong>
+          {" · "}
+          Valore: <strong>{formatEuro(estimateMarketValue(player))}</strong>
+        </p>
 
-          <div>
-            <h4 className="mb-2 flex items-center gap-2 font-heading text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Stime del motore
-              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                stima
-              </span>
-            </h4>
-            <p className="mb-3 text-sm text-gray-700 dark:text-gray-300">
-              Ruolo: {ROLE_LABELS[estimated.role]}
-              {estimated.alternateRoles.length > 0
-                ? ` (alternativi: ${estimated.alternateRoles.map((role) => ROLE_LABELS[role]).join(", ")})`
-                : ""}
-              {" · "}
-              Abilità attuale: {estimated.currentAbility}/20
-            </p>
-
-            <div className="space-y-3">
-              {ATTRIBUTE_GROUPS.filter(
-                (attributeGroup) =>
-                  showGoalkeeperAttributes || attributeGroup.label !== "Portiere",
-              ).map((attributeGroup) => (
-                <div key={attributeGroup.label}>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                    {attributeGroup.label}
-                  </p>
-                  <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-                    {attributeGroup.keys.map((key) => {
-                      const value = estimated.attributes[key];
-                      return (
-                        <div key={key} className="flex items-center gap-2">
-                          <span className="w-28 shrink-0 truncate text-xs text-gray-500 dark:text-gray-400">
-                            {ATTRIBUTE_LABELS[key]}
-                          </span>
-                          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-navy-600">
-                            <span
-                              className="block h-full rounded-full bg-primary-500"
-                              style={{ width: `${Math.round((value / 20) * 100)}%` }}
-                            />
-                          </span>
-                          <span className="w-5 shrink-0 text-right text-xs font-semibold text-gray-700 dark:text-gray-200">
-                            {value}
-                          </span>
-                        </div>
-                      );
-                    })}
+        {ATTRIBUTE_GROUPS.filter(
+          (attributeGroup) =>
+            showGoalkeeperAttributes || attributeGroup.label !== "Portiere",
+        ).map((attributeGroup) => (
+          <div key={attributeGroup.label} className="cm-attr-group">
+            <p className="cm-attr-group-title">{attributeGroup.label}</p>
+            <div className="cm-attr-grid">
+              {attributeGroup.keys.map((key) => {
+                const value = estimated.attributes[key];
+                return (
+                  <div key={key} className="cm-attr-row">
+                    <span className="cm-attr-label">
+                      {ATTRIBUTE_LABELS[key]}
+                    </span>
+                    <span className="cm-bar" style={{ flex: 1 }}>
+                      <span
+                        className="cm-bar-fill"
+                        style={{ width: `${Math.round((value / 20) * 100)}%` }}
+                      />
+                    </span>
+                    <span className="cm-attr-value">{value}</span>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
-            <p className="mt-3 text-[11px] text-gray-400">
-              Valori stimati dal progetto (heuristic-v1), non dati ufficiali.
-            </p>
           </div>
-        </div>
-      )}
+        ))}
+      </div>
     </div>
   );
 }
