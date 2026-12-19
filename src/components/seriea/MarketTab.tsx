@@ -1,12 +1,17 @@
 import { useMemo, useState, type ReactNode } from "react";
+import {
+  getMarketLeague,
+  marketGroupForLeague,
+  type MarketGroup,
+} from "../../data/market-2026-27/marketData";
 import type { PlayerRecord, PositionGroup } from "../../data/schema";
 import {
+  getAllClubs,
   getAllPlayers,
   getClub,
   getPlayer,
   getPlayerClubId,
   getSquadForClub,
-  SERIE_A_CLUBS,
   sortSquadPlayers,
 } from "../../local/dataset";
 import { formatContractEnd, formatEuro } from "../../local/transfers";
@@ -457,6 +462,11 @@ function MarketOverview({
             rinnovati scadono e i giocatori diventano svincolati.
           </li>
           <li>
+            Puoi comprare anche da Serie B, Serie C e dai principali campionati
+            esteri (Premier League, La Liga, Bundesliga, Ligue 1, Eredivisie,
+            Primeira Liga). Usa i pulsanti del campionato nella sezione Acquisti.
+          </li>
+          <li>
             Metti un giocatore sul mercato: le offerte degli altri club arrivano
             giocando le giornate.
           </li>
@@ -575,7 +585,9 @@ function SquadContracts({
           const expiring = isContractExpiring(contract);
           const offers = save.offers.filter((offer) => offer.playerId === player.id);
           const renewing = renewingId === player.id;
-          const age = estimatePlayerAge(player);
+          const age = player.documented.birthDate
+            ? `${estimatePlayerAge(player)} anni`
+            : "età n.d.";
           return (
             <div
               key={player.id}
@@ -597,7 +609,7 @@ function SquadContracts({
                     )}
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {ROLE_LABELS[player.estimated.role]} · {age} anni · CA{" "}
+                    {ROLE_LABELS[player.estimated.role]} · {age} · CA{" "}
                     {player.estimated.currentAbility}/20 · valore stimato{" "}
                     {formatEuro(estimateMarketValue(player))}
                   </p>
@@ -682,6 +694,21 @@ function SquadContracts({
   );
 }
 
+type CompetitionFilter = "ALL" | MarketGroup;
+
+const COMPETITION_FILTERS: readonly { id: CompetitionFilter; label: string }[] = [
+  { id: "ALL", label: "Tutte" },
+  { id: "serie-a", label: "Serie A" },
+  { id: "serie-b", label: "Serie B" },
+  { id: "serie-c", label: "Serie C" },
+  { id: "estero", label: "Estero" },
+];
+
+function leagueDisplayName(leagueId: string): string {
+  if (leagueId === "serie-a") return "Serie A";
+  return getMarketLeague(leagueId)?.name ?? leagueId;
+}
+
 function BuyPlayers({
   save,
   onReplaceSave,
@@ -690,10 +717,44 @@ function BuyPlayers({
   onReplaceSave: (next: LocalCareerSave) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [competitionFilter, setCompetitionFilter] = useState<CompetitionFilter>("ALL");
   const [groupFilter, setGroupFilter] = useState<"ALL" | PositionGroup>("ALL");
   const [clubFilter, setClubFilter] = useState("ALL");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(30);
+
+  const clubGroups = useMemo(() => {
+    const clubs = getAllClubs().filter((club) => {
+      if (club.id === save.clubId) return false;
+      if (competitionFilter === "ALL") return true;
+      return marketGroupForLeague(club.documented.leagueId) === competitionFilter;
+    });
+    const groups = new Map<string, typeof clubs>();
+    for (const club of clubs) {
+      const list = groups.get(club.documented.leagueId);
+      if (list) list.push(club);
+      else groups.set(club.documented.leagueId, [club]);
+    }
+    const groupOrder = (leagueId: string): number => {
+      if (leagueId === "serie-a") return 0;
+      if (leagueId === "serie-b") return 1;
+      if (leagueId === "serie-c") return 2;
+      return 3;
+    };
+    return [...groups.entries()]
+      .map(([leagueId, list]) => ({
+        leagueId,
+        label: leagueDisplayName(leagueId),
+        clubs: [...list].sort((a, b) =>
+          a.documented.name.localeCompare(b.documented.name, "it"),
+        ),
+      }))
+      .sort(
+        (a, b) =>
+          groupOrder(a.leagueId) - groupOrder(b.leagueId) ||
+          a.label.localeCompare(b.label, "it"),
+      );
+  }, [competitionFilter, save.clubId]);
 
   const players = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -701,6 +762,14 @@ function BuyPlayers({
       .filter((player) => {
         const clubId = getPlayerClubId(player, save.playerClubs);
         if (clubId === null || clubId === save.clubId) return false;
+        const club = getClub(clubId);
+        if (!club) return false;
+        if (
+          competitionFilter !== "ALL" &&
+          marketGroupForLeague(club.documented.leagueId) !== competitionFilter
+        ) {
+          return false;
+        }
         if (groupFilter !== "ALL" && player.documented.positionGroup !== groupFilter) {
           return false;
         }
@@ -718,7 +787,7 @@ function BuyPlayers({
           b.estimated.currentAbility - a.estimated.currentAbility ||
           a.documented.name.localeCompare(b.documented.name, "it"),
       );
-  }, [query, groupFilter, clubFilter, save.playerClubs, save.clubId]);
+  }, [query, competitionFilter, groupFilter, clubFilter, save.playerClubs, save.clubId]);
 
   const selectedPlayer = selectedPlayerId ? getPlayer(selectedPlayerId) : undefined;
   const visiblePlayers = players.slice(0, visibleCount);
@@ -734,6 +803,23 @@ function BuyPlayers({
           onClose={() => setSelectedPlayerId(null)}
         />
       )}
+
+      <div className="cm-subtabs" role="group" aria-label="Campionato">
+        {COMPETITION_FILTERS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => {
+              setCompetitionFilter(item.id);
+              setClubFilter("ALL");
+            }}
+            aria-pressed={competitionFilter === item.id}
+            className={`cm-subtab${competitionFilter === item.id ? " is-active" : ""}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
       <div className="grid gap-2 sm:grid-cols-3">
         <input
@@ -766,17 +852,22 @@ function BuyPlayers({
           className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-100"
         >
           <option value="ALL">Tutti i club</option>
-          {SERIE_A_CLUBS.filter((club) => club.id !== save.clubId).map((club) => (
-            <option key={club.id} value={club.id}>
-              {club.documented.name}
-            </option>
+          {clubGroups.map((group) => (
+            <optgroup key={group.leagueId} label={group.label}>
+              {group.clubs.map((club) => (
+                <option key={club.id} value={club.id}>
+                  {club.documented.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </div>
 
       <p className="text-xs text-gray-500 dark:text-gray-400">
-        {players.length} giocatori trovati · Budget trasferimenti{" "}
-        {formatEuro(save.transferBudget)}
+        {players.length} giocatori trovati ·{" "}
+        {clubGroups.length === 1 ? "1 campionato" : `${clubGroups.length} campionati`} ·
+        Budget trasferimenti {formatEuro(save.transferBudget)}
       </p>
 
       <div className="space-y-2">
@@ -807,9 +898,13 @@ function BuyPlayers({
                     )}
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {club?.documented.name ?? "—"} · {ROLE_LABELS[player.estimated.role]}{" "}
-                    · {estimatePlayerAge(player)} anni · CA{" "}
-                    {player.estimated.currentAbility}/20
+                    {club?.documented.name ?? "—"}
+                    {club ? ` · ${leagueDisplayName(club.documented.leagueId)}` : ""} ·{" "}
+                    {ROLE_LABELS[player.estimated.role]} ·{" "}
+                    {player.documented.birthDate
+                      ? `${estimatePlayerAge(player)} anni`
+                      : "età n.d."}{" "}
+                    · CA {player.estimated.currentAbility}/20
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                     Valore stimato {formatEuro(estimateMarketValue(player))} ·
@@ -902,8 +997,11 @@ function BuyNegotiationPanel({
           </p>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
             {sellerClub?.documented.name ?? "—"} · {ROLE_LABELS[player.estimated.role]}{" "}
-            · {estimatePlayerAge(player)} anni · CA{" "}
-            {player.estimated.currentAbility}/20 · valore stimato{" "}
+            ·{" "}
+            {player.documented.birthDate
+              ? `${estimatePlayerAge(player)} anni`
+              : "età n.d."}{" "}
+            · CA {player.estimated.currentAbility}/20 · valore stimato{" "}
             {formatEuro(marketValue)} · ingaggio attuale{" "}
             {formatEuro(contract.wage)}/sett
             {isContractExpiring(contract)
@@ -1082,8 +1180,10 @@ function FreeAgents({
                     </p>
                     <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                       {ROLE_LABELS[player.estimated.role]} ·{" "}
-                      {estimatePlayerAge(player)} anni · CA{" "}
-                      {player.estimated.currentAbility}/20 · valore stimato{" "}
+                      {player.documented.birthDate
+                        ? `${estimatePlayerAge(player)} anni`
+                        : "età n.d."}{" "}
+                      · CA {player.estimated.currentAbility}/20 · valore stimato{" "}
                       {formatEuro(estimateMarketValue(player))}
                     </p>
                   </div>

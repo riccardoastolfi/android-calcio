@@ -1,3 +1,4 @@
+import { MARKET_CLUBS, MARKET_PLAYERS } from "../data/market-2026-27/marketData";
 import { serieA202627Dataset } from "../data/serie-a-2026-27";
 import type { ClubRecord, PlayerRecord } from "../data/schema";
 import { calculateAge, toSimTeam } from "../data/simAdapter";
@@ -51,6 +52,32 @@ for (const player of serieA202627Dataset.players) {
   }
 }
 
+// Merge the extended market pool (Serie B, Serie C and foreign leagues) into
+// the global lookup indexes. Serie A menus and fixtures keep using the main
+// dataset only.
+for (const club of MARKET_CLUBS) {
+  if (!clubsById.has(club.id)) clubsById.set(club.id, club);
+}
+const allPlayers: PlayerRecord[] = [...serieA202627Dataset.players];
+for (const player of MARKET_PLAYERS) {
+  if (playersById.has(player.id)) continue;
+  playersById.set(player.id, player);
+  playerNamesById.set(player.id, player.documented.name);
+  allPlayers.push(player);
+  const squad = playersByClub.get(player.clubId);
+  if (squad) {
+    squad.push(player);
+  } else {
+    playersByClub.set(player.clubId, [player]);
+  }
+}
+const allClubs: readonly ClubRecord[] = [
+  ...serieA202627Dataset.clubs,
+  ...MARKET_CLUBS.filter(
+    (club) => !serieA202627Dataset.clubs.some((item) => item.id === club.id),
+  ),
+];
+
 /** Clubs sorted by display name for menus, squad pickers and tables. */
 export const SERIE_A_CLUBS: readonly ClubRecord[] = [...serieA202627Dataset.clubs].sort(
   (a, b) => a.documented.name.localeCompare(b.documented.name, "it"),
@@ -64,7 +91,12 @@ export function getClub(clubId: string): ClubRecord | undefined {
 }
 
 export function getAllPlayers(): readonly PlayerRecord[] {
-  return serieA202627Dataset.players;
+  return allPlayers;
+}
+
+/** Every club available in the market, including Serie B, Serie C and abroad. */
+export function getAllClubs(): readonly ClubRecord[] {
+  return allClubs;
 }
 
 export function getPlayer(playerId: string): PlayerRecord | undefined {
@@ -103,12 +135,24 @@ export function getSquadForClub(
   clubId: string,
   playerClubs?: PlayerClubOverrides,
 ): PlayerRecord[] {
+  const base = playersByClub.get(clubId) ?? [];
   if (!playerClubs || Object.keys(playerClubs).length === 0) {
-    return [...(playersByClub.get(clubId) ?? [])];
+    return [...base];
   }
-  return serieA202627Dataset.players.filter(
-    (player) => getPlayerClubId(player, playerClubs) === clubId,
-  );
+  const result: PlayerRecord[] = [];
+  for (const player of base) {
+    if (Object.prototype.hasOwnProperty.call(playerClubs, player.id)) {
+      if (playerClubs[player.id] === clubId) result.push(player);
+    } else {
+      result.push(player);
+    }
+  }
+  for (const [playerId, targetClubId] of Object.entries(playerClubs)) {
+    if (targetClubId !== clubId) continue;
+    const player = playersById.get(playerId);
+    if (player && player.clubId !== clubId) result.push(player);
+  }
+  return result;
 }
 
 const POSITION_GROUP_ORDER: Record<PlayerRecord["documented"]["positionGroup"], number> = {
