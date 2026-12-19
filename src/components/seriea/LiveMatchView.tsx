@@ -15,6 +15,11 @@ interface LiveMatchViewProps {
   userClubId: string;
   userPlayers: MatchTeamPlayers;
   message: string | null;
+  suspendedNext?: readonly {
+    id: string;
+    name: string;
+    suspendedMatches: number;
+  }[];
   matchKey?: object;
   onSubstitute: (playerOutId: string, playerInId: string) => void;
   onPlaySecondHalf: () => void;
@@ -164,6 +169,7 @@ export default function LiveMatchView({
   userClubId,
   userPlayers,
   message,
+  suspendedNext,
   matchKey,
   onSubstitute,
   onPlaySecondHalf,
@@ -480,6 +486,23 @@ export default function LiveMatchView({
               : `${resultText} ${userGoals} - ${opponentGoals}`}
           </p>
           <ScorersList events={snapshot.events} />
+          {phase === "full-time" &&
+            suspendedNext &&
+            suspendedNext.length > 0 && (
+              <div
+                className="cm-banner cm-banner-danger"
+                role="status"
+                style={{ marginTop: 8 }}
+              >
+                <strong>Non disponibili per la prossima giornata:</strong>{" "}
+                {suspendedNext.map(
+                  (entry, index) =>
+                    `${index > 0 ? " · " : ""}${entry.name} (${entry.suspendedMatches} ${
+                      entry.suspendedMatches === 1 ? "giornata" : "giornate"
+                    })`,
+                )}
+              </div>
+            )}
         </div>
       </section>
 

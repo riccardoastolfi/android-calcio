@@ -14,6 +14,7 @@ import {
   type SimTeamInput,
   type Tactics,
 } from "../engine";
+import type { DisciplineState } from "./discipline";
 import type {
   LocalFixture,
   LocalScorer,
@@ -154,11 +155,13 @@ export function buildAutoLineup(
   clubId: string,
   formation: FormationName,
   playerClubs?: PlayerClubOverrides,
+  discipline?: DisciplineState,
 ): Record<string, string> {
   const input = buildTeamForMatch({
     clubId,
     tactics: createTactics(formation),
     playerClubs,
+    discipline,
   });
   return Object.fromEntries(
     autoPickLineup(input.players, formation).map((slot) => [slot.slot.id, slot.playerId]),
@@ -187,6 +190,60 @@ export function assignLineupPlayer(
   return next;
 }
 
+/**
+ * Turn a requested XI into a valid one using only available players:
+ * keep every wanted player who is still available, then fill the missing
+ * slots with the best automatic picks.
+ */
+export function buildUsableLineup(
+  formation: FormationName,
+  requested: Readonly<Record<string, string>>,
+  players: readonly SimTeamInput["players"][number][],
+): Record<string, string> {
+  const auto = autoPickLineup(players, formation);
+  const availableIds = new Set(players.map((player) => player.id));
+  const used = new Set<string>();
+  const next: Record<string, string> = {};
+
+  for (const entry of auto) {
+    const wanted = requested[entry.slot.id];
+    if (wanted && availableIds.has(wanted) && !used.has(wanted)) {
+      next[entry.slot.id] = wanted;
+      used.add(wanted);
+    }
+  }
+
+  const autoPool = auto.map((entry) => entry.playerId);
+  for (const entry of auto) {
+    if (next[entry.slot.id]) continue;
+    const pick =
+      (autoPool.includes(entry.playerId) && !used.has(entry.playerId)
+        ? entry.playerId
+        : undefined) ?? autoPool.find((playerId) => !used.has(playerId));
+    if (!pick) break;
+    next[entry.slot.id] = pick;
+    used.add(pick);
+  }
+  return next;
+}
+
+/** XI for a club, replacing unavailable (suspended, sold) players. */
+export function sanitizeLineupForClub(params: {
+  clubId: string;
+  formation: FormationName;
+  lineup: Readonly<Record<string, string>>;
+  playerClubs?: PlayerClubOverrides;
+  discipline?: DisciplineState;
+}): Record<string, string> {
+  const input = buildTeamForMatch({
+    clubId: params.clubId,
+    tactics: createTactics(params.formation),
+    playerClubs: params.playerClubs,
+    discipline: params.discipline,
+  });
+  return buildUsableLineup(params.formation, params.lineup, input.players);
+}
+
 export interface BuildTeamParams {
   clubId: string;
   /** Full user tactics. When omitted the assistant picks an AI formation. */
@@ -195,6 +252,8 @@ export interface BuildTeamParams {
   lineup?: Readonly<Record<string, string>>;
   /** Career transfer overrides for the squad. */
   playerClubs?: PlayerClubOverrides;
+  /** Suspended players are left out of the squad for this match. */
+  discipline?: DisciplineState;
 }
 
 /** Build an engine team input for a club from the real dataset. */
@@ -204,18 +263,26 @@ export function buildTeamForMatch(params: BuildTeamParams): SimTeamInput {
     throw new Error(`Club not found in dataset: ${params.clubId}`);
   }
   const tactics = params.tactics ?? createTactics(aiFormationFor(club.id));
-  const squad = getSquadForClub(club.id, params.playerClubs).map((player) =>
+  const allSquad = getSquadForClub(club.id, params.playerClubs).map((player) =>
     player.clubId === club.id ? player : { ...player, clubId: club.id },
   );
+  const discipline = params.discipline;
+  let squad = discipline
+    ? allSquad.filter(
+        (player) => (discipline[player.id]?.suspendedMatches ?? 0) <= 0,
+      )
+    : allSquad;
+  if (squad.length < 11) squad = allSquad;
   const input = toSimTeam(club, squad, {
     snapshotDate: SNAPSHOT_DATE,
     formation: tactics.formation,
     tactics,
   });
   if (params.lineup) {
-    const validation = validateLineup(tactics.formation, { ...params.lineup }, input.players);
+    const usable = buildUsableLineup(tactics.formation, params.lineup, input.players);
+    const validation = validateLineup(tactics.formation, { ...usable }, input.players);
     if (validation.valid) {
-      input.lineup = { ...params.lineup };
+      input.lineup = usable;
     }
   }
   return input;
@@ -236,6 +303,9 @@ export interface SimulateFixtureParams {
   /** Career seed; combined with the fixture id so results are reproducible. */
   seed: string;
   playerClubs?: PlayerClubOverrides;
+  discipline?: DisciplineState;
+  /** Called with the full engine result of every simulated match. */
+  onMatchDetail?: (match: MatchResult) => void;
 }
 
 function buildFixtureTeamInputs(params: SimulateFixtureParams): {
@@ -252,10 +322,12 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         tactics: params.userTactics,
         lineup: params.userLineup,
         playerClubs: params.playerClubs,
+        discipline: params.discipline,
       })
     : buildTeamForMatch({
         clubId: fixture.homeId,
         playerClubs: params.playerClubs,
+        discipline: params.discipline,
       });
   const away = awayIsUser
     ? buildTeamForMatch({
@@ -263,10 +335,12 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         tactics: params.userTactics,
         lineup: params.userLineup,
         playerClubs: params.playerClubs,
+        discipline: params.discipline,
       })
     : buildTeamForMatch({
         clubId: fixture.awayId,
         playerClubs: params.playerClubs,
+        discipline: params.discipline,
       });
   return { home, away };
 }
@@ -305,6 +379,7 @@ export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimu
   const match = simulateMatch(home, away, {
     seed: `${params.seed}:${fixture.id}`,
   });
+  params.onMatchDetail?.(match);
   return {
     fixture,
     result: storedResultFromMatch(match, home, away),
@@ -345,6 +420,8 @@ export function simulateOtherMatchdayFixtures(
       userLineup: params.userLineup,
       seed: params.seed,
       playerClubs: params.playerClubs,
+      discipline: params.discipline,
+      onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;
   }
@@ -359,6 +436,8 @@ export interface SimulateMatchdayParams {
   userLineup: Readonly<Record<string, string>>;
   seed: string;
   playerClubs?: PlayerClubOverrides;
+  discipline?: DisciplineState;
+  onMatchDetail?: (match: MatchResult) => void;
 }
 
 export interface MatchdaySimulation {
@@ -380,6 +459,8 @@ export function simulateLocalMatchday(params: SimulateMatchdayParams): MatchdayS
       userLineup: params.userLineup,
       seed: params.seed,
       playerClubs: params.playerClubs,
+      discipline: params.discipline,
+      onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;
     if (simulation.detail) {

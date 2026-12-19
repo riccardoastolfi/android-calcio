@@ -34,10 +34,17 @@ import {
   createUserMatchSession,
   DATASET_MANIFEST,
   getClub,
+  getSquadForClub,
+  sanitizeLineupForClub,
   SERIE_A_CLUB_IDS,
   simulateOtherMatchdayFixtures,
   storedResultFromMatch,
 } from "../local/dataset";
+import {
+  applyMatchdayDiscipline,
+  createDisciplineState,
+  getPlayerDiscipline,
+} from "../local/discipline";
 import {
   buildRoundRobinFixtures,
   computeStandings,
@@ -70,6 +77,7 @@ interface LiveMatchState {
   snapshot: MatchSnapshot;
   userPlayers: MatchTeamPlayers;
   otherResults: Record<string, StoredMatchResult>;
+  otherMatches: MatchResult[];
   homeInput: SimTeamInput;
   awayInput: SimTeamInput;
   userClubId: string;
@@ -130,6 +138,7 @@ export default function SerieASeason() {
       lineup: buildAutoLineup(clubId, formation),
       matchday: 1,
       results: {},
+      discipline: createDisciplineState(),
       ...transferState,
     };
     setSaves((previous) => [newSave, ...previous]);
@@ -177,14 +186,34 @@ export default function SerieASeason() {
       if (!userFixture) {
         throw new Error("Fixture della squadra non trovata");
       }
+      const usableLineup = sanitizeLineupForClub({
+        clubId: current.clubId,
+        formation: current.tactics.formation,
+        lineup: current.lineup,
+        playerClubs: current.playerClubs,
+        discipline: current.discipline,
+      });
+      const lineupChanged =
+        Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
+        Object.keys(usableLineup).some(
+          (slotId) => usableLineup[slotId] !== current.lineup[slotId],
+        );
+      if (lineupChanged) {
+        updateActiveSave({ lineup: usableLineup });
+      }
+      const otherMatches: MatchResult[] = [];
       const params = {
         fixtures,
         matchday: current.matchday,
         userClubId: current.clubId,
         userTactics: current.tactics,
-        userLineup: current.lineup,
+        userLineup: usableLineup,
         seed: current.careerSeed,
         playerClubs: current.playerClubs,
+        discipline: current.discipline,
+        onMatchDetail: (match: MatchResult) => {
+          otherMatches.push(match);
+        },
       };
       const otherResults = simulateOtherMatchdayFixtures({
         ...params,
@@ -200,6 +229,7 @@ export default function SerieASeason() {
         snapshot: getMatchSnapshot(created.session),
         userPlayers: getMatchTeamPlayers(created.session, current.clubId),
         otherResults,
+        otherMatches,
         homeInput: created.homeInput,
         awayInput: created.awayInput,
         userClubId: current.clubId,
@@ -251,6 +281,10 @@ export default function SerieASeason() {
             ...current.otherResults,
             [current.fixture.id]: userStored,
           },
+          discipline: applyMatchdayDiscipline(save.discipline, [
+            ...current.otherMatches,
+            fullResult,
+          ]),
           updatedAt: new Date().toISOString(),
         };
         if (updated.matchday > totalMatchdays) {
@@ -258,6 +292,16 @@ export default function SerieASeason() {
         } else {
           updated = generateIncomingOffers(updated);
         }
+        updated = {
+          ...updated,
+          lineup: sanitizeLineupForClub({
+            clubId: updated.clubId,
+            formation: updated.tactics.formation,
+            lineup: updated.lineup,
+            playerClubs: updated.playerClubs,
+            discipline: updated.discipline,
+          }),
+        };
         return updated;
       }),
     );
@@ -314,6 +358,22 @@ export default function SerieASeason() {
       );
   const nextHome = nextFixture ? getClub(nextFixture.homeId) : undefined;
   const nextAway = nextFixture ? getClub(nextFixture.awayId) : undefined;
+  const suspendedNext = seasonOver
+    ? []
+    : getSquadForClub(activeSave.clubId, activeSave.playerClubs).flatMap(
+        (player) => {
+          const entry = getPlayerDiscipline(activeSave.discipline, player.id);
+          return entry.suspendedMatches > 0
+            ? [
+                {
+                  id: player.id,
+                  name: player.documented.name,
+                  suspendedMatches: entry.suspendedMatches,
+                },
+              ]
+            : [];
+        },
+      );
 
   return (
     <div className="cm-app">
@@ -415,6 +475,7 @@ export default function SerieASeason() {
             <SquadTab
               clubId={activeSave.clubId}
               playerClubs={activeSave.playerClubs}
+              discipline={activeSave.discipline}
             />
           )}
 
@@ -424,6 +485,7 @@ export default function SerieASeason() {
               playerClubs={activeSave.playerClubs}
               tactics={activeSave.tactics}
               lineup={activeSave.lineup}
+              discipline={activeSave.discipline}
               onSave={updateActiveSave}
             />
           )}
@@ -445,6 +507,7 @@ export default function SerieASeason() {
                 userClubId={liveMatch.userClubId}
                 userPlayers={liveMatch.userPlayers}
                 message={liveMatch.message}
+                suspendedNext={suspendedNext}
                 onSubstitute={handleSubstitute}
                 onPlaySecondHalf={handlePlaySecondHalf}
                 onClose={() => setLiveMatch(null)}

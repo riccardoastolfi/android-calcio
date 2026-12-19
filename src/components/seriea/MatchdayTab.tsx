@@ -7,8 +7,13 @@ import type {
 import {
   getClub,
   getPlayerName,
+  getSquadForClub,
   SERIE_A_CLUB_IDS,
 } from "../../local/dataset";
+import {
+  getPlayerDiscipline,
+  YELLOW_SUSPENSION_THRESHOLD,
+} from "../../local/discipline";
 import {
   computeStandings,
   fixturesForMatchday,
@@ -144,6 +149,19 @@ export default function MatchdayTab({
   const userHomeClub = userFixture ? getClub(userFixture.homeId) : undefined;
   const userAwayClub = userFixture ? getClub(userFixture.awayId) : undefined;
 
+  const userSquad = getSquadForClub(save.clubId, save.playerClubs);
+  const suspendedPlayers = userSquad.flatMap((player) => {
+    const entry = getPlayerDiscipline(save.discipline, player.id);
+    return entry.suspendedMatches > 0
+      ? [{ player, suspendedMatches: entry.suspendedMatches }]
+      : [];
+  });
+  const warningPlayers = userSquad.filter(
+    (player) =>
+      getPlayerDiscipline(save.discipline, player.id).yellowCards ===
+      YELLOW_SUSPENSION_THRESHOLD - 1,
+  );
+
   const lastMatchday = save.matchday - 1;
   const hasLastMatchday = lastMatchday >= 1;
   const lastFixtures = hasLastMatchday
@@ -225,6 +243,30 @@ export default function MatchdayTab({
               puoi fare le sostituzioni. Le altre 9 partite vengono simulate
               insieme alla tua.
             </p>
+            {suspendedPlayers.length > 0 && (
+              <div
+                className="cm-banner cm-banner-danger"
+                role="status"
+                style={{ marginTop: 8 }}
+              >
+                <strong>Squalificati:</strong>{" "}
+                {suspendedPlayers.map(
+                  ({ player, suspendedMatches }, index) =>
+                    `${index > 0 ? " · " : ""}${player.documented.name} (${suspendedMatches} ${
+                      suspendedMatches === 1 ? "giornata" : "giornate"
+                    })`,
+                )}
+              </div>
+            )}
+            {warningPlayers.length > 0 && (
+              <p
+                className="cm-note"
+                style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
+              >
+                In diffida (un giallo = squalifica):{" "}
+                {warningPlayers.map((player) => player.documented.name).join(", ")}.
+              </p>
+            )}
           </div>
         </section>
       )}

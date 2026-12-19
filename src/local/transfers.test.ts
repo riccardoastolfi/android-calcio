@@ -43,6 +43,7 @@ function makeCareer(clubId: string): LocalCareerSave {
     lineup: buildAutoLineup(clubId, "4-3-3"),
     matchday: 1,
     results: {},
+    discipline: {},
     ...createTransferStateForCareer(clubId),
   };
 }

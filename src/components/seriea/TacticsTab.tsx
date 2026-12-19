@@ -10,6 +10,10 @@ import {
 } from "../../engine";
 import { toSimPlayer } from "../../data/simAdapter";
 import {
+  YELLOW_SUSPENSION_THRESHOLD,
+  type DisciplineState,
+} from "../../local/discipline";
+import {
   assignLineupPlayer,
   buildAutoLineup,
   getSquadForClub,
@@ -29,6 +33,7 @@ interface TacticsTabProps {
   playerClubs?: PlayerClubOverrides;
   tactics: Tactics;
   lineup: Record<string, string>;
+  discipline?: DisciplineState;
   onSave: (patch: { tactics?: Tactics; lineup?: Record<string, string> }) => void;
 }
 
@@ -51,6 +56,7 @@ export default function TacticsTab({
   playerClubs,
   tactics,
   lineup,
+  discipline,
   onSave,
 }: TacticsTabProps) {
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
@@ -64,6 +70,16 @@ export default function TacticsTab({
     const playerId = lineup[slot.id];
     if (playerId) slotByPlayerId.set(playerId, slot);
   }
+
+  const suspensionOf = (playerId: string | undefined): number =>
+    playerId ? (discipline?.[playerId]?.suspendedMatches ?? 0) : 0;
+
+  const suspendedOnPitch = slots.flatMap((slot) => {
+    const playerId = lineup[slot.id];
+    const player = playerId ? playersById.get(playerId) : undefined;
+    const suspendedMatches = suspensionOf(playerId);
+    return player && suspendedMatches > 0 ? [{ slot, player, suspendedMatches }] : [];
+  });
 
   const isOutOfRole = (slot: FormationSlotSpec, playerId: string | undefined) => {
     const player = playerId ? playersById.get(playerId) : undefined;
@@ -91,6 +107,7 @@ export default function TacticsTab({
             player.estimated.role,
             player.estimated.alternateRoles,
           );
+          const entryDiscipline = discipline?.[player.id];
           return {
             player,
             fit: playerSlotRating(
@@ -102,10 +119,13 @@ export default function TacticsTab({
             alternateRole: familiarity.level === 2,
             adaptedRole:
               familiarity.level === 0 && familiarity.multiplier >= 0.7,
+            yellowCards: entryDiscipline?.yellowCards ?? 0,
+            suspendedMatches: entryDiscipline?.suspendedMatches ?? 0,
           };
         })
         .sort(
           (a, b) =>
+            Number(a.suspendedMatches > 0) - Number(b.suspendedMatches > 0) ||
             b.fit - a.fit ||
             b.player.estimated.currentAbility - a.player.estimated.currentAbility ||
             a.player.documented.name.localeCompare(b.player.documented.name, "it"),
@@ -120,7 +140,7 @@ export default function TacticsTab({
     setSelectedSlotId(null);
     onSave({
       tactics: { ...tactics, formation },
-      lineup: buildAutoLineup(clubId, formation, playerClubs),
+      lineup: buildAutoLineup(clubId, formation, playerClubs, discipline),
     });
   };
 
@@ -146,7 +166,7 @@ export default function TacticsTab({
   };
 
   const handlePickPlayer = (playerId: string) => {
-    if (!selectedSlot) return;
+    if (!selectedSlot || suspensionOf(playerId) > 0) return;
     onSave({
       lineup: assignLineupPlayer(lineup, selectedSlot.id, playerId),
     });
@@ -163,7 +183,12 @@ export default function TacticsTab({
             onClick={() => {
               setSelectedSlotId(null);
               onSave({
-                lineup: buildAutoLineup(clubId, tactics.formation, playerClubs),
+                lineup: buildAutoLineup(
+                  clubId,
+                  tactics.formation,
+                  playerClubs,
+                  discipline,
+                ),
               });
             }}
             className="cm-btn cm-btn-sm"
@@ -183,14 +208,16 @@ export default function TacticsTab({
               const player = playerId ? playersById.get(playerId) : undefined;
               const selected = selectedSlotId === slot.id;
               const outOfRole = isOutOfRole(slot, playerId);
+              const suspendedMatches = suspensionOf(playerId);
+              const suspended = suspendedMatches > 0;
               return (
                 <button
                   key={slot.id}
                   type="button"
                   onClick={() => handleSlotClick(slot.id)}
-                  title={`${slot.label} — ${player?.documented.name ?? "vuoto"}${outOfRole ? " · FUORI RUOLO" : ""}`}
+                  title={`${slot.label} — ${player?.documented.name ?? "vuoto"}${suspended ? " · SQUALIFICATO" : outOfRole ? " · FUORI RUOLO" : ""}`}
                   aria-pressed={selected}
-                  className={`cm-pitch-slot${selected ? " is-selected" : ""}${outOfRole ? " is-out-of-role" : ""}`}
+                  className={`cm-pitch-slot${selected ? " is-selected" : ""}${outOfRole ? " is-out-of-role" : ""}${suspended ? " is-suspended" : ""}`}
                   style={{
                     left: `${slot.x * 100}%`,
                     top: `${(1 - slot.y) * 100}%`,
@@ -200,13 +227,30 @@ export default function TacticsTab({
                   <span className="slot-name">
                     {player ? shortName(player.documented.name) : "—"}
                   </span>
-                  {outOfRole && (
-                    <span className="slot-warn">⚠ Fuori ruolo</span>
+                  {suspended ? (
+                    <span className="slot-warn">Squalificato</span>
+                  ) : (
+                    outOfRole && <span className="slot-warn">⚠ Fuori ruolo</span>
                   )}
                 </button>
               );
             })}
           </div>
+
+          {suspendedOnPitch.length > 0 && (
+            <div className="cm-banner cm-banner-danger" role="status">
+              <strong>Squalificati in campo:</strong>{" "}
+              {suspendedOnPitch.map(({ slot, player, suspendedMatches }, index) => (
+                <span key={player.id}>
+                  {index > 0 ? " · " : ""}
+                  {player.documented.name} in {slot.label} (
+                  {suspendedMatches}{" "}
+                  {suspendedMatches === 1 ? "giornata" : "giornate"}). Sostituiscilo
+                  prima di giocare.
+                </span>
+              ))}
+            </div>
+          )}
 
           {outOfRolePlayers.length > 0 && (
             <div className="cm-banner cm-banner-danger" role="status">
@@ -260,23 +304,40 @@ export default function TacticsTab({
                   </thead>
                   <tbody>
                     {slotCandidates.map(
-                      ({ player, fit, outOfRole, alternateRole, adaptedRole }) => {
+                      ({
+                        player,
+                        fit,
+                        outOfRole,
+                        alternateRole,
+                        adaptedRole,
+                        yellowCards,
+                        suspendedMatches,
+                      }) => {
                       const assignedSlot = slotByPlayerId.get(player.id);
                       const isCurrent = assignedSlot?.id === selectedSlot.id;
-                      const fitColor =
-                        fit >= 15 ? "#ffe36a" : fit >= 10 ? "#eef4df" : "#ff9a86";
+                      const suspended = suspendedMatches > 0;
+                      const onWarning = yellowCards === YELLOW_SUSPENSION_THRESHOLD - 1;
+                      const fitColor = suspended
+                        ? "var(--cm-muted)"
+                        : fit >= 15
+                          ? "#ffe36a"
+                          : fit >= 10
+                            ? "#eef4df"
+                            : "#ff9a86";
                       return (
                         <tr
                           key={player.id}
-                          className={`cm-row-click${isCurrent ? " is-selected" : ""}`}
+                          className={`cm-row-click${isCurrent ? " is-selected" : ""}${suspended ? " cm-row-disabled" : ""}`}
                           onClick={() => handlePickPlayer(player.id)}
                           onKeyDown={(event) => {
+                            if (suspended) return;
                             if (event.key === "Enter" || event.key === " ") {
                               event.preventDefault();
                               handlePickPlayer(player.id);
                             }
                           }}
-                          tabIndex={0}
+                          tabIndex={suspended ? -1 : 0}
+                          aria-disabled={suspended || undefined}
                           aria-label={`Metti ${player.documented.name} in ${selectedSlot.label}`}
                         >
                           <td>
@@ -306,6 +367,32 @@ export default function TacticsTab({
                                     ? " · ruolo adattato"
                                     : ""}
                             </span>
+                            {(yellowCards > 0 || suspended) && (
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 10,
+                                  color: suspended
+                                    ? "#ffb5a5"
+                                    : onWarning
+                                      ? "#ffe36a"
+                                      : isCurrent
+                                        ? "#3a2f0a"
+                                        : "var(--cm-muted)",
+                                  fontWeight: onWarning || suspended ? 700 : 400,
+                                }}
+                              >
+                                {yellowCards > 0
+                                  ? `${yellowCards} ${yellowCards === 1 ? "giallo" : "gialli"}`
+                                  : ""}
+                                {yellowCards > 0 && suspended ? " · " : ""}
+                                {suspended
+                                  ? `squalificato ${suspendedMatches} ${suspendedMatches === 1 ? "giornata" : "giornate"}`
+                                  : onWarning
+                                    ? " · in diffida"
+                                    : ""}
+                              </span>
+                            )}
                           </td>
                           <td className="cm-center">
                             {player.estimated.currentAbility}
@@ -320,7 +407,14 @@ export default function TacticsTab({
                             {fit.toFixed(1)}
                           </td>
                           <td>
-                            {isCurrent ? (
+                            {suspended ? (
+                              <span
+                                className="cm-chip cm-chip-red"
+                                title={`Squalificato per ${suspendedMatches} ${suspendedMatches === 1 ? "giornata" : "giornate"}`}
+                              >
+                                Squalificato
+                              </span>
+                            ) : isCurrent ? (
                               <span
                                 className="cm-chip cm-chip-gold"
                                 title="Già in questo slot"
@@ -348,7 +442,9 @@ export default function TacticsTab({
               <p className="cm-note" style={{ margin: "6px 0 0" }}>
                 Clicca un giocatore per metterlo in questo slot. Se è già in
                 campo, i due si scambiano di posto. Idoneità: quanto è adatto
-                al ruolo, da 1 a 20. ⚠ = fuori ruolo.
+                al ruolo, da 1 a 20. ⚠ = fuori ruolo. I giocatori squalificati
+                non si possono schierare; con 5 gialli scatta una giornata di
+                squalifica.
               </p>
             </div>
           )}

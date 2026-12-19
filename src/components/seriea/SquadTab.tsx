@@ -5,6 +5,12 @@ import {
   getSortedSquad,
   type PlayerClubOverrides,
 } from "../../local/dataset";
+import {
+  getPlayerDiscipline,
+  YELLOW_SUSPENSION_THRESHOLD,
+  type DisciplineState,
+  type PlayerDiscipline,
+} from "../../local/discipline";
 import { estimateMarketValue, formatEuro } from "../../local/transfers";
 import {
   ATTRIBUTE_GROUPS,
@@ -19,11 +25,16 @@ import {
 interface SquadTabProps {
   clubId: string;
   playerClubs?: PlayerClubOverrides;
+  discipline?: DisciplineState;
 }
 
 type SquadFilter = "ALL" | PositionGroup;
 
-export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
+export default function SquadTab({
+  clubId,
+  playerClubs,
+  discipline,
+}: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [filter, setFilter] = useState<SquadFilter>("ALL");
   const squad = getSortedSquad(clubId, playerClubs);
@@ -71,7 +82,7 @@ export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
       </div>
 
       <div className="cm-table-wrap">
-        <table className="cm-table" style={{ minWidth: 640 }}>
+        <table className="cm-table" style={{ minWidth: 720 }}>
           <thead>
             <tr>
               <th className="cm-center">#</th>
@@ -80,6 +91,7 @@ export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
               <th className="cm-center">Età</th>
               <th className="cm-center">Naz.</th>
               <th className="cm-num">Valore</th>
+              <th className="cm-center">Cartellini</th>
               <th className="cm-center">CA</th>
             </tr>
           </thead>
@@ -87,6 +99,10 @@ export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
             {visible.map((player) => {
               const expanded = selectedPlayerId === player.id;
               const age = getPlayerAge(player);
+              const playerDiscipline = getPlayerDiscipline(discipline, player.id);
+              const suspended = playerDiscipline.suspendedMatches > 0;
+              const onWarning =
+                playerDiscipline.yellowCards === YELLOW_SUSPENSION_THRESHOLD - 1;
               return (
                 <Fragment key={player.id}>
                   <tr
@@ -123,6 +139,35 @@ export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
                     <td className="cm-num">
                       {formatEuro(estimateMarketValue(player))}
                     </td>
+                    <td
+                      className="cm-center"
+                      style={{ whiteSpace: "nowrap" }}
+                    >
+                      {suspended ? (
+                        <span
+                          className="cm-chip cm-chip-red"
+                          title={`${playerDiscipline.yellowCards} gialli · squalificato per ${playerDiscipline.suspendedMatches} ${playerDiscipline.suspendedMatches === 1 ? "giornata" : "giornate"}`}
+                        >
+                          Squalificato ({playerDiscipline.suspendedMatches})
+                        </span>
+                      ) : playerDiscipline.yellowCards > 0 ? (
+                        <span
+                          style={{
+                            color: onWarning ? "#ffe36a" : undefined,
+                            fontWeight: onWarning ? 700 : 400,
+                          }}
+                        >
+                          <span
+                            className="cm-yellow-card-icon"
+                            aria-hidden="true"
+                          />{" "}
+                          {playerDiscipline.yellowCards}
+                          {onWarning ? " · diffida" : ""}
+                        </span>
+                      ) : (
+                        <span style={{ color: "var(--cm-muted)" }}>–</span>
+                      )}
+                    </td>
                     <td className="cm-center" style={{ fontWeight: 700 }}>
                       {player.estimated.currentAbility}
                       <span style={{ fontWeight: 400, opacity: 0.75 }}>/20</span>
@@ -130,8 +175,11 @@ export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
                   </tr>
                   {expanded && (
                     <tr className="cm-detail-row">
-                      <td colSpan={7} className="cm-detail-cell">
-                        <PlayerDetail player={player} />
+                      <td colSpan={8} className="cm-detail-cell">
+                        <PlayerDetail
+                          player={player}
+                          discipline={playerDiscipline}
+                        />
                       </td>
                     </tr>
                   )}
@@ -145,8 +193,16 @@ export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
   );
 }
 
-function PlayerDetail({ player }: { player: PlayerRecord }) {
+function PlayerDetail({
+  player,
+  discipline,
+}: {
+  player: PlayerRecord;
+  discipline?: PlayerDiscipline;
+}) {
   const { documented, estimated } = player;
+  const yellowCards = discipline?.yellowCards ?? 0;
+  const suspendedMatches = discipline?.suspendedMatches ?? 0;
   const age = getPlayerAge(player);
   const showGoalkeeperAttributes =
     documented.positionGroup === "GK" || estimated.role === "GK";
@@ -196,6 +252,25 @@ function PlayerDetail({ player }: { player: PlayerRecord }) {
           Abilità attuale: <strong>{estimated.currentAbility}/20</strong>
           {" · "}
           Valore: <strong>{formatEuro(estimateMarketValue(player))}</strong>
+        </p>
+        <p style={{ margin: "0 0 6px", fontSize: 11 }}>
+          Cartellini:{" "}
+          {suspendedMatches > 0 ? (
+            <strong style={{ color: "#ffb5a5" }}>
+              squalificato per {suspendedMatches}{" "}
+              {suspendedMatches === 1 ? "giornata" : "giornate"}
+            </strong>
+          ) : yellowCards > 0 ? (
+            <strong>
+              {yellowCards} {yellowCards === 1 ? "giallo" : "gialli"}
+              {yellowCards === YELLOW_SUSPENSION_THRESHOLD - 1
+                ? " · in diffida"
+                : ""}
+            </strong>
+          ) : (
+            "nessuno"
+          )}
+          {" · "}Regola: 5 gialli o un'espulsione = 1 giornata di squalifica.
         </p>
 
         {ATTRIBUTE_GROUPS.filter(

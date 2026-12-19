@@ -1,4 +1,8 @@
 import type { Tactics } from "../engine";
+import {
+  ensureDisciplineState,
+  type DisciplineState,
+} from "./discipline";
 import type { StoredMatchResult } from "./fixtures";
 import { ensureTransferState, type TransferSaveState } from "./transfers";
 
@@ -15,6 +19,7 @@ export interface LocalCareerSave extends TransferSaveState {
   /** Next matchday to play (1-based). totalMatchdays + 1 means the season is over. */
   matchday: number;
   results: Record<string, StoredMatchResult>;
+  discipline: DisciplineState;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,7 +58,10 @@ export function loadLocalCareers(): LocalCareerSave[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isLocalCareerSave).map(ensureTransferState);
+    return parsed
+      .filter(isLocalCareerSave)
+      .map(ensureTransferState)
+      .map(ensureDisciplineState);
   } catch {
     return [];
   }
