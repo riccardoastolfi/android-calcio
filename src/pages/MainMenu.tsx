@@ -18,6 +18,7 @@ import {
   PlusCircle,
   ChevronRight,
   Power,
+  Trophy,
 } from "lucide-react";
 
 const CreateManagerForm = lazy(
@@ -674,6 +675,24 @@ export default function MainMenu() {
                   </span>
                 </div>
                 <ChevronRight className="w-5 h-5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+              </button>
+
+              <button
+                onClick={() => navigate("/serie-a")}
+                className="group flex items-center justify-between w-full p-4 bg-white dark:bg-navy-700 hover:bg-gray-50 dark:hover:bg-navy-600 text-gray-800 dark:text-gray-200 rounded-xl transition-all duration-300 border border-gray-200 dark:border-navy-600 hover:border-accent-400 dark:hover:border-accent-400 shadow-sm"
+              >
+                <div className="flex items-center gap-3">
+                  <Trophy className="w-6 h-6 text-accent-500 dark:text-accent-400" />
+                  <span className="flex flex-col items-start">
+                    <span className="font-heading font-bold text-lg uppercase tracking-wide leading-tight">
+                      Serie A 2026/27
+                    </span>
+                    <span className="text-[11px] font-medium normal-case tracking-normal text-gray-500 dark:text-gray-400">
+                      Dati reali e motore locale
+                    </span>
+                  </span>
+                </div>
+                <ChevronRight className="w-5 h-5 opacity-0 group-hover:opacity-70 group-hover:translate-x-0.5 transition-all text-accent-500" />
               </button>
 
               <button
