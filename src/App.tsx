@@ -1,13 +1,9 @@
 import { useEffect, lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useSettingsStore } from "./store/settingsStore";
 import i18n, { changeAppLanguage } from "./i18n";
 import "./App.css";
 
-const MainMenu = lazy(() => import("./pages/MainMenu"));
-const TeamSelection = lazy(() => import("./pages/TeamSelection"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const MatchSimulation = lazy(() => import("./pages/MatchSimulation"));
 const Settings = lazy(() => import("./pages/Settings"));
 const SerieASeason = lazy(() => import("./pages/SerieASeason"));
 
@@ -59,12 +55,10 @@ function App() {
     <BrowserRouter>
       <Suspense fallback={<LazyFallback />}>
         <Routes>
-          <Route path="/" element={<MainMenu />} />
-          <Route path="/select-team" element={<TeamSelection />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/match" element={<MatchSimulation />} />
-          <Route path="/settings" element={<Settings />} />
+          <Route path="/" element={<SerieASeason />} />
           <Route path="/serie-a" element={<SerieASeason />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

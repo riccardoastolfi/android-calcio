@@ -92,6 +92,9 @@ export default function MatchdayTab({
     const position = standings.findIndex((row) => row.clubId === save.clubId) + 1;
     const row = standings[position - 1];
     const club = getClub(save.clubId);
+    const expiredCount = save.transferLog.filter(
+      (entry) => entry.type === "expire" && entry.matchday === save.matchday,
+    ).length;
     return (
       <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm dark:border-navy-600 dark:bg-navy-800">
         <p className="font-heading text-xl font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
@@ -101,6 +104,12 @@ export default function MatchdayTab({
           {club?.documented.name ?? save.clubId}: {position}° posto con {row?.points ?? 0}{" "}
           punti.
         </p>
+        {expiredCount > 0 && (
+          <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+            {expiredCount} {expiredCount === 1 ? "contratto è scaduto" : "contratti sono scaduti"}: ora i
+            giocatori sono svincolati. Puoi tesserarli dalla sezione Mercato.
+          </p>
+        )}
         <button
           type="button"
           onClick={onExitToLanding}

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowLeft, PlusCircle, Trash2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { PlusCircle, Settings, Trash2 } from "lucide-react";
 import { DATASET_MANIFEST, SERIE_A_CLUBS } from "../../local/dataset";
 import type { LocalCareerSave } from "../../local/storage";
 import ClubBadge from "./ClubBadge";
@@ -11,7 +12,6 @@ interface CareerLandingProps {
   onStart: (managerName: string, clubId: string) => void;
   onLoad: (saveId: string) => void;
   onDelete: (saveId: string) => void;
-  onBack: () => void;
 }
 
 export default function CareerLanding({
@@ -20,8 +20,8 @@ export default function CareerLanding({
   onStart,
   onLoad,
   onDelete,
-  onBack,
 }: CareerLandingProps) {
+  const navigate = useNavigate();
   const [managerName, setManagerName] = useState("");
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -38,22 +38,22 @@ export default function CareerLanding({
     <div className="min-h-screen bg-gray-100 text-gray-900 dark:bg-navy-900 dark:text-gray-100">
       <header className="sticky top-0 z-20 border-b border-gray-200 bg-white/95 backdrop-blur dark:border-navy-600 dark:bg-navy-800/95">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Torna al menu principale"
-            className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-navy-700 dark:hover:text-gray-200"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="font-heading text-lg font-bold uppercase tracking-wide">
               Serie A 2026/27
             </h1>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              Carriera locale con dati reali e motore locale
+              Carriera locale con dati reali, motore locale e calciomercato
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => navigate("/settings", { state: { from: "/" } })}
+            aria-label="Impostazioni"
+            className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-navy-700 dark:hover:text-gray-200"
+          >
+            <Settings className="h-5 w-5" />
+          </button>
         </div>
       </header>
 
@@ -204,9 +204,9 @@ export default function CareerLanding({
 
         <p className="text-[11px] leading-relaxed text-gray-400">
           Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0). Ruoli,
-          attributi e forza rosa sono stime del progetto (heuristic-v1). Snapshot
-          dati: {DATASET_MANIFEST.snapshotDate}. I salvataggi restano solo su questo
-          dispositivo.
+          attributi, forza rosa, valore di mercato e ingaggi sono stime del
+          progetto (heuristic-v1). Snapshot dati: {DATASET_MANIFEST.snapshotDate}.
+          I salvataggi restano solo su questo dispositivo.
         </p>
       </main>
     </div>

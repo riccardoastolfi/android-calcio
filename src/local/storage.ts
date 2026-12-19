@@ -1,18 +1,15 @@
 import type { Tactics } from "../engine";
 import type { StoredMatchResult } from "./fixtures";
+import { ensureTransferState, type TransferSaveState } from "./transfers";
 
 /** localStorage key for the local-first Serie A careers. */
 export const LOCAL_CAREERS_STORAGE_KEY = "ofm.serieA202627.careers.v1";
 
-export interface LocalCareerSave {
-  version: 1;
-  id: string;
+export interface LocalCareerSave extends TransferSaveState {
   name: string;
   createdAt: string;
   updatedAt: string;
   managerName: string;
-  clubId: string;
-  careerSeed: string;
   tactics: Tactics;
   lineup: Record<string, string>;
   /** Next matchday to play (1-based). totalMatchdays + 1 means the season is over. */
@@ -56,7 +53,7 @@ export function loadLocalCareers(): LocalCareerSave[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isLocalCareerSave);
+    return parsed.filter(isLocalCareerSave).map(ensureTransferState);
   } catch {
     return [];
   }

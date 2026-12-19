@@ -1,6 +1,10 @@
 import { useState } from "react";
 import type { PlayerRecord } from "../../data/schema";
-import { getPlayerAge, getSortedSquad } from "../../local/dataset";
+import {
+  getPlayerAge,
+  getSortedSquad,
+  type PlayerClubOverrides,
+} from "../../local/dataset";
 import {
   ATTRIBUTE_GROUPS,
   ATTRIBUTE_LABELS,
@@ -13,11 +17,12 @@ import {
 
 interface SquadTabProps {
   clubId: string;
+  playerClubs?: PlayerClubOverrides;
 }
 
-export default function SquadTab({ clubId }: SquadTabProps) {
+export default function SquadTab({ clubId, playerClubs }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
-  const squad = getSortedSquad(clubId);
+  const squad = getSortedSquad(clubId, playerClubs);
 
   return (
     <div className="space-y-6">

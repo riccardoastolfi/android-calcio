@@ -6,7 +6,12 @@ import {
   type Mentality,
   type Tactics,
 } from "../../engine";
-import { assignLineupPlayer, buildAutoLineup, getSquad } from "../../local/dataset";
+import {
+  assignLineupPlayer,
+  buildAutoLineup,
+  getSquadForClub,
+  type PlayerClubOverrides,
+} from "../../local/dataset";
 import {
   MENTALITY_LABELS,
   MENTALITY_ORDER,
@@ -17,6 +22,7 @@ import {
 
 interface TacticsTabProps {
   clubId: string;
+  playerClubs?: PlayerClubOverrides;
   tactics: Tactics;
   lineup: Record<string, string>;
   onSave: (patch: { tactics?: Tactics; lineup?: Record<string, string> }) => void;
@@ -29,13 +35,14 @@ function shortName(fullName: string): string {
 
 export default function TacticsTab({
   clubId,
+  playerClubs,
   tactics,
   lineup,
   onSave,
 }: TacticsTabProps) {
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const slots = getFormationSlots(tactics.formation);
-  const squad = getSquad(clubId);
+  const squad = getSquadForClub(clubId, playerClubs);
   const playersById = new Map(squad.map((player) => [player.id, player]));
   const selectedSlot = slots.find((slot) => slot.id === selectedSlotId) ?? null;
   const squadSorted = [...squad].sort(
@@ -50,7 +57,7 @@ export default function TacticsTab({
     setSelectedSlotId(null);
     onSave({
       tactics: { ...tactics, formation },
-      lineup: buildAutoLineup(clubId, formation),
+      lineup: buildAutoLineup(clubId, formation, playerClubs),
     });
   };
 
@@ -65,7 +72,7 @@ export default function TacticsTab({
             type="button"
             onClick={() => {
               setSelectedSlotId(null);
-              onSave({ lineup: buildAutoLineup(clubId, tactics.formation) });
+              onSave({ lineup: buildAutoLineup(clubId, tactics.formation, playerClubs) });
             }}
             className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm transition-colors hover:border-accent-400 hover:text-accent-600 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-200 dark:hover:text-accent-400"
           >

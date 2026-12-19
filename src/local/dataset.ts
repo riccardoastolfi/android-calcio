@@ -22,8 +22,18 @@ import type {
 export const SNAPSHOT_DATE = serieA202627Dataset.manifest.snapshotDate;
 export const DATASET_MANIFEST = serieA202627Dataset.manifest;
 
+/**
+ * Club overrides for players who moved during a career.
+ * A missing key means the player stays at the club from the dataset.
+ * A null value means the player is a free agent.
+ */
+export type PlayerClubOverrides = Record<string, string | null>;
+
 const clubsById = new Map<string, ClubRecord>(
   serieA202627Dataset.clubs.map((club) => [club.id, club]),
+);
+const playersById = new Map<string, PlayerRecord>(
+  serieA202627Dataset.players.map((player) => [player.id, player]),
 );
 const playerNamesById = new Map<string, string>(
   serieA202627Dataset.players.map((player) => [player.id, player.documented.name]),
@@ -50,6 +60,15 @@ export function getClub(clubId: string): ClubRecord | undefined {
   return clubsById.get(clubId);
 }
 
+export function getAllPlayers(): readonly PlayerRecord[] {
+  return serieA202627Dataset.players;
+}
+
+export function getPlayer(playerId: string): PlayerRecord | undefined {
+  return playersById.get(playerId);
+}
+
+/** Base squad from the dataset, without career overrides. */
 export function getSquad(clubId: string): readonly PlayerRecord[] {
   return playersByClub.get(clubId) ?? [];
 }
@@ -62,6 +81,33 @@ export function getPlayerAge(player: PlayerRecord): number | undefined {
   return calculateAge(player.documented.birthDate, SNAPSHOT_DATE);
 }
 
+/** Club of a player taking career transfer overrides into account. */
+export function getPlayerClubId(
+  player: PlayerRecord,
+  playerClubs?: PlayerClubOverrides,
+): string | null {
+  if (
+    playerClubs &&
+    Object.prototype.hasOwnProperty.call(playerClubs, player.id)
+  ) {
+    return playerClubs[player.id];
+  }
+  return player.clubId;
+}
+
+/** Squad of a club taking career transfer overrides into account. */
+export function getSquadForClub(
+  clubId: string,
+  playerClubs?: PlayerClubOverrides,
+): PlayerRecord[] {
+  if (!playerClubs || Object.keys(playerClubs).length === 0) {
+    return [...(playersByClub.get(clubId) ?? [])];
+  }
+  return serieA202627Dataset.players.filter(
+    (player) => getPlayerClubId(player, playerClubs) === clubId,
+  );
+}
+
 const POSITION_GROUP_ORDER: Record<PlayerRecord["documented"]["positionGroup"], number> = {
   GK: 0,
   DEF: 1,
@@ -69,9 +115,9 @@ const POSITION_GROUP_ORDER: Record<PlayerRecord["documented"]["positionGroup"], 
   FWD: 3,
 };
 
-/** Squad sorted by line, then shirt number, then name. */
-export function getSortedSquad(clubId: string): PlayerRecord[] {
-  return [...getSquad(clubId)].sort((a, b) => {
+/** Sort a player list by line, then shirt number, then name. */
+export function sortSquadPlayers(players: readonly PlayerRecord[]): PlayerRecord[] {
+  return [...players].sort((a, b) => {
     const byGroup =
       POSITION_GROUP_ORDER[a.documented.positionGroup] -
       POSITION_GROUP_ORDER[b.documented.positionGroup];
@@ -81,6 +127,14 @@ export function getSortedSquad(clubId: string): PlayerRecord[] {
     if (numberA !== numberB) return numberA - numberB;
     return a.documented.name.localeCompare(b.documented.name, "it");
   });
+}
+
+/** Squad sorted by line, then shirt number, then name. */
+export function getSortedSquad(
+  clubId: string,
+  playerClubs?: PlayerClubOverrides,
+): PlayerRecord[] {
+  return sortSquadPlayers(getSquadForClub(clubId, playerClubs));
 }
 
 function aiFormationFor(clubId: string): FormationName {
@@ -97,8 +151,13 @@ function aiFormationFor(clubId: string): FormationName {
 export function buildAutoLineup(
   clubId: string,
   formation: FormationName,
+  playerClubs?: PlayerClubOverrides,
 ): Record<string, string> {
-  const input = buildTeamForMatch({ clubId, tactics: createTactics(formation) });
+  const input = buildTeamForMatch({
+    clubId,
+    tactics: createTactics(formation),
+    playerClubs,
+  });
   return Object.fromEntries(
     autoPickLineup(input.players, formation).map((slot) => [slot.slot.id, slot.playerId]),
   );
@@ -132,6 +191,8 @@ export interface BuildTeamParams {
   tactics?: Tactics;
   /** User lineup (slotId -> playerId). Ignored when it is not valid. */
   lineup?: Readonly<Record<string, string>>;
+  /** Career transfer overrides for the squad. */
+  playerClubs?: PlayerClubOverrides;
 }
 
 /** Build an engine team input for a club from the real dataset. */
@@ -141,7 +202,10 @@ export function buildTeamForMatch(params: BuildTeamParams): SimTeamInput {
     throw new Error(`Club not found in dataset: ${params.clubId}`);
   }
   const tactics = params.tactics ?? createTactics(aiFormationFor(club.id));
-  const input = toSimTeam(club, getSquad(club.id), {
+  const squad = getSquadForClub(club.id, params.playerClubs).map((player) =>
+    player.clubId === club.id ? player : { ...player, clubId: club.id },
+  );
+  const input = toSimTeam(club, squad, {
     snapshotDate: SNAPSHOT_DATE,
     formation: tactics.formation,
     tactics,
@@ -169,6 +233,7 @@ export interface SimulateFixtureParams {
   userLineup: Readonly<Record<string, string>>;
   /** Career seed; combined with the fixture id so results are reproducible. */
   seed: string;
+  playerClubs?: PlayerClubOverrides;
 }
 
 /** Simulate one fixture with the local engine. */
@@ -182,15 +247,23 @@ export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimu
         clubId: fixture.homeId,
         tactics: params.userTactics,
         lineup: params.userLineup,
+        playerClubs: params.playerClubs,
       })
-    : buildTeamForMatch({ clubId: fixture.homeId });
+    : buildTeamForMatch({
+        clubId: fixture.homeId,
+        playerClubs: params.playerClubs,
+      });
   const away = awayIsUser
     ? buildTeamForMatch({
         clubId: fixture.awayId,
         tactics: params.userTactics,
         lineup: params.userLineup,
+        playerClubs: params.playerClubs,
       })
-    : buildTeamForMatch({ clubId: fixture.awayId });
+    : buildTeamForMatch({
+        clubId: fixture.awayId,
+        playerClubs: params.playerClubs,
+      });
 
   const match = simulateMatch(home, away, {
     seed: `${params.seed}:${fixture.id}`,
@@ -228,6 +301,7 @@ export interface SimulateMatchdayParams {
   userTactics: Tactics;
   userLineup: Readonly<Record<string, string>>;
   seed: string;
+  playerClubs?: PlayerClubOverrides;
 }
 
 export interface MatchdaySimulation {
@@ -248,6 +322,7 @@ export function simulateLocalMatchday(params: SimulateMatchdayParams): MatchdayS
       userTactics: params.userTactics,
       userLineup: params.userLineup,
       seed: params.seed,
+      playerClubs: params.playerClubs,
     });
     results[fixture.id] = simulation.result;
     if (simulation.detail) {

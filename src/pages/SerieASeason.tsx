@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ClipboardList,
   Play,
   Trophy,
@@ -10,6 +10,7 @@ import {
 import { createTactics, type FormationName, type MatchResult } from "../engine";
 import CareerLanding from "../components/seriea/CareerLanding";
 import ClubBadge from "../components/seriea/ClubBadge";
+import MarketTab from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
 import SquadTab from "../components/seriea/SquadTab";
 import StandingsTab from "../components/seriea/StandingsTab";
@@ -28,18 +29,23 @@ import {
   saveLocalCareers,
   type LocalCareerSave,
 } from "../local/storage";
+import {
+  createTransferStateForCareer,
+  expireUserContracts,
+  generateIncomingOffers,
+} from "../local/transfers";
 
-type CareerTab = "matchday" | "squad" | "tactics" | "standings";
+type CareerTab = "matchday" | "squad" | "tactics" | "market" | "standings";
 
 const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
   { id: "matchday", label: "Partita", icon: Play },
   { id: "squad", label: "Squadra", icon: Users },
   { id: "tactics", label: "Tattica", icon: ClipboardList },
+  { id: "market", label: "Mercato", icon: ArrowLeftRight },
   { id: "standings", label: "Classifica", icon: Trophy },
 ];
 
 export default function SerieASeason() {
-  const navigate = useNavigate();
   const [saves, setSaves] = useState<LocalCareerSave[]>(() => loadLocalCareers());
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
   const [tab, setTab] = useState<CareerTab>("matchday");
@@ -66,8 +72,8 @@ export default function SerieASeason() {
     if (!club) return;
     const formation: FormationName = "4-3-3";
     const now = new Date().toISOString();
+    const transferState = createTransferStateForCareer(clubId);
     const newSave: LocalCareerSave = {
-      version: 1,
       id: createLocalId(),
       name: `${managerName} — ${club.documented.name}`,
       createdAt: now,
@@ -79,6 +85,7 @@ export default function SerieASeason() {
       lineup: buildAutoLineup(clubId, formation),
       matchday: 1,
       results: {},
+      ...transferState,
     };
     setSaves((previous) => [newSave, ...previous]);
     setLastSimulation(null);
@@ -93,6 +100,13 @@ export default function SerieASeason() {
       previous.map((save) =>
         save.id === activeSaveId ? { ...save, ...patch, updatedAt } : save,
       ),
+    );
+  };
+
+  const replaceActiveSave = (next: LocalCareerSave) => {
+    const updated = { ...next, updatedAt: new Date().toISOString() };
+    setSaves((previous) =>
+      previous.map((save) => (save.id === next.id ? updated : save)),
     );
   };
 
@@ -116,18 +130,24 @@ export default function SerieASeason() {
         userTactics: current.tactics,
         userLineup: current.lineup,
         seed: current.careerSeed,
+        playerClubs: current.playerClubs,
       });
       setSaves((previous) =>
-        previous.map((save) =>
-          save.id === current.id
-            ? {
-                ...save,
-                matchday: current.matchday + 1,
-                results: { ...save.results, ...simulation.results },
-                updatedAt: new Date().toISOString(),
-              }
-            : save,
-        ),
+        previous.map((save) => {
+          if (save.id !== current.id) return save;
+          let updated: LocalCareerSave = {
+            ...save,
+            matchday: current.matchday + 1,
+            results: { ...save.results, ...simulation.results },
+            updatedAt: new Date().toISOString(),
+          };
+          if (updated.matchday > totalMatchdays) {
+            updated = expireUserContracts(updated);
+          } else {
+            updated = generateIncomingOffers(updated);
+          }
+          return updated;
+        }),
       );
       setLastSimulation({
         matchday: current.matchday,
@@ -153,7 +173,6 @@ export default function SerieASeason() {
           setTab("matchday");
         }}
         onDelete={handleDelete}
-        onBack={() => navigate("/")}
       />
     );
   }
@@ -220,15 +239,25 @@ export default function SerieASeason() {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-6">
-        {tab === "squad" && <SquadTab clubId={activeSave.clubId} />}
+        {tab === "squad" && (
+          <SquadTab
+            clubId={activeSave.clubId}
+            playerClubs={activeSave.playerClubs}
+          />
+        )}
 
         {tab === "tactics" && (
           <TacticsTab
             clubId={activeSave.clubId}
+            playerClubs={activeSave.playerClubs}
             tactics={activeSave.tactics}
             lineup={activeSave.lineup}
             onSave={updateActiveSave}
           />
+        )}
+
+        {tab === "market" && (
+          <MarketTab save={activeSave} onReplaceSave={replaceActiveSave} />
         )}
 
         {tab === "matchday" && (
@@ -257,8 +286,9 @@ export default function SerieASeason() {
         <footer className="mt-10 border-t border-gray-200 pt-4 text-[11px] leading-relaxed text-gray-400 dark:border-navy-600">
           <p>
             Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0). Ruoli,
-            attributi e forza rosa sono stime del progetto (heuristic-v1), non dati
-            ufficiali. Snapshot dati: {DATASET_MANIFEST.snapshotDate}.
+            attributi, valore di mercato e ingaggi sono stime del progetto
+            (heuristic-v1), non dati ufficiali. Snapshot dati:{" "}
+            {DATASET_MANIFEST.snapshotDate}.
           </p>
           <p className="mt-1">
             I salvataggi sono locali (solo su questo dispositivo). Motore:{" "}
