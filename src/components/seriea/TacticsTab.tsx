@@ -2,14 +2,17 @@ import { useState } from "react";
 import {
   FORMATION_NAMES,
   getFormationSlots,
+  playerSlotRating,
   type FormationName,
-  type Mentality,
+  type FormationSlotSpec,
   type Tactics,
 } from "../../engine";
+import { toSimPlayer } from "../../data/simAdapter";
 import {
   assignLineupPlayer,
   buildAutoLineup,
   getSquadForClub,
+  SNAPSHOT_DATE,
   type PlayerClubOverrides,
 } from "../../local/dataset";
 import {
@@ -33,6 +36,15 @@ function shortName(fullName: string): string {
   return parts.length > 1 ? parts[parts.length - 1] : fullName;
 }
 
+const FIELD_LABEL_STYLE = {
+  display: "block",
+  fontSize: 11,
+  fontWeight: 700,
+  color: "#d6e4bd",
+  marginBottom: 3,
+  textTransform: "uppercase",
+} as const;
+
 export default function TacticsTab({
   clubId,
   playerClubs,
@@ -45,9 +57,29 @@ export default function TacticsTab({
   const squad = getSquadForClub(clubId, playerClubs);
   const playersById = new Map(squad.map((player) => [player.id, player]));
   const selectedSlot = slots.find((slot) => slot.id === selectedSlotId) ?? null;
-  const squadSorted = [...squad].sort(
-    (a, b) => b.estimated.currentAbility - a.estimated.currentAbility,
-  );
+
+  const slotByPlayerId = new Map<string, FormationSlotSpec>();
+  for (const slot of slots) {
+    const playerId = lineup[slot.id];
+    if (playerId) slotByPlayerId.set(playerId, slot);
+  }
+
+  const slotCandidates = selectedSlot
+    ? squad
+        .map((player) => ({
+          player,
+          fit: playerSlotRating(
+            toSimPlayer(player, SNAPSHOT_DATE),
+            selectedSlot.role,
+          ),
+        }))
+        .sort(
+          (a, b) =>
+            b.fit - a.fit ||
+            b.player.estimated.currentAbility - a.player.estimated.currentAbility ||
+            a.player.documented.name.localeCompare(b.player.documented.name, "it"),
+        )
+    : [];
 
   const setSlider = (key: TacticSliderKey, value: number) => {
     onSave({ tactics: { ...tactics, [key]: value } as Tactics });
@@ -59,6 +91,35 @@ export default function TacticsTab({
       tactics: { ...tactics, formation },
       lineup: buildAutoLineup(clubId, formation, playerClubs),
     });
+  };
+
+  const handleSlotClick = (slotId: string) => {
+    if (!selectedSlotId) {
+      setSelectedSlotId(slotId);
+      return;
+    }
+    if (selectedSlotId === slotId) {
+      setSelectedSlotId(null);
+      return;
+    }
+    // Two slots touched in a row: swap the players.
+    const next: Record<string, string> = { ...lineup };
+    const firstPlayer = next[selectedSlotId];
+    const secondPlayer = next[slotId];
+    if (firstPlayer) next[slotId] = firstPlayer;
+    else delete next[slotId];
+    if (secondPlayer) next[selectedSlotId] = secondPlayer;
+    else delete next[selectedSlotId];
+    onSave({ lineup: next });
+    setSelectedSlotId(null);
+  };
+
+  const handlePickPlayer = (playerId: string) => {
+    if (!selectedSlot) return;
+    onSave({
+      lineup: assignLineupPlayer(lineup, selectedSlot.id, playerId),
+    });
+    setSelectedSlotId(null);
   };
 
   return (
@@ -94,8 +155,9 @@ export default function TacticsTab({
                 <button
                   key={slot.id}
                   type="button"
-                  onClick={() => setSelectedSlotId(selected ? null : slot.id)}
+                  onClick={() => handleSlotClick(slot.id)}
                   title={`${slot.label} — ${player?.documented.name ?? "vuoto"}`}
+                  aria-pressed={selected}
                   className={`cm-pitch-slot${selected ? " is-selected" : ""}`}
                   style={{
                     left: `${slot.x * 100}%`,
@@ -112,7 +174,8 @@ export default function TacticsTab({
           </div>
 
           <p className="cm-note" style={{ textAlign: "center", margin: 0 }}>
-            Tocca un giocatore sul campo per cambiarlo di ruolo.
+            Tocca uno slot per scegliere il giocatore, oppure tocca due slot
+            per scambiarli.
           </p>
 
           {selectedSlot && (
@@ -122,7 +185,8 @@ export default function TacticsTab({
                 style={{ marginBottom: 6 }}
               >
                 <span style={{ fontWeight: 700, fontSize: 12 }}>
-                  Slot {selectedSlot.label} — {ROLE_LABELS[selectedSlot.role]}
+                  Scegli per {selectedSlot.label} —{" "}
+                  {ROLE_LABELS[selectedSlot.role]}
                 </span>
                 <button
                   type="button"
@@ -132,27 +196,97 @@ export default function TacticsTab({
                   Chiudi
                 </button>
               </div>
-              <select
-                aria-label={`Giocatore per lo slot ${selectedSlot.label}`}
-                value={lineup[selectedSlot.id] ?? ""}
-                onChange={(event) => {
-                  const playerId = event.target.value;
-                  if (!playerId) return;
-                  onSave({
-                    lineup: assignLineupPlayer(lineup, selectedSlot.id, playerId),
-                  });
-                }}
-                className="w-full"
+
+              <div
+                className="cm-table-wrap"
+                style={{ maxHeight: 300, overflowY: "auto" }}
               >
-                {squadSorted.map((player) => (
-                  <option key={player.id} value={player.id}>
-                    {player.documented.name} — {ROLE_LABELS[player.estimated.role]} (
-                    {player.estimated.currentAbility})
-                  </option>
-                ))}
-              </select>
+                <table className="cm-table">
+                  <thead>
+                    <tr>
+                      <th>Giocatore</th>
+                      <th className="cm-center">CA</th>
+                      <th className="cm-center">Idoneità</th>
+                      <th>Stato</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {slotCandidates.map(({ player, fit }) => {
+                      const assignedSlot = slotByPlayerId.get(player.id);
+                      const isCurrent = assignedSlot?.id === selectedSlot.id;
+                      const fitColor =
+                        fit >= 15 ? "#ffe36a" : fit >= 11 ? "#eef4df" : "#ffb5a5";
+                      return (
+                        <tr
+                          key={player.id}
+                          className={`cm-row-click${isCurrent ? " is-selected" : ""}`}
+                          onClick={() => handlePickPlayer(player.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              handlePickPlayer(player.id);
+                            }
+                          }}
+                          tabIndex={0}
+                          aria-label={`Metti ${player.documented.name} in ${selectedSlot.label}`}
+                        >
+                          <td>
+                            <span style={{ fontWeight: 700 }}>
+                              {player.documented.shirtNumber ?? "–"}{" "}
+                              {player.documented.name}
+                            </span>
+                            <span
+                              style={{
+                                display: "block",
+                                fontSize: 10,
+                                color: isCurrent ? "#1e2b0e" : "var(--cm-muted)",
+                              }}
+                            >
+                              {ROLE_LABELS[player.estimated.role]}
+                            </span>
+                          </td>
+                          <td className="cm-center">
+                            {player.estimated.currentAbility}
+                          </td>
+                          <td
+                            className="cm-center"
+                            style={{
+                              fontWeight: 700,
+                              color: isCurrent ? "#1e2b0e" : fitColor,
+                            }}
+                          >
+                            {fit.toFixed(1)}
+                          </td>
+                          <td>
+                            {isCurrent ? (
+                              <span
+                                className="cm-chip cm-chip-gold"
+                                title="Già in questo slot"
+                              >
+                                Qui
+                              </span>
+                            ) : assignedSlot ? (
+                              <span
+                                className="cm-chip"
+                                title={`In campo come ${assignedSlot.label}`}
+                              >
+                                In campo
+                              </span>
+                            ) : (
+                              <span className="cm-chip">Panchina</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
               <p className="cm-note" style={{ margin: "6px 0 0" }}>
-                Se scegli un giocatore già in campo, i due si scambiano di posto.
+                Clicca un giocatore per metterlo in questo slot. Se è già in
+                campo, i due si scambiano di posto. Idoneità: quanto è adatto
+                al ruolo, da 1 a 20.
               </p>
             </div>
           )}
@@ -162,67 +296,46 @@ export default function TacticsTab({
       <section className="cm-panel">
         <div className="cm-panel-head">Modulo e tattica</div>
         <div className="cm-panel-body space-y-3">
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <label className="block">
-              <span
-                className="block"
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: "#d6e4bd",
-                  marginBottom: 3,
-                  textTransform: "uppercase",
-                }}
-              >
-                Modulo
-              </span>
-              <select
-                value={tactics.formation}
-                onChange={(event) =>
-                  handleFormationChange(event.target.value as FormationName)
-                }
-                className="w-full"
-              >
-                {FORMATION_NAMES.map((formation) => (
-                  <option key={formation} value={formation}>
-                    {formation}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div>
+            <span style={FIELD_LABEL_STYLE}>Modulo</span>
+            <div
+              className="cm-subtabs"
+              style={{ flexWrap: "wrap", overflowX: "visible" }}
+            >
+              {FORMATION_NAMES.map((formation) => (
+                <button
+                  key={formation}
+                  type="button"
+                  aria-pressed={tactics.formation === formation}
+                  onClick={() => handleFormationChange(formation)}
+                  className={`cm-subtab${tactics.formation === formation ? " is-active" : ""}`}
+                >
+                  {formation}
+                </button>
+              ))}
+            </div>
+          </div>
 
-            <label className="block">
-              <span
-                className="block"
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: "#d6e4bd",
-                  marginBottom: 3,
-                  textTransform: "uppercase",
-                }}
-              >
-                Mentalità
-              </span>
-              <select
-                value={tactics.mentality}
-                onChange={(event) =>
-                  onSave({
-                    tactics: {
-                      ...tactics,
-                      mentality: event.target.value as Mentality,
-                    },
-                  })
-                }
-                className="w-full"
-              >
-                {MENTALITY_ORDER.map((mentality) => (
-                  <option key={mentality} value={mentality}>
-                    {MENTALITY_LABELS[mentality]}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div>
+            <span style={FIELD_LABEL_STYLE}>Mentalità</span>
+            <div
+              className="cm-subtabs"
+              style={{ flexWrap: "wrap", overflowX: "visible" }}
+            >
+              {MENTALITY_ORDER.map((mentality) => (
+                <button
+                  key={mentality}
+                  type="button"
+                  aria-pressed={tactics.mentality === mentality}
+                  onClick={() =>
+                    onSave({ tactics: { ...tactics, mentality } })
+                  }
+                  className={`cm-subtab${tactics.mentality === mentality ? " is-active" : ""}`}
+                >
+                  {MENTALITY_LABELS[mentality]}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="cm-subpanel space-y-2.5">

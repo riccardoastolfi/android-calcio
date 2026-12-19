@@ -20,15 +20,6 @@ interface LiveMatchViewProps {
   onClose: () => void;
 }
 
-const FIELD_LABEL_STYLE = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 700,
-  color: "#d6e4bd",
-  marginBottom: 3,
-  textTransform: "uppercase",
-} as const;
-
 export default function LiveMatchView({
   fixture,
   matchday,
@@ -157,41 +148,127 @@ export default function LiveMatchView({
             )}
 
             <div className="grid gap-2 sm:grid-cols-2">
-              <label className="block">
-                <span style={FIELD_LABEL_STYLE}>Esce</span>
-                <select
-                  value={outId}
-                  onChange={(event) => setOutId(event.target.value)}
-                  className="w-full"
-                  disabled={!canSub}
-                  aria-label="Giocatore da sostituire"
-                >
-                  <option value="">Scegli giocatore in campo</option>
-                  {userPlayers.onPitch.map((player) => (
-                    <option key={player.playerId} value={player.playerId}>
-                      {player.name} · {ROLE_LABELS[player.role]} · {player.stamina}%
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span style={FIELD_LABEL_STYLE}>Entra</span>
-                <select
-                  value={inId}
-                  onChange={(event) => setInId(event.target.value)}
-                  className="w-full"
-                  disabled={!canSub}
-                  aria-label="Giocatore da inserire"
-                >
-                  <option value="">Scegli giocatore in panchina</option>
-                  {userPlayers.bench.map((player) => (
-                    <option key={player.playerId} value={player.playerId}>
-                      {player.name} · {ROLE_LABELS[player.role]} · {player.stamina}%
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="cm-subpanel" style={{ padding: 6 }}>
+                <p className="cm-detail-title" style={{ marginBottom: 4 }}>
+                  Esce dal campo ({userPlayers.onPitch.length})
+                </p>
+                <div style={{ maxHeight: 190, overflowY: "auto" }}>
+                  <table className="cm-table">
+                    <thead>
+                      <tr>
+                        <th>Giocatore</th>
+                        <th className="cm-center">Cond.</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {userPlayers.onPitch.map((player) => {
+                        const selected = outId === player.playerId;
+                        return (
+                          <tr
+                            key={player.playerId}
+                            className={`cm-row-click${selected ? " is-selected" : ""}`}
+                            onClick={() => {
+                              if (!canSub) return;
+                              setOutId(selected ? "" : player.playerId);
+                            }}
+                            onKeyDown={(event) => {
+                              if (!canSub) return;
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                setOutId(selected ? "" : player.playerId);
+                              }
+                            }}
+                            tabIndex={0}
+                            aria-pressed={selected}
+                          >
+                            <td>
+                              <span style={{ fontWeight: 700 }}>{player.name}</span>
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 10,
+                                  color: selected ? "#1e2b0e" : "var(--cm-muted)",
+                                }}
+                              >
+                                {ROLE_LABELS[player.role]}
+                              </span>
+                            </td>
+                            <td className="cm-center">{player.stamina}%</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="cm-subpanel" style={{ padding: 6 }}>
+                <p className="cm-detail-title" style={{ marginBottom: 4 }}>
+                  Entra dalla panchina ({userPlayers.bench.length})
+                </p>
+                {userPlayers.bench.length === 0 ? (
+                  <p className="cm-note" style={{ margin: 0 }}>
+                    Nessun giocatore disponibile in panchina.
+                  </p>
+                ) : (
+                  <div style={{ maxHeight: 190, overflowY: "auto" }}>
+                    <table className="cm-table">
+                      <thead>
+                        <tr>
+                          <th>Giocatore</th>
+                          <th className="cm-center">Cond.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {userPlayers.bench.map((player) => {
+                          const selected = inId === player.playerId;
+                          return (
+                            <tr
+                              key={player.playerId}
+                              className={`cm-row-click${selected ? " is-selected" : ""}`}
+                              onClick={() => {
+                                if (!canSub) return;
+                                setInId(selected ? "" : player.playerId);
+                              }}
+                              onKeyDown={(event) => {
+                                if (!canSub) return;
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  setInId(selected ? "" : player.playerId);
+                                }
+                              }}
+                              tabIndex={0}
+                              aria-pressed={selected}
+                            >
+                              <td>
+                                <span style={{ fontWeight: 700 }}>{player.name}</span>
+                                <span
+                                  style={{
+                                    display: "block",
+                                    fontSize: 10,
+                                    color: selected ? "#1e2b0e" : "var(--cm-muted)",
+                                  }}
+                                >
+                                  {ROLE_LABELS[player.role]}
+                                </span>
+                              </td>
+                              <td className="cm-center">{player.stamina}%</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {canSub && outId && inId && (
+              <p className="cm-banner cm-banner-info" style={{ margin: 0 }}>
+                Esce {getPlayerName(outId) ?? "—"} · Entra{" "}
+                {getPlayerName(inId) ?? "—"}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -220,10 +297,11 @@ export default function LiveMatchView({
                     : "Le sostituzioni si fanno solo all'intervallo."}
               </p>
             )}
-            {canSub && !outId && (
+            {canSub && !(outId && inId) && (
               <p className="cm-note" style={{ margin: 0 }}>
-                Fino a 5 sostituzioni. Scegli chi esce e chi entra, oppure inizia
-                subito il secondo tempo.
+                Fino a 5 sostituzioni. Tocca un giocatore in campo e uno in
+                panchina, poi premi Effettua sostituzione. Oppure inizia subito
+                il secondo tempo.
               </p>
             )}
           </div>
