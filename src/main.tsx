@@ -3,6 +3,17 @@ import ReactDOM from "react-dom/client";
 import { ThemeProvider } from "./context/ThemeContext";
 import { i18nReady } from "./i18n";
 import App from "./App";
+import { initInstallPromptCapture } from "./lib/pwaInstall";
+
+initInstallPromptCapture();
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((error) => {
+      console.error("Service worker registration failed:", error);
+    });
+  });
+}
 
 const rootElement = document.getElementById("root") as HTMLElement | null;
 

@@ -1,0 +1,175 @@
+/* Retro CM/FM 2005 style dialog for the PWA install popup. */
+
+.cm-install-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(8, 18, 7, 0.6);
+  backdrop-filter: blur(2px);
+  font-family: Tahoma, Verdana, "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #f2f6e3;
+}
+
+.cm-install-dialog {
+  width: 100%;
+  max-width: 390px;
+  border: 2px solid #162333;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #5d8342 0%, #325325 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 10px 30px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  animation: cm-install-in 0.18s ease-out;
+}
+
+@keyframes cm-install-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.cm-install-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px 5px 12px;
+  background: linear-gradient(180deg, #9ab1c9 0%, #627d98 42%, #3d5671 56%, #506b87 100%);
+  border-bottom: 1px solid #1e3044;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+
+.cm-install-close {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #5c1610;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ff8a7c 0%, #e0483a 45%, #a5211a 56%, #c63226 100%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.cm-install-close:hover {
+  filter: brightness(1.1);
+}
+
+.cm-install-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 6px;
+}
+
+.cm-install-icon {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border: 2px solid #16270e;
+  border-radius: 12px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+.cm-install-heading {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffe36a;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+
+.cm-install-text {
+  margin: 0;
+  color: #eef4df;
+  font-size: 12px;
+}
+
+.cm-install-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px 14px;
+}
+
+.cm-install-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 1px solid #223a52;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #aec8e2 0%, #6a88a6 44%, #405e7c 56%, #537594 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cm-install-btn:hover {
+  filter: brightness(1.12);
+}
+
+.cm-install-btn:active {
+  transform: translateY(1px);
+}
+
+.cm-install-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+  filter: none;
+  transform: none;
+}
+
+.cm-install-btn-gold {
+  border-color: #5c4509;
+  background: linear-gradient(180deg, #ffe98b 0%, #e3b83a 44%, #ac8014 56%, #c99c26 100%);
+  color: #2b2003;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+@media (max-width: 420px) {
+  .cm-install-body {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .cm-install-actions {
+    justify-content: center;
+  }
+
+  .cm-install-btn {
+    flex: 1 1 auto;
+    min-height: 38px;
+  }
+}

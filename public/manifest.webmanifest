@@ -1,0 +1,32 @@
+{
+  "name": "OpenFoot Manager — Android Calcio",
+  "short_name": "OpenFoot",
+  "description": "Gestionale calcistico con carriera Serie A 2026/27, dati reali, mercato e partite in due tempi.",
+  "lang": "it",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#2c5122",
+  "theme_color": "#2c5122",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
