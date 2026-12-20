@@ -180,7 +180,7 @@ export default function SquadTab({
           />
         </div>
         <div className="cm-table-wrap">
-          <table className="cm-table" style={{ minWidth: 460 }}>
+          <table className="cm-table cm-squad-stats-table">
             <thead>
               <tr>
                 <th>Reparto</th>
@@ -245,17 +245,20 @@ export default function SquadTab({
             );
           })}
         </div>
+        <p className="cm-note cm-mobile-only" style={{ margin: "6px 0 0" }}>
+          Tocca una riga per aprire la scheda del giocatore.
+        </p>
       </div>
 
       <div className="cm-table-wrap">
-        <table className="cm-table" style={{ minWidth: 720 }}>
+        <table className="cm-table cm-squad-table">
           <thead>
             <tr>
-              <th className="cm-center">#</th>
+              <th className="cm-center cm-sm-hide">#</th>
               <th>Nome</th>
-              <th>Ruolo</th>
+              <th className="cm-sm-hide">Ruolo</th>
               <th className="cm-center">Età</th>
-              <th className="cm-center">Naz.</th>
+              <th className="cm-center cm-sm-hide">Naz.</th>
               <th className="cm-num">Valore</th>
               <th className="cm-center">Cartellini</th>
               <th className="cm-center">CA</th>
@@ -290,17 +293,19 @@ export default function SquadTab({
                       }
                     }}
                   >
-                    <td className="cm-center" style={{ width: 34 }}>
+                    <td className="cm-center cm-sm-hide" style={{ width: 34 }}>
                       {player.documented.shirtNumber ?? "–"}
                     </td>
                     <td style={{ fontWeight: 700 }}>
                       {player.documented.name}
                     </td>
-                    <td>{ROLE_LABELS[player.estimated.role]}</td>
+                    <td className="cm-sm-hide">
+                      {ROLE_LABELS[player.estimated.role]}
+                    </td>
                     <td className="cm-center">
                       {age !== undefined ? age : "–"}
                     </td>
-                    <td className="cm-center">
+                    <td className="cm-center cm-sm-hide">
                       {player.documented.nationalityCode}
                     </td>
                     <td className="cm-num">

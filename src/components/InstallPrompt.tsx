@@ -123,7 +123,7 @@ export default function InstallPrompt() {
             height={64}
           />
           <div>
-            <p className="cm-install-heading">OpenFoot Manager</p>
+            <p className="cm-install-heading">Android Calcio</p>
             <p id="cm-install-text" className="cm-install-text">
               {mode === "ios"
                 ? "Aggiungi l'app alla schermata Home: tocca il pulsante Condividi, poi «Aggiungi alla schermata Home»."

@@ -1342,7 +1342,125 @@
   background-color: rgba(255, 227, 106, 0.16) !important;
 }
 
-/* ---------- Responsive ---------- */
+/* ---------- Mobile helpers, bottom tab bar and responsive tables ---------- */
+
+.cm-mobile-back,
+.cm-mobile-only,
+.cm-mobile-cards,
+.cm-mobile-clubs,
+.cm-tabbar {
+  display: none;
+}
+
+.cm-landing-saves-table { min-width: 620px; }
+.cm-club-table { min-width: 560px; }
+.cm-standings-table { min-width: 640px; }
+.cm-history-table { min-width: 620px; }
+.cm-squad-stats-table { min-width: 460px; }
+.cm-squad-table { min-width: 720px; }
+.cm-cup-table { min-width: 440px; }
+.cm-fixtures-table { min-width: 480px; }
+.cm-mini-table { min-width: 420px; }
+.cm-ratings-table { min-width: 360px; }
+.cm-report-table { min-width: 620px; }
+
+.cm-mobile-card {
+  border: 1px solid #8fa878;
+  border-radius: 8px;
+  background: rgba(22, 50, 20, 0.42);
+  padding: 9px 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.cm-mobile-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.cm-mobile-card-head strong {
+  font-size: 14px;
+  color: var(--cm-yellow);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+.cm-mobile-card-meta {
+  font-size: 12px;
+  color: #d6e4bd;
+}
+
+.cm-mobile-card-line {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #e3eed2;
+}
+
+.cm-mobile-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.cm-mobile-card-actions .cm-btn {
+  flex: 1 1 40%;
+}
+
+.cm-mobile-club {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 8px 7px;
+  border: 1px solid #8fa878;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(78, 112, 54, 0.95), rgba(40, 68, 29, 0.95));
+  color: #eef4df;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.cm-mobile-club.is-selected {
+  background: linear-gradient(180deg, #d3bc4f 0%, #a48b24 50%, #84701a 56%, #9c8420 100%);
+  border-color: #5c4509;
+  color: #1e2b0e;
+}
+
+.cm-mobile-club-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cm-mobile-club-info strong {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-mobile-club-info small {
+  font-size: 10px;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-mobile-club-strength {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cm-yellow);
+  white-space: nowrap;
+}
+
+.cm-mobile-club.is-selected .cm-mobile-club-strength {
+  color: #1e2b0e;
+}
 
 @media (max-width: 860px) {
   .cm-layout,
@@ -1355,9 +1473,82 @@
   .cm-sidebar {
     display: none;
   }
+
+  .cm-menubar {
+    display: none;
+  }
+
+  .cm-app {
+    padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    font-size: 13px;
+  }
+
+  .cm-mobile-back {
+    display: inline-flex;
+  }
+
+  .cm-tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    background: linear-gradient(180deg, #9ab1c9 0%, #627d98 42%, #3d5671 56%, #506b87 100%);
+    border-top: 2px solid #1e3044;
+    box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cm-tabbar-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #f1f7ff;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+    cursor: pointer;
+  }
+
+  .cm-tabbar-btn span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cm-tabbar-btn svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .cm-tabbar-btn.is-active {
+    background: linear-gradient(180deg, #ffe98b 0%, #e6bd3e 50%, #b98c17 60%, #d4aa2d 100%);
+    border-color: #6f550b;
+    color: #2b2003;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.35);
+    font-weight: 800;
+  }
 }
 
 @media (max-width: 640px) {
+  .cm-topbar {
+    padding: 6px 8px 8px;
+  }
+
   .cm-topbar-inner {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
@@ -1366,15 +1557,16 @@
   .cm-top-meta {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: center;
-    gap: 2px 10px;
+    gap: 3px 10px;
     text-align: center;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .cm-top-meta strong {
     display: inline;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .cm-top-meta.right {
@@ -1383,18 +1575,175 @@
 
   .cm-titlebar {
     order: -1;
-    padding: 4px 14px;
+    padding: 5px 14px;
+    border-radius: 16px;
   }
 
   .cm-titlebar h1 {
-    font-size: 18px;
+    font-size: 19px;
+  }
+
+  .cm-titlebar p {
+    font-size: 11px;
+  }
+
+  .cm-panel-body {
+    padding: 9px 8px;
+  }
+
+  .cm-panel-head {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+
+  .cm-panel-head small {
+    font-size: 11px;
   }
 
   .cm-detail-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .cm-panel-head {
+  .cm-note {
     font-size: 12px;
+  }
+
+  .cm-table {
+    font-size: 13px;
+  }
+
+  .cm-table thead th {
+    padding: 6px 6px;
+    font-size: 11px;
+  }
+
+  .cm-table tbody td {
+    padding: 7px 6px;
+  }
+
+  .cm-sm-hide {
+    display: none !important;
+  }
+
+  .cm-desktop-only {
+    display: none;
+  }
+
+  .cm-mobile-only {
+    display: block;
+  }
+
+  .cm-standings-table,
+  .cm-history-table,
+  .cm-squad-stats-table,
+  .cm-squad-table,
+  .cm-cup-table,
+  .cm-fixtures-table,
+  .cm-mini-table,
+  .cm-ratings-table {
+    min-width: 0;
+  }
+
+  .cm-report-table {
+    min-width: 560px;
+  }
+
+  .cm-btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  .cm-btn-sm {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .cm-kickoff-btn {
+    min-height: 46px !important;
+    padding: 10px 26px !important;
+    font-size: 15px !important;
+  }
+
+  .cm-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .cm-app input[type="text"],
+  .cm-app input[type="search"],
+  .cm-app input:not([type]),
+  .cm-app select {
+    font-size: 16px;
+    min-height: 42px;
+    padding: 8px 10px;
+  }
+
+  .cm-subtabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .cm-subtab {
+    padding: 7px 11px;
+    font-size: 13px;
+  }
+
+  .cm-start-row .cm-btn {
+    flex: 1 1 100%;
+    min-height: 46px;
+    font-size: 14px;
+  }
+
+  .cm-start-row > span {
+    width: 100%;
+    text-align: center;
+  }
+
+  .cm-pitch-slot {
+    padding: 3px 6px;
+  }
+
+  .cm-pitch-slot .slot-name {
+    font-size: 11px;
+    max-width: 88px;
+  }
+
+  .cm-pitch-slot .slot-role {
+    font-size: 9px;
+  }
+
+  .cm-pitch-slot .slot-warn {
+    font-size: 8px;
+  }
+
+  .cm-statcard .cm-stat-value {
+    font-size: 15px;
+  }
+
+  .cm-mobile-cards {
+    display: grid;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .cm-mobile-clubs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 2px 0 4px;
+  }
+}
+
+@media (max-width: 359px) {
+  .cm-tabbar-btn {
+    font-size: 9px;
+  }
+
+  .cm-mobile-clubs {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

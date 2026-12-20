@@ -514,6 +514,14 @@ export default function SerieASeason() {
       <header className="cm-topbar">
         <div className="cm-topbar-inner">
           <div className="cm-top-meta">
+            <button
+              type="button"
+              onClick={backToCareers}
+              className="cm-btn cm-btn-sm cm-mobile-back"
+              aria-label="Torna alle carriere"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Carriere
+            </button>
             <strong>
               {seasonOver ? "Stagione conclusa" : `Giornata ${activeSave.matchday}/${totalMatchdays}`}
             </strong>
@@ -690,6 +698,25 @@ export default function SerieASeason() {
           )}
         </main>
       </div>
+
+      <nav aria-label="Sezioni carriera" className="cm-tabbar">
+        {TABS.map((tabItem) => {
+          const Icon = tabItem.icon;
+          const active = tab === tabItem.id;
+          return (
+            <button
+              key={tabItem.id}
+              type="button"
+              onClick={() => setTab(tabItem.id)}
+              aria-current={active ? "page" : undefined}
+              className={`cm-tabbar-btn${active ? " is-active" : ""}`}
+            >
+              <Icon aria-hidden="true" />
+              <span>{tabItem.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       <footer className="cm-bottombar">
         <div className="cm-bottombar-inner">

@@ -43,7 +43,7 @@ function TeamVotes({
         {club?.documented.name ?? teamId}
       </p>
       <div className="cm-table-wrap">
-        <table className="cm-table" style={{ minWidth: 360 }}>
+        <table className="cm-table cm-ratings-table">
           <thead>
             <tr>
               <th>Giocatore</th>

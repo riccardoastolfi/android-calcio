@@ -52,7 +52,7 @@ export default function CareerLanding({
             <p>Carriera locale · dati reali · calciomercato</p>
           </div>
           <div className="cm-top-meta right">
-            <strong>OpenFoot Manager</strong>
+            <strong>Android Calcio</strong>
             <button
               type="button"
               onClick={() => navigate("/settings", { state: { from: "/" } })}
@@ -95,8 +95,8 @@ export default function CareerLanding({
               <div className="cm-panel-head">
                 Carriere salvate <small>{saves.length}</small>
               </div>
-              <div className="cm-table-wrap">
-                <table className="cm-table" style={{ minWidth: 620 }}>
+              <div className="cm-table-wrap cm-desktop-only">
+                <table className="cm-table cm-landing-saves-table">
                   <thead>
                     <tr>
                       <th>Club</th>
@@ -133,47 +133,17 @@ export default function CareerLanding({
                           <td>{formatUpdatedAt(save.updatedAt)}</td>
                           <td>
                             <span className="flex flex-wrap justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => onLoad(save.id)}
-                                className="cm-btn cm-btn-gold cm-btn-sm"
-                              >
-                                Carica
-                              </button>
-                              {confirmDeleteId === save.id ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onDelete(save.id);
-                                      setConfirmDeleteId(null);
-                                    }}
-                                    className="cm-btn cm-btn-sm"
-                                    style={{
-                                      background:
-                                        "linear-gradient(180deg,#c9564a,#7a221a)",
-                                    }}
-                                  >
-                                    Conferma
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteId(null)}
-                                    className="cm-btn cm-btn-sm"
-                                  >
-                                    Annulla
-                                  </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(save.id)}
-                                  aria-label={`Elimina ${save.name}`}
-                                  className="cm-btn cm-btn-sm"
-                                >
-                                  <Trash2 className="h-3 w-3" /> Elimina
-                                </button>
-                              )}
+                              <SaveActions
+                                save={save}
+                                confirming={confirmDeleteId === save.id}
+                                onLoad={() => onLoad(save.id)}
+                                onDelete={() => {
+                                  onDelete(save.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                                onAskDelete={() => setConfirmDeleteId(save.id)}
+                                onCancelDelete={() => setConfirmDeleteId(null)}
+                              />
                             </span>
                           </td>
                         </tr>
@@ -181,6 +151,48 @@ export default function CareerLanding({
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div className="cm-mobile-cards">
+                {saves.map((save) => {
+                  const club = SERIE_A_CLUBS.find(
+                    (item) => item.id === save.clubId,
+                  );
+                  const seasonOver = save.matchday > totalMatchdays;
+                  const seasonLabel = formatSeasonLabel(save.season ?? 1);
+                  return (
+                    <div key={save.id} className="cm-mobile-card">
+                      <div className="cm-mobile-card-head">
+                        {club && <ClubBadge club={club} size="sm" />}
+                        <strong>{clubNameOf(save.clubId)}</strong>
+                        <span className="cm-mobile-card-meta">
+                          Mister {save.managerName}
+                        </span>
+                      </div>
+                      <p className="cm-mobile-card-line">
+                        <strong>{seasonLabel}</strong> ·{" "}
+                        {seasonOver
+                          ? "Stagione conclusa"
+                          : `Giornata ${save.matchday} di ${totalMatchdays}`}
+                      </p>
+                      <p className="cm-mobile-card-line">
+                        Salvato: {formatUpdatedAt(save.updatedAt)}
+                      </p>
+                      <div className="cm-mobile-card-actions">
+                        <SaveActions
+                          save={save}
+                          confirming={confirmDeleteId === save.id}
+                          onLoad={() => onLoad(save.id)}
+                          onDelete={() => {
+                            onDelete(save.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          onAskDelete={() => setConfirmDeleteId(save.id)}
+                          onCancelDelete={() => setConfirmDeleteId(null)}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -217,8 +229,8 @@ export default function CareerLanding({
                 />
               </label>
 
-              <div className="cm-table-wrap cm-club-picker">
-                <table className="cm-table cm-club-table" style={{ minWidth: 560 }}>
+              <div className="cm-table-wrap cm-club-picker cm-desktop-only">
+                <table className="cm-table cm-club-table">
                   <thead>
                     <tr>
                       <th>Club</th>
@@ -266,7 +278,36 @@ export default function CareerLanding({
               </div>
 
               <div
-                className="flex flex-wrap items-center gap-3"
+                className="cm-mobile-clubs"
+                role="group"
+                aria-label="Scegli una squadra"
+              >
+                {SERIE_A_CLUBS.map((club) => {
+                  const selected = selectedClubId === club.id;
+                  return (
+                    <button
+                      key={club.id}
+                      type="button"
+                      onClick={() => setSelectedClubId(club.id)}
+                      aria-pressed={selected}
+                      className={`cm-mobile-club${selected ? " is-selected" : ""}`}
+                    >
+                      <ClubBadge club={club} size="sm" />
+                      <span className="cm-mobile-club-info">
+                        <strong>{club.documented.name}</strong>
+                        <small>{club.documented.city}</small>
+                      </span>
+                      <span className="cm-mobile-club-strength">
+                        {club.estimated.squadStrength.toFixed(1)}
+                        <small>/20</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                className="cm-start-row flex flex-wrap items-center gap-3"
                 style={{ marginTop: 10 }}
               >
                 <button
@@ -299,11 +340,67 @@ export default function CareerLanding({
       <footer className="cm-bottombar">
         <div className="cm-bottombar-inner">
           <span>
-            <strong>OpenFoot Manager</strong> · Serie A 2026/27
+            <strong>Android Calcio</strong> · Serie A 2026/27
           </span>
           <span>Salvataggi locali · Motore: src/engine v0.1</span>
         </div>
       </footer>
     </div>
+  );
+}
+
+function SaveActions({
+  save,
+  confirming,
+  onLoad,
+  onDelete,
+  onAskDelete,
+  onCancelDelete,
+}: {
+  save: LocalCareerSave;
+  confirming: boolean;
+  onLoad: () => void;
+  onDelete: () => void;
+  onAskDelete: () => void;
+  onCancelDelete: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onLoad}
+        className="cm-btn cm-btn-gold cm-btn-sm"
+      >
+        Carica
+      </button>
+      {confirming ? (
+        <>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="cm-btn cm-btn-sm"
+            style={{ background: "linear-gradient(180deg,#c9564a,#7a221a)" }}
+          >
+            Conferma
+          </button>
+          <button
+            type="button"
+            onClick={onCancelDelete}
+            className="cm-btn cm-btn-sm"
+          >
+            Annulla
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={onAskDelete}
+          aria-label={`Elimina ${save.name}`}
+          className="cm-btn cm-btn-sm"
+        >
+          <Trash2 className="h-3 w-3" /> Elimina
+        </button>
+      )}
+    </>
   );
 }

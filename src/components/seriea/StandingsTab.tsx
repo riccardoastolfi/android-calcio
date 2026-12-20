@@ -35,17 +35,17 @@ export default function StandingsTab({
         <small>{standings.filter((row) => row.played > 0).length > 0 ? "Stagione in corso" : "Inizio stagione"}</small>
       </div>
       <div className="cm-table-wrap">
-        <table className="cm-table" style={{ minWidth: 640 }}>
+        <table className="cm-table cm-standings-table">
           <thead>
             <tr>
               <th className="cm-center">Pos</th>
               <th>Squadra</th>
               <th className="cm-center">G</th>
-              <th className="cm-center">V</th>
-              <th className="cm-center">N</th>
-              <th className="cm-center">P</th>
-              <th className="cm-center">GF</th>
-              <th className="cm-center">GS</th>
+              <th className="cm-center cm-sm-hide">V</th>
+              <th className="cm-center cm-sm-hide">N</th>
+              <th className="cm-center cm-sm-hide">P</th>
+              <th className="cm-center cm-sm-hide">GF</th>
+              <th className="cm-center cm-sm-hide">GS</th>
               <th className="cm-center">DR</th>
               <th className="cm-center">Pti</th>
             </tr>
@@ -67,11 +67,11 @@ export default function StandingsTab({
                     </span>
                   </td>
                   <td className="cm-center">{row.played}</td>
-                  <td className="cm-center">{row.won}</td>
-                  <td className="cm-center">{row.drawn}</td>
-                  <td className="cm-center">{row.lost}</td>
-                  <td className="cm-center">{row.goalsFor}</td>
-                  <td className="cm-center">{row.goalsAgainst}</td>
+                  <td className="cm-center cm-sm-hide">{row.won}</td>
+                  <td className="cm-center cm-sm-hide">{row.drawn}</td>
+                  <td className="cm-center cm-sm-hide">{row.lost}</td>
+                  <td className="cm-center cm-sm-hide">{row.goalsFor}</td>
+                  <td className="cm-center cm-sm-hide">{row.goalsAgainst}</td>
                   <td className="cm-center">
                     {goalDifference > 0 ? `+${goalDifference}` : goalDifference}
                   </td>
@@ -98,15 +98,15 @@ export default function StandingsTab({
             Storico stagioni <small>{history.length}</small>
           </div>
           <div className="cm-table-wrap">
-            <table className="cm-table" style={{ minWidth: 620 }}>
+            <table className="cm-table cm-history-table">
               <thead>
                 <tr>
                   <th>Stagione</th>
                   <th>Campione</th>
                   <th className="cm-center">La tua posizione</th>
-                  <th className="cm-center">Punti</th>
-                  <th className="cm-center">GF</th>
-                  <th className="cm-center">GS</th>
+                  <th className="cm-center cm-sm-hide">Punti</th>
+                  <th className="cm-center cm-sm-hide">GF</th>
+                  <th className="cm-center cm-sm-hide">GS</th>
                   <th>Capocannoniere</th>
                   <th>Coppe</th>
                 </tr>
@@ -128,9 +128,9 @@ export default function StandingsTab({
                         </span>
                       </td>
                       <td className="cm-center">{entry.userPosition}°</td>
-                      <td className="cm-center">{entry.userPoints}</td>
-                      <td className="cm-center">{entry.userGoalsFor}</td>
-                      <td className="cm-center">{entry.userGoalsAgainst}</td>
+                      <td className="cm-center cm-sm-hide">{entry.userPoints}</td>
+                      <td className="cm-center cm-sm-hide">{entry.userGoalsFor}</td>
+                      <td className="cm-center cm-sm-hide">{entry.userGoalsAgainst}</td>
                       <td>
                         {entry.topScorerName
                           ? `${entry.topScorerName} (${entry.topScorerGoals})`

@@ -109,7 +109,7 @@ function CupPanel({ cup, userClubId }: { cup: CupState; userClubId: string }) {
               </span>
             </p>
             <div className="cm-table-wrap">
-              <table className="cm-table" style={{ minWidth: 440 }}>
+              <table className="cm-table cm-cup-table">
                 <tbody>
                   {round.fixtures.map((fixture) => (
                     <CupFixtureRow

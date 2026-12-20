@@ -303,7 +303,7 @@ export default function MatchdayTab({
                 type="button"
                 onClick={onSimulate}
                 disabled={isSimulating}
-                className="cm-btn cm-btn-gold"
+                className="cm-btn cm-btn-gold cm-kickoff-btn"
                 style={{ fontSize: 13, padding: "6px 16px" }}
               >
                 {isSimulating ? "Preparazione in corso…" : "Fischio d'inizio"}
@@ -360,7 +360,7 @@ export default function MatchdayTab({
               Risultati giornata {lastMatchday}
             </div>
             <div className="cm-table-wrap">
-              <table className="cm-table" style={{ minWidth: 480 }}>
+              <table className="cm-table cm-fixtures-table">
                 <thead>
                   <tr>
                     <th>Squadra di casa</th>
@@ -514,7 +514,7 @@ function MiniStandings({
         </small>
       </div>
       <div className="cm-table-wrap">
-        <table className="cm-table" style={{ minWidth: 420 }}>
+        <table className="cm-table cm-mini-table">
           <thead>
             <tr>
               <th className="cm-center">Pos</th>
@@ -598,7 +598,7 @@ function SeasonReportPanel({
           </p>
         ) : (
           <div className="cm-table-wrap" style={{ marginTop: 10 }}>
-            <table className="cm-table" style={{ minWidth: 620 }}>
+            <table className="cm-table cm-report-table">
               <thead>
                 <tr>
                   <th>Giocatore</th>
