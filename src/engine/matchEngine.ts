@@ -480,16 +480,20 @@ function giveCard(
   inBox: boolean,
 ): void {
   const rng = state.rng;
-  const straightRedChance = (inBox ? 0.0015 : 0.0008) * team.effects.cardMult;
+  const straightRedChance = (inBox ? 0.03 : 0.003) * team.effects.cardMult;
   if (rng.chance(straightRedChance)) {
     pushEvent(state, { type: "redCard", teamId: team.input.id, playerId: player.data.id });
     sendOff(state, team, player);
     return;
   }
+  // A player who is already booked plays more carefully to avoid a second yellow.
+  const booked = player.stats.yellowCards >= 1;
   const yellowChance = clamp(
-    0.12 * team.effects.cardMult * (0.6 + player.data.attributes.aggression / 25),
-    0.02,
-    0.45,
+    (booked ? 0.03 : 0.12) *
+      team.effects.cardMult *
+      (0.6 + player.data.attributes.aggression / 25),
+    booked ? 0.008 : 0.02,
+    booked ? 0.2 : 0.45,
   );
   if (!rng.chance(yellowChance)) return;
 
@@ -670,11 +674,11 @@ function attemptShot(
     xg = clamp(0.78 * (0.65 + 0.5 * (a.composure / 20)) * keeperFactor, 0.5, 0.92);
   } else {
     const baseXg: Record<ShotSituation, number> = {
-      openPlay: 0.083,
-      counter: 0.134,
-      header: 0.095,
-      longShot: 0.033,
-      freeKick: 0.05,
+      openPlay: 0.128,
+      counter: 0.205,
+      header: 0.145,
+      longShot: 0.05,
+      freeKick: 0.077,
       penalty: 0.78,
     };
     let situationMult = 1;
@@ -912,7 +916,8 @@ function playDribble(
   defender.stats.tackles += 1;
   adjust(defender, 0.04);
 
-  const inBox = zone === 2 && rng.chance(0.14);
+  // Fouls in the penalty area are rare compared with ordinary fouls.
+  const inBox = zone === 2 && rng.chance(0.017);
   if (rng.chance(clamp(0.45 * def.effects.foulMult, 0.15, 0.75))) {
     commitFoul(state, def, defender, actor, inBox);
     return;
