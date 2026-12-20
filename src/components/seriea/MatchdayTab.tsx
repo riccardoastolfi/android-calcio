@@ -5,6 +5,7 @@ import type {
   ShotSituation,
   TeamMatchStats,
 } from "../../engine";
+import type { SeasonReport } from "../../local/development";
 import {
   getClub,
   getPlayerName,
@@ -18,11 +19,13 @@ import {
 import {
   computeStandings,
   fixturesForMatchday,
+  formatSeasonLabel,
   type LocalFixture,
   type StoredMatchResult,
   type StoredPlayerRating,
 } from "../../local/fixtures";
 import type { LocalCareerSave } from "../../local/storage";
+import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
 import PlayerRatings from "./PlayerRatings";
 import { formatMinute } from "./helpers";
@@ -33,7 +36,10 @@ interface MatchdayTabProps {
   totalMatchdays: number;
   isSimulating: boolean;
   lastSimulation: { matchday: number; detail: MatchResult | null } | null;
+  seasonReport?: SeasonReport | null;
+  onDismissSeasonReport?: () => void;
   onSimulate: () => void;
+  onStartNextSeason?: () => void;
   onExitToLanding: () => void;
 }
 
@@ -110,7 +116,10 @@ export default function MatchdayTab({
   totalMatchdays,
   isSimulating,
   lastSimulation,
+  seasonReport,
+  onDismissSeasonReport,
   onSimulate,
+  onStartNextSeason,
   onExitToLanding,
 }: MatchdayTabProps) {
   if (save.matchday > totalMatchdays) {
@@ -118,48 +127,77 @@ export default function MatchdayTab({
     const position = standings.findIndex((row) => row.clubId === save.clubId) + 1;
     const row = standings[position - 1];
     const club = getClub(save.clubId);
+    const seasonLabel = formatSeasonLabel(save.season ?? 1);
+    const nextLabel = formatSeasonLabel((save.season ?? 1) + 1);
     const expiredCount = save.transferLog.filter(
       (entry) => entry.type === "expire" && entry.matchday === save.matchday,
     ).length;
     return (
-      <section className="cm-panel">
-        <div className="cm-panel-head">Stagione conclusa</div>
-        <div className="cm-panel-body" style={{ textAlign: "center", padding: 20 }}>
-          <p
-            style={{
-              fontSize: 20,
-              fontWeight: 800,
-              color: "var(--cm-yellow)",
-              textShadow: "0 1px 2px #000",
-              margin: 0,
-            }}
-          >
-            Stagione conclusa
-          </p>
-          <p style={{ margin: "8px 0 0", fontSize: 13 }}>
-            {club?.documented.name ?? save.clubId}: <strong>{position}° posto</strong>{" "}
-            con <strong>{row?.points ?? 0} punti</strong>.
-          </p>
-          {expiredCount > 0 && (
-            <p style={{ margin: "8px 0 0", fontSize: 12, color: "#ffe36a" }}>
-              {expiredCount}{" "}
-              {expiredCount === 1
-                ? "contratto è scaduto"
-                : "contratti sono scaduti"}
-              : ora i giocatori sono svincolati. Puoi tesserarli dalla sezione
-              Mercato.
+      <div className="space-y-2.5">
+        {seasonReport && (
+          <SeasonReportPanel
+            report={seasonReport}
+            onDismiss={onDismissSeasonReport}
+          />
+        )}
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Stagione {seasonLabel} conclusa <small>Fine stagione</small>
+          </div>
+          <div className="cm-panel-body" style={{ textAlign: "center", padding: 20 }}>
+            <p
+              style={{
+                fontSize: 20,
+                fontWeight: 800,
+                color: "var(--cm-yellow)",
+                textShadow: "0 1px 2px #000",
+                margin: 0,
+              }}
+            >
+              Stagione conclusa
             </p>
-          )}
-          <button
-            type="button"
-            onClick={onExitToLanding}
-            className="cm-btn cm-btn-gold"
-            style={{ marginTop: 14 }}
-          >
-            Torna alle carriere
-          </button>
-        </div>
-      </section>
+            <p style={{ margin: "8px 0 0", fontSize: 13 }}>
+              {club?.documented.name ?? save.clubId}: <strong>{position}° posto</strong>{" "}
+              con <strong>{row?.points ?? 0} punti</strong>.
+            </p>
+            {expiredCount > 0 && (
+              <p style={{ margin: "8px 0 0", fontSize: 12, color: "#ffe36a" }}>
+                {expiredCount}{" "}
+                {expiredCount === 1
+                  ? "contratto è scaduto"
+                  : "contratti sono scaduti"}
+                : ora i giocatori sono svincolati. Puoi tesserarli dalla sezione
+                Mercato della nuova stagione.
+              </p>
+            )}
+            <p className="cm-note" style={{ margin: "8px auto 0", maxWidth: 520 }}>
+              I giocatori crescono o calano in base a età, minuti giocati e
+              rendimento: il valore di mercato cambia di conseguenza.
+            </p>
+            <div
+              className="flex flex-wrap justify-center gap-2"
+              style={{ marginTop: 14 }}
+            >
+              {onStartNextSeason && (
+                <button
+                  type="button"
+                  onClick={onStartNextSeason}
+                  className="cm-btn cm-btn-gold"
+                >
+                  Inizia stagione {nextLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onExitToLanding}
+                className="cm-btn"
+              >
+                Torna alle carriere
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
     );
   }
 
@@ -170,7 +208,11 @@ export default function MatchdayTab({
   const userHomeClub = userFixture ? getClub(userFixture.homeId) : undefined;
   const userAwayClub = userFixture ? getClub(userFixture.awayId) : undefined;
 
-  const userSquad = getSquadForClub(save.clubId, save.playerClubs);
+  const userSquad = getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
   const suspendedPlayers = userSquad.flatMap((player) => {
     const entry = getPlayerDiscipline(save.discipline, player.id);
     return entry.suspendedMatches > 0
@@ -199,6 +241,12 @@ export default function MatchdayTab({
 
   return (
     <div className="space-y-2.5">
+      {seasonReport && (
+        <SeasonReportPanel
+          report={seasonReport}
+          onDismiss={onDismissSeasonReport}
+        />
+      )}
       {userFixture && userHomeClub && userAwayClub && (
         <section className="cm-panel">
           <div className="cm-panel-head">
@@ -417,6 +465,114 @@ export default function MatchdayTab({
         </>
       )}
     </div>
+  );
+}
+
+function SeasonReportPanel({
+  report,
+  onDismiss,
+}: {
+  report: SeasonReport;
+  onDismiss?: () => void;
+}) {
+  const champion = getClub(report.championClubId);
+  const improved = report.squadChanges.filter(
+    (item) => item.abilityAfter > item.abilityBefore,
+  );
+  const declined = report.squadChanges.filter(
+    (item) => item.abilityAfter < item.abilityBefore,
+  );
+  const stable = report.squadChanges.filter(
+    (item) => item.abilityAfter === item.abilityBefore,
+  );
+  const changed = [...improved, ...declined];
+
+  return (
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        Resoconto stagione {report.seasonLabel}{" "}
+        <small>Sviluppo giocatori</small>
+      </div>
+      <div className="cm-panel-body">
+        <p style={{ margin: 0, fontSize: 13 }}>
+          Campione: <strong>{champion?.documented.name ?? report.championClubId}</strong>
+          {" · "}Capocannoniere:{" "}
+          <strong>
+            {report.topScorerName
+              ? `${report.topScorerName} (${report.topScorerGoals})`
+              : "—"}
+          </strong>
+        </p>
+        {changed.length === 0 ? (
+          <p className="cm-note" style={{ margin: "8px 0 0" }}>
+            Nessuna variazione di abilità nella tua rosa.
+          </p>
+        ) : (
+          <div className="cm-table-wrap" style={{ marginTop: 10 }}>
+            <table className="cm-table" style={{ minWidth: 620 }}>
+              <thead>
+                <tr>
+                  <th>Giocatore</th>
+                  <th className="cm-center">Età</th>
+                  <th className="cm-center">Pres.</th>
+                  <th className="cm-center">Min.</th>
+                  <th className="cm-center">Voto medio</th>
+                  <th className="cm-center">Forza</th>
+                  <th className="cm-num">Valore</th>
+                </tr>
+              </thead>
+              <tbody>
+                {changed.map((item) => {
+                  const diff = Math.round((item.abilityAfter - item.abilityBefore) * 10) / 10;
+                  return (
+                    <tr key={item.playerId}>
+                      <td>
+                        <strong>{item.name}</strong>
+                      </td>
+                      <td className="cm-center">{item.age}</td>
+                      <td className="cm-center">{item.apps}</td>
+                      <td className="cm-center">{item.minutes}</td>
+                      <td className="cm-center">
+                        {item.averageRating !== null
+                          ? item.averageRating.toFixed(2)
+                          : "—"}
+                      </td>
+                      <td className="cm-center">
+                        {item.abilityBefore.toFixed(1)} →{" "}
+                        <strong
+                          style={{
+                            color:
+                              diff > 0 ? "#a8e063" : diff < 0 ? "#ff8a7a" : "inherit",
+                          }}
+                        >
+                          {item.abilityAfter.toFixed(1)} ({diff > 0 ? "+" : ""}
+                          {diff.toFixed(1)})
+                        </strong>
+                      </td>
+                      <td className="cm-num">
+                        {formatEuro(item.valueBefore)} →{" "}
+                        <strong>{formatEuro(item.valueAfter)}</strong>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="cm-note" style={{ margin: "8px 0 0" }}>
+          In crescita: {improved.length} · In calo: {declined.length} · Stabili:{" "}
+          {stable.length}.
+        </p>
+        {onDismiss && (
+          <div style={{ marginTop: 10, textAlign: "right" }}>
+            <button type="button" onClick={onDismiss} className="cm-btn cm-btn-sm">
+              Chiudi resoconto
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 

@@ -153,3 +153,17 @@ export function applyMatchdayDiscipline(
 
   return next;
 }
+
+/** Start a new season: yellow-card cycles reset, pending suspensions carry over. */
+export function resetDisciplineForNewSeason(
+  state: DisciplineState | undefined,
+): DisciplineState {
+  const next: DisciplineState = {};
+  for (const [playerId, entry] of Object.entries(state ?? {})) {
+    const suspendedMatches = Math.max(0, Math.floor(entry.suspendedMatches ?? 0));
+    if (suspendedMatches > 0) {
+      next[playerId] = { yellowCards: 0, suspendedMatches };
+    }
+  }
+  return next;
+}

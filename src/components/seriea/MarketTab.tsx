@@ -6,6 +6,7 @@ import {
 } from "../../data/market-2026-27/marketData";
 import type { PlayerRecord, PositionGroup } from "../../data/schema";
 import {
+  applyPlayerDevelopment,
   getAllClubs,
   getAllPlayers,
   getClub,
@@ -14,16 +15,17 @@ import {
   getSquadForClub,
   sortSquadPlayers,
 } from "../../local/dataset";
+import { seasonEndDate } from "../../local/fixtures";
 import { formatContractEnd, formatEuro } from "../../local/transfers";
 import type { LocalCareerSave } from "../../local/storage";
 import {
+  ageForSave,
   bidCredibility,
-  estimateMarketValue,
-  estimatePlayerAge,
   generateIncomingOffers,
   getContract,
   getFreeAgents,
-  isContractExpiring,
+  isContractExpiringInSave,
+  marketValueForSave,
   respondToIncomingOffer,
   submitContractProposal,
   submitTransferBid,
@@ -399,12 +401,16 @@ function MarketOverview({
   save: LocalCareerSave;
   onNavigate: (section: MarketSection) => void;
 }) {
-  const squad = getSquadForClub(save.clubId, save.playerClubs);
+  const squad = getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
   const wageSpend = userWageSpend(save);
   const usagePct =
     save.wageBudget > 0 ? Math.round((wageSpend / save.wageBudget) * 100) : 0;
   const expiring = squad.filter((player) =>
-    isContractExpiring(getContract(save, player.id)),
+    isContractExpiringInSave(save, getContract(save, player.id)),
   );
   const listed = squad.filter(
     (player) => getContract(save, player.id).transferListed,
@@ -540,7 +546,9 @@ function SquadContracts({
   save: LocalCareerSave;
   onReplaceSave: (next: LocalCareerSave) => void;
 }) {
-  const squad = sortSquadPlayers(getSquadForClub(save.clubId, save.playerClubs));
+  const squad = sortSquadPlayers(
+    getSquadForClub(save.clubId, save.playerClubs, save.playerDevelopment),
+  );
   const [renewingId, setRenewingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -582,11 +590,11 @@ function SquadContracts({
       <div className="space-y-2">
         {squad.map((player) => {
           const contract = getContract(save, player.id);
-          const expiring = isContractExpiring(contract);
+          const expiring = isContractExpiringInSave(save, contract);
           const offers = save.offers.filter((offer) => offer.playerId === player.id);
           const renewing = renewingId === player.id;
           const age = player.documented.birthDate
-            ? `${estimatePlayerAge(player)} anni`
+            ? `${ageForSave(save, player)} anni`
             : "età n.d.";
           return (
             <div
@@ -610,8 +618,8 @@ function SquadContracts({
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                     {ROLE_LABELS[player.estimated.role]} · {age} · CA{" "}
-                    {player.estimated.currentAbility}/20 · valore stimato{" "}
-                    {formatEuro(estimateMarketValue(player))}
+                    {player.estimated.currentAbility.toFixed(1)}/20 · valore stimato{" "}
+                    {formatEuro(marketValueForSave(save, player))}
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                     Ingaggio {formatEuro(contract.wage)}/sett · scadenza{" "}
@@ -759,6 +767,7 @@ function BuyPlayers({
   const players = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return getAllPlayers()
+      .map((player) => applyPlayerDevelopment(player, save.playerDevelopment))
       .filter((player) => {
         const clubId = getPlayerClubId(player, save.playerClubs);
         if (clubId === null || clubId === save.clubId) return false;
@@ -787,9 +796,20 @@ function BuyPlayers({
           b.estimated.currentAbility - a.estimated.currentAbility ||
           a.documented.name.localeCompare(b.documented.name, "it"),
       );
-  }, [query, competitionFilter, groupFilter, clubFilter, save.playerClubs, save.clubId]);
+  }, [
+    query,
+    competitionFilter,
+    groupFilter,
+    clubFilter,
+    save.playerClubs,
+    save.clubId,
+    save.playerDevelopment,
+  ]);
 
-  const selectedPlayer = selectedPlayerId ? getPlayer(selectedPlayerId) : undefined;
+  const selectedBase = selectedPlayerId ? getPlayer(selectedPlayerId) : undefined;
+  const selectedPlayer = selectedBase
+    ? applyPlayerDevelopment(selectedBase, save.playerDevelopment)
+    : undefined;
   const visiblePlayers = players.slice(0, visibleCount);
 
   return (
@@ -875,7 +895,7 @@ function BuyPlayers({
           const clubId = getPlayerClubId(player, save.playerClubs);
           const club = clubId ? getClub(clubId) : undefined;
           const contract = getContract(save, player.id);
-          const expiring = isContractExpiring(contract);
+          const expiring = isContractExpiringInSave(save, contract);
           const selected = selectedPlayerId === player.id;
           return (
             <div
@@ -902,12 +922,12 @@ function BuyPlayers({
                     {club ? ` · ${leagueDisplayName(club.documented.leagueId)}` : ""} ·{" "}
                     {ROLE_LABELS[player.estimated.role]} ·{" "}
                     {player.documented.birthDate
-                      ? `${estimatePlayerAge(player)} anni`
+                      ? `${ageForSave(save, player)} anni`
                       : "età n.d."}{" "}
-                    · CA {player.estimated.currentAbility}/20
+                    · CA {player.estimated.currentAbility.toFixed(1)}/20
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    Valore stimato {formatEuro(estimateMarketValue(player))} ·
+                    Valore stimato {formatEuro(marketValueForSave(save, player))} ·
                     scadenza {formatContractEnd(contract.contractEnd)}
                   </p>
                 </div>
@@ -956,7 +976,7 @@ function BuyNegotiationPanel({
   const sellerClubId = getPlayerClubId(player, save.playerClubs);
   const sellerClub = sellerClubId ? getClub(sellerClubId) : undefined;
   const contract = getContract(save, player.id);
-  const marketValue = estimateMarketValue(player);
+  const marketValue = marketValueForSave(save, player);
   const alreadySigned = sellerClubId === save.clubId;
   const budgetCap = Math.min(
     save.transferBudget,
@@ -999,12 +1019,12 @@ function BuyNegotiationPanel({
             {sellerClub?.documented.name ?? "—"} · {ROLE_LABELS[player.estimated.role]}{" "}
             ·{" "}
             {player.documented.birthDate
-              ? `${estimatePlayerAge(player)} anni`
+              ? `${ageForSave(save, player)} anni`
               : "età n.d."}{" "}
-            · CA {player.estimated.currentAbility}/20 · valore stimato{" "}
+            · CA {player.estimated.currentAbility.toFixed(1)}/20 · valore stimato{" "}
             {formatEuro(marketValue)} · ingaggio attuale{" "}
             {formatEuro(contract.wage)}/sett
-            {isContractExpiring(contract)
+            {isContractExpiringInSave(save, contract)
               ? " · contratto in scadenza"
               : ""}
           </p>
@@ -1134,7 +1154,11 @@ function FreeAgents({
 }) {
   const freeAgents = useMemo(() => getFreeAgents(save), [save]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selectedPlayer = selectedId ? getPlayer(selectedId) : undefined;
+  const selectedBase = selectedId ? getPlayer(selectedId) : undefined;
+  const selectedPlayer = selectedBase
+    ? applyPlayerDevelopment(selectedBase, save.playerDevelopment)
+    : undefined;
+  const seasonEndLabel = formatContractEnd(seasonEndDate(save.season ?? 1));
   const sorted = [...freeAgents].sort(
     (a, b) =>
       b.estimated.currentAbility - a.estimated.currentAbility ||
@@ -1148,7 +1172,7 @@ function FreeAgents({
         <div className="cm-panel-body">
           <p className="cm-note" style={{ margin: 0 }}>
             Giocatori senza contratto: puoi tesserarli senza costo di cartellino.
-            I contratti non rinnovati scadono il 30/06/2027 e finiscono qui.
+            I contratti non rinnovati scadono il {seasonEndLabel} e finiscono qui.
           </p>
         </div>
       </div>
@@ -1181,10 +1205,10 @@ function FreeAgents({
                     <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                       {ROLE_LABELS[player.estimated.role]} ·{" "}
                       {player.documented.birthDate
-                        ? `${estimatePlayerAge(player)} anni`
+                        ? `${ageForSave(save, player)} anni`
                         : "età n.d."}{" "}
-                      · CA {player.estimated.currentAbility}/20 · valore stimato{" "}
-                      {formatEuro(estimateMarketValue(player))}
+                      · CA {player.estimated.currentAbility.toFixed(1)}/20 · valore stimato{" "}
+                      {formatEuro(marketValueForSave(save, player))}
                     </p>
                   </div>
                   <button

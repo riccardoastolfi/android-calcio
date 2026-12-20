@@ -49,9 +49,15 @@ import {
   getPlayerDiscipline,
 } from "../local/discipline";
 import {
+  accumulateMatchdayStats,
+  startNextSeason,
+  type SeasonReport,
+} from "../local/development";
+import {
   buildRoundRobinFixtures,
   computeStandings,
   fixturesForMatchday,
+  formatSeasonLabel,
   totalMatchdaysOf,
   type LocalFixture,
   type StoredMatchResult,
@@ -107,6 +113,7 @@ export default function SerieASeason() {
     matchday: number;
     detail: MatchResult | null;
   } | null>(null);
+  const [seasonReport, setSeasonReport] = useState<SeasonReport | null>(null);
 
   const fixtures = useMemo(() => buildRoundRobinFixtures(SERIE_A_CLUB_IDS), []);
   const totalMatchdays = useMemo(() => totalMatchdaysOf(fixtures), [fixtures]);
@@ -144,11 +151,16 @@ export default function SerieASeason() {
       matchday: 1,
       results: {},
       discipline: createDisciplineState(),
+      season: 1,
+      seasonStats: {},
+      playerDevelopment: {},
+      seasonHistory: [],
       ...transferState,
     };
     setSaves((previous) => [newSave, ...previous]);
     setLastSimulation(null);
     setLiveMatch(null);
+    setSeasonReport(null);
     setActiveSaveId(newSave.id);
     setTab("squad");
   };
@@ -176,6 +188,7 @@ export default function SerieASeason() {
       setActiveSaveId(null);
       setLastSimulation(null);
       setLiveMatch(null);
+      setSeasonReport(null);
     }
   };
 
@@ -197,6 +210,7 @@ export default function SerieASeason() {
         lineup: current.lineup,
         playerClubs: current.playerClubs,
         discipline: current.discipline,
+        playerDevelopment: current.playerDevelopment,
       });
       const lineupChanged =
         Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
@@ -213,9 +227,10 @@ export default function SerieASeason() {
         userClubId: current.clubId,
         userTactics: current.tactics,
         userLineup: usableLineup,
-        seed: current.careerSeed,
+        seed: `${current.careerSeed}:s${current.season ?? 1}`,
         playerClubs: current.playerClubs,
         discipline: current.discipline,
+        playerDevelopment: current.playerDevelopment,
         onMatchDetail: (match: MatchResult) => {
           otherMatches.push(match);
         },
@@ -288,6 +303,7 @@ export default function SerieASeason() {
               tactics.formation,
               activeSave.playerClubs,
               activeSave.discipline,
+              activeSave.playerDevelopment,
             ),
           }
         : {}),
@@ -338,6 +354,10 @@ export default function SerieASeason() {
             ...current.otherMatches,
             fullResult,
           ]),
+          seasonStats: accumulateMatchdayStats(save.seasonStats, [
+            ...current.otherMatches,
+            fullResult,
+          ]),
           updatedAt: new Date().toISOString(),
         };
         if (updated.matchday > totalMatchdays) {
@@ -353,6 +373,7 @@ export default function SerieASeason() {
             lineup: updated.lineup,
             playerClubs: updated.playerClubs,
             discipline: updated.discipline,
+            playerDevelopment: updated.playerDevelopment,
           }),
         };
         return updated;
@@ -369,6 +390,21 @@ export default function SerieASeason() {
     });
   };
 
+  const handleStartNextSeason = () => {
+    const current = activeSave;
+    if (!current || current.matchday <= totalMatchdays) return;
+    const { save: next, report } = startNextSeason(
+      current,
+      fixtures,
+      totalMatchdays,
+    );
+    replaceActiveSave(next);
+    setLastSimulation(null);
+    setLiveMatch(null);
+    setSeasonReport(report);
+    setTab("matchday");
+  };
+
   if (!activeSave || !activeClub) {
     return (
       <CareerLanding
@@ -379,6 +415,7 @@ export default function SerieASeason() {
           setActiveSaveId(saveId);
           setLastSimulation(null);
           setLiveMatch(null);
+          setSeasonReport(null);
           setTab("matchday");
         }}
         onDelete={handleDelete}
@@ -390,6 +427,7 @@ export default function SerieASeason() {
     setActiveSaveId(null);
     setLastSimulation(null);
     setLiveMatch(null);
+    setSeasonReport(null);
   };
 
   const positionRowIndex = standings.findIndex(
@@ -397,11 +435,12 @@ export default function SerieASeason() {
   );
   const positionRow = positionRowIndex >= 0 ? standings[positionRowIndex] : undefined;
   const seasonOver = activeSave.matchday > totalMatchdays;
+  const seasonLabel = formatSeasonLabel(activeSave.season ?? 1);
   const headerStatus = seasonOver
     ? "Stagione conclusa"
     : positionRow && positionRow.played > 0
       ? `${positionRowIndex + 1}° posto in Serie A · ${positionRow.points} punti`
-      : "Serie A 2026/27 · 20 squadre";
+      : `Serie A ${seasonLabel} · 20 squadre`;
 
   const nextFixture = seasonOver
     ? undefined
@@ -414,7 +453,11 @@ export default function SerieASeason() {
   const nextAway = nextFixture ? getClub(nextFixture.awayId) : undefined;
   const suspendedNext = seasonOver
     ? []
-    : getSquadForClub(activeSave.clubId, activeSave.playerClubs).flatMap(
+    : getSquadForClub(
+        activeSave.clubId,
+        activeSave.playerClubs,
+        activeSave.playerDevelopment,
+      ).flatMap(
         (player) => {
           const entry = getPlayerDiscipline(activeSave.discipline, player.id);
           return entry.suspendedMatches > 0
@@ -437,7 +480,7 @@ export default function SerieASeason() {
             <strong>
               {seasonOver ? "Stagione conclusa" : `Giornata ${activeSave.matchday}/${totalMatchdays}`}
             </strong>
-            Serie A 2026/27
+            Serie A {seasonLabel}
           </div>
           <div className="cm-titlebar">
             <h1>
@@ -519,7 +562,7 @@ export default function SerieASeason() {
             {formatEuro(activeSave.transferBudget)}
           </div>
           <div className="cm-sidebar-block">
-            <strong>Serie A 2026/27</strong>
+            <strong>Serie A {seasonLabel}</strong>
             {activeClub.documented.stadium}
           </div>
         </aside>
@@ -529,6 +572,8 @@ export default function SerieASeason() {
             <SquadTab
               clubId={activeSave.clubId}
               playerClubs={activeSave.playerClubs}
+              playerDevelopment={activeSave.playerDevelopment}
+              season={activeSave.season ?? 1}
               discipline={activeSave.discipline}
               contracts={activeSave.contracts}
             />
@@ -538,6 +583,7 @@ export default function SerieASeason() {
             <TacticsTab
               clubId={activeSave.clubId}
               playerClubs={activeSave.playerClubs}
+              playerDevelopment={activeSave.playerDevelopment}
               tactics={activeSave.tactics}
               lineup={activeSave.lineup}
               discipline={activeSave.discipline}
@@ -578,7 +624,10 @@ export default function SerieASeason() {
                 totalMatchdays={totalMatchdays}
                 isSimulating={isSimulating}
                 lastSimulation={lastSimulation}
+                seasonReport={seasonReport}
+                onDismissSeasonReport={() => setSeasonReport(null)}
                 onSimulate={handleSimulate}
+                onStartNextSeason={handleStartNextSeason}
                 onExitToLanding={backToCareers}
               />
             ))}
@@ -588,6 +637,8 @@ export default function SerieASeason() {
               fixtures={fixtures}
               results={activeSave.results}
               userClubId={activeSave.clubId}
+              season={activeSave.season ?? 1}
+              history={activeSave.seasonHistory}
             />
           )}
         </main>
@@ -596,7 +647,7 @@ export default function SerieASeason() {
       <footer className="cm-bottombar">
         <div className="cm-bottombar-inner">
           <span>
-            <strong>{activeClub.documented.name}</strong> · Serie A 2026/27 ·
+            <strong>{activeClub.documented.name}</strong> · Serie A {seasonLabel} ·
             Mister {activeSave.managerName}
           </span>
           <span>

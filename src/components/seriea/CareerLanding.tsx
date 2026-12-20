@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PlusCircle, Settings, Trash2 } from "lucide-react";
 import { DATASET_MANIFEST, SERIE_A_CLUBS } from "../../local/dataset";
+import { formatSeasonLabel } from "../../local/fixtures";
 import type { LocalCareerSave } from "../../local/storage";
 import ClubBadge from "./ClubBadge";
 import { formatUpdatedAt } from "./helpers";
@@ -111,6 +112,7 @@ export default function CareerLanding({
                         (item) => item.id === save.clubId,
                       );
                       const seasonOver = save.matchday > totalMatchdays;
+                      const seasonLabel = formatSeasonLabel(save.season ?? 1);
                       return (
                         <tr key={save.id} className="cm-club-row">
                           <td>
@@ -123,6 +125,7 @@ export default function CareerLanding({
                           </td>
                           <td>{save.managerName}</td>
                           <td>
+                            {seasonLabel} ·{" "}
                             {seasonOver
                               ? "Stagione conclusa"
                               : `Giornata ${save.matchday} di ${totalMatchdays}`}

@@ -16,16 +16,25 @@ import type { PlayerRecord } from "../data/schema";
 import type { Tactics } from "../engine";
 import { calculateAge } from "../data/simAdapter";
 import {
+  applyPlayerDevelopment,
   buildAutoLineup,
+  effectivePlayerAbility,
   getAllPlayers,
   getClub,
   getPlayer,
   getPlayerClubId,
   getSquadForClub,
   SERIE_A_CLUBS,
-  SNAPSHOT_DATE,
   type PlayerClubOverrides,
+  type PlayerDevelopment,
 } from "./dataset";
+import {
+  normalizeSeason,
+  seasonEndDate,
+  seasonEndYear,
+  seasonReferenceDate,
+  seasonStartYear,
+} from "./fixtures";
 import type { LocalCareerSave } from "./storage";
 
 export const SEASON_START_YEAR = 2026;
@@ -87,6 +96,15 @@ export interface TransferSaveState extends TransferStateFields {
   matchday: number;
   tactics: Tactics;
   lineup: Record<string, string>;
+  /** Career season number (1 = 2026/27). Defaults to 1 for older saves. */
+  season?: number;
+  /** Career development overrides (playerId -> current ability). */
+  playerDevelopment?: PlayerDevelopment;
+}
+
+/** Season number of a save, with fallback to the first season. */
+export function seasonOf(save: TransferSaveState): number {
+  return normalizeSeason(save.season);
 }
 
 export type ContractMode = "transfer" | "renewal" | "free-agent";
@@ -118,27 +136,35 @@ export function formatContractEnd(contractEnd: string): string {
   return `${day}/${month}/${year}`;
 }
 
-export function estimatePlayerAge(player: PlayerRecord): number {
-  return calculateAge(player.documented.birthDate, SNAPSHOT_DATE) ?? 27;
+/** Player age during a given season (default 1 = 2026/27). */
+export function estimatePlayerAge(player: PlayerRecord, season = 1): number {
+  return calculateAge(player.documented.birthDate, seasonReferenceDate(season)) ?? 27;
 }
 
-/** Hidden potential estimate, never lower than the current ability. */
-export function estimatePlayerPotential(player: PlayerRecord): number {
+/** Hidden potential estimate, never lower than the given ability. */
+export function estimatePlayerPotential(
+  player: PlayerRecord,
+  ability = player.estimated.currentAbility,
+): number {
   const potential = player.estimated.hidden?.potential;
   if (typeof potential !== "number" || !Number.isFinite(potential)) {
-    return player.estimated.currentAbility;
+    return ability;
   }
-  return Math.max(player.estimated.currentAbility, potential);
+  return Math.max(ability, potential);
 }
 
 /**
  * Market value estimate in euros. Good players cost much more than average
  * ones, young players and high-potential prospects carry a premium, and
- * veterans lose value as they age.
+ * veterans lose value as they age. Development and season can be passed so
+ * the value reflects the current ability and age of the career.
  */
-export function estimateMarketValue(player: PlayerRecord): number {
-  const ability = Math.max(1, player.estimated.currentAbility);
-  const age = estimatePlayerAge(player);
+export function estimateMarketValue(
+  player: PlayerRecord,
+  options: { season?: number; ability?: number } = {},
+): number {
+  const ability = Math.max(1, options.ability ?? player.estimated.currentAbility);
+  const age = estimatePlayerAge(player, options.season ?? 1);
   const baseValue = VALUE_BASE * Math.pow(VALUE_ABILITY_GROWTH, ability - 1);
   const ageFactor =
     age <= 21
@@ -154,10 +180,37 @@ export function estimateMarketValue(player: PlayerRecord): number {
               : age <= 31
                 ? 0.65
                 : 0.35;
-  const potentialGap = Math.max(0, estimatePlayerPotential(player) - ability);
+  const potentialGap = Math.max(0, estimatePlayerPotential(player, ability) - ability);
   const potentialFactor = age <= 23 ? Math.min(1.25, 1 + potentialGap * 0.06) : 1;
   const raw = baseValue * ageFactor * potentialFactor;
   return Math.max(300_000, roundTo(raw, 50_000));
+}
+
+/** Market value of a player in a career, using his developed ability and age. */
+export function marketValueForSave(
+  save: TransferSaveState,
+  player: PlayerRecord,
+): number {
+  return estimateMarketValue(player, {
+    season: seasonOf(save),
+    ability: effectivePlayerAbility(player, save.playerDevelopment),
+  });
+}
+
+/** Age of a player in a career season. */
+export function ageForSave(
+  save: TransferSaveState,
+  player: PlayerRecord,
+): number {
+  return estimatePlayerAge(player, seasonOf(save));
+}
+
+/** True when the contract ends on or before the current season's 30 June. */
+export function isContractExpiringInSave(
+  save: TransferSaveState,
+  contract: PlayerContractState,
+): boolean {
+  return isContractExpiring(contract, seasonOf(save));
 }
 
 /** Weekly wage estimate in euros from the market value. */
@@ -275,25 +328,33 @@ export function getContract(
   if (existing) return existing;
   const player = getPlayer(playerId);
   if (player) return defaultContractFor(player);
-  return { wage: 500, contractEnd: SEASON_END_DATE, transferListed: false };
+  return {
+    wage: 500,
+    contractEnd: seasonEndDate(seasonOf(save)),
+    transferListed: false,
+  };
 }
 
-export function isContractExpiring(contract: PlayerContractState): boolean {
-  return contract.contractEnd <= SEASON_END_DATE;
+export function isContractExpiring(
+  contract: PlayerContractState,
+  season = 1,
+): boolean {
+  return contract.contractEnd <= seasonEndDate(season);
 }
 
 /** Weekly wage bill of the user's squad. */
 export function userWageSpend(save: TransferSaveState): number {
-  return getSquadForClub(save.clubId, save.playerClubs).reduce(
-    (sum, player) => sum + getContract(save, player.id).wage,
-    0,
-  );
+  return getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  ).reduce((sum, player) => sum + getContract(save, player.id).wage, 0);
 }
 
 export function getFreeAgents(save: TransferSaveState): PlayerRecord[] {
-  return getAllPlayers().filter(
-    (player) => getPlayerClubId(player, save.playerClubs) === null,
-  );
+  return getAllPlayers()
+    .filter((player) => getPlayerClubId(player, save.playerClubs) === null)
+    .map((player) => applyPlayerDevelopment(player, save.playerDevelopment));
 }
 
 /**
@@ -305,25 +366,30 @@ export function minimumAcceptableFee(
   save: TransferSaveState,
   player: PlayerRecord,
 ): number {
+  const season = seasonOf(save);
   const sellerClubId = getPlayerClubId(player, save.playerClubs);
   if (!sellerClubId) return 0;
-  const sellerSquad = getSquadForClub(sellerClubId, save.playerClubs);
+  const sellerSquad = getSquadForClub(
+    sellerClubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
+  const ability = effectivePlayerAbility(player, save.playerDevelopment);
   const meanAbility =
     sellerSquad.length > 0
       ? sellerSquad.reduce((sum, item) => sum + item.estimated.currentAbility, 0) /
         sellerSquad.length
-      : player.estimated.currentAbility;
-  const ability = player.estimated.currentAbility;
+      : ability;
   const relativeKey = clamp(1 + (ability - meanAbility) * 0.05, 0.92, 1.35);
   const starFactor = ability >= 16 ? 1.25 : ability >= 14 ? 1.12 : 1;
-  const age = estimatePlayerAge(player);
-  const potentialGap = Math.max(0, estimatePlayerPotential(player) - ability);
+  const age = estimatePlayerAge(player, season);
+  const potentialGap = Math.max(0, estimatePlayerPotential(player, ability) - ability);
   const prospectFactor = age <= 23 && potentialGap >= 2 ? 1.1 : 1;
   const keyPremium = Math.min(1.55, relativeKey * starFactor * prospectFactor);
   const contract = getContract(save, player.id);
-  const contractEndYear = Number(contract.contractEnd.slice(0, 4)) || SEASON_END_YEAR;
-  const yearsAfterSeason = contractEndYear - SEASON_END_YEAR;
-  const contractFactor = isContractExpiring(contract)
+  const contractEndYear = Number(contract.contractEnd.slice(0, 4)) || seasonEndYear(season);
+  const yearsAfterSeason = contractEndYear - seasonEndYear(season);
+  const contractFactor = isContractExpiring(contract, season)
     ? 0.55
     : yearsAfterSeason <= 1
       ? 1
@@ -335,7 +401,7 @@ export function minimumAcceptableFee(
   const clubFactor = clamp(1 + (sellerReputation - buyerReputation) * 0.01, 0.95, 1.12);
   const temperament = 0.95 + (hashString(`${save.careerSeed}:${player.id}:fee`) % 16) / 100;
   const raw =
-    estimateMarketValue(player) * contractFactor * keyPremium * clubFactor * temperament;
+    marketValueForSave(save, player) * contractFactor * keyPremium * clubFactor * temperament;
   return Math.max(50000, roundTo(raw, 10000));
 }
 
@@ -436,7 +502,11 @@ export function submitTransferBid(
     };
   }
   const sellerName = getClub(sellerClubId)?.documented.name ?? sellerClubId;
-  const sellerSquad = getSquadForClub(sellerClubId, save.playerClubs);
+  const sellerSquad = getSquadForClub(
+    sellerClubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
   if (sellerSquad.length <= MIN_SQUAD_AFTER_SALE) {
     return {
       decision: "rejected",
@@ -472,7 +542,7 @@ export function signingWageDemand(
   player: PlayerRecord,
 ): number {
   const contract = getContract(save, player.id);
-  const base = Math.max(contract.wage, estimateWage(estimateMarketValue(player)) * 1.05);
+  const base = Math.max(contract.wage, estimateWage(marketValueForSave(save, player)) * 1.05);
   const reputation = getClub(save.clubId)?.estimated.reputation ?? 10;
   const appeal = clamp(1.08 - (reputation - 10) * 0.02, 0.85, 1.15);
   const variance = 0.98 + (hashString(`${save.careerSeed}:${player.id}:wage`) % 9) / 100;
@@ -485,7 +555,7 @@ export function renewalWageDemand(
   player: PlayerRecord,
 ): number {
   const contract = getContract(save, player.id);
-  const base = Math.max(contract.wage * 1.08, estimateWage(estimateMarketValue(player)));
+  const base = Math.max(contract.wage * 1.08, estimateWage(marketValueForSave(save, player)));
   const variance = 0.98 + (hashString(`${save.careerSeed}:${player.id}:renew`) % 9) / 100;
   return Math.max(500, roundTo(base * variance, 100));
 }
@@ -590,13 +660,14 @@ export function submitContractProposal(
     );
   }
 
+  const season = seasonOf(save);
   let contractEnd: string;
   if (mode === "renewal") {
-    const currentEndYear = Number(currentContract.contractEnd.slice(0, 4)) || SEASON_END_YEAR;
-    const newEndYear = Math.max(currentEndYear, SEASON_END_YEAR) + years;
+    const currentEndYear = Number(currentContract.contractEnd.slice(0, 4)) || seasonEndYear(season);
+    const newEndYear = Math.max(currentEndYear, seasonEndYear(season)) + years;
     contractEnd = `${newEndYear}-06-30`;
   } else {
-    contractEnd = `${SEASON_START_YEAR + years}-06-30`;
+    contractEnd = `${seasonStartYear(season) + years}-06-30`;
   }
 
   const nextPlayerClubs = { ...save.playerClubs };
@@ -672,7 +743,12 @@ export function toggleTransferList(
  * players. Called when a matchday is played, so offers arrive over time.
  */
 export function generateIncomingOffers(save: LocalCareerSave): LocalCareerSave {
-  const userSquad = getSquadForClub(save.clubId, save.playerClubs);
+  const season = seasonOf(save);
+  const userSquad = getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
   const squadIds = new Set(userSquad.map((player) => player.id));
   const offers = save.offers.filter(
     (offer) =>
@@ -694,11 +770,11 @@ export function generateIncomingOffers(save: LocalCareerSave): LocalCareerSave {
     );
     const pool = preferred.length > 0 ? preferred : buyers;
     const buyer = pool[hashString(`${seedBase}:buyer`) % pool.length];
-    const expiringFactor = isContractExpiring(contract) ? 0.55 : 1;
+    const expiringFactor = isContractExpiring(contract, season) ? 0.55 : 1;
     const factor = 0.8 + (hashString(`${seedBase}:fee`) % 41) / 100;
     const fee = Math.max(
       25000,
-      roundTo(estimateMarketValue(player) * expiringFactor * factor, 10000),
+      roundTo(marketValueForSave(save, player) * expiringFactor * factor, 10000),
     );
     offers.push({
       id: `offer-${player.id}-${save.matchday}-${buyer.id}`,
@@ -748,7 +824,11 @@ export function respondToIncomingOffer(
       save: removeOffer(),
     };
   }
-  const squad = getSquadForClub(save.clubId, save.playerClubs);
+  const squad = getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
   if (squad.length - 1 < MIN_SQUAD_AFTER_SALE) {
     return {
       decision: "blocked",
@@ -780,6 +860,8 @@ export function respondToIncomingOffer(
     save.clubId,
     save.tactics.formation,
     nextPlayerClubs,
+    undefined,
+    save.playerDevelopment,
   );
   const logEntry = nextLogEntry(save, {
     type: "sell",
@@ -819,9 +901,14 @@ export function respondToIncomingOffer(
  * AI clubs renew automatically, so their squads stay valid.
  */
 export function expireUserContracts(save: LocalCareerSave): LocalCareerSave {
-  const squad = getSquadForClub(save.clubId, save.playerClubs);
+  const season = seasonOf(save);
+  const squad = getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
   const expiring = squad.filter((player) =>
-    isContractExpiring(getContract(save, player.id)),
+    isContractExpiring(getContract(save, player.id), season),
   );
   if (expiring.length === 0) return save;
 
@@ -852,10 +939,20 @@ export function expireUserContracts(save: LocalCareerSave): LocalCareerSave {
     });
   }
 
-  const remaining = getSquadForClub(save.clubId, nextPlayerClubs);
+  const remaining = getSquadForClub(
+    save.clubId,
+    nextPlayerClubs,
+    save.playerDevelopment,
+  );
   const lineup =
     remaining.length >= 11
-      ? buildAutoLineup(save.clubId, save.tactics.formation, nextPlayerClubs)
+      ? buildAutoLineup(
+          save.clubId,
+          save.tactics.formation,
+          nextPlayerClubs,
+          undefined,
+          save.playerDevelopment,
+        )
       : save.lineup;
 
   return {

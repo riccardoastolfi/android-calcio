@@ -15,7 +15,9 @@ import {
   type SimTeamInput,
   type Tactics,
 } from "../engine";
+import { ATTRIBUTE_KEYS, type AttributeKey } from "../engine/types";
 import type { DisciplineState } from "./discipline";
+import { seasonReferenceDate } from "./fixtures";
 import type {
   LocalFixture,
   LocalScorer,
@@ -113,8 +115,51 @@ export function getPlayerName(playerId: string | undefined): string | undefined 
   return playerId ? playerNamesById.get(playerId) : undefined;
 }
 
-export function getPlayerAge(player: PlayerRecord): number | undefined {
-  return calculateAge(player.documented.birthDate, SNAPSHOT_DATE);
+/** Current ability overrides developed during a career (playerId -> current ability). */
+export type PlayerDevelopment = Record<string, number>;
+
+/** Current ability of a player taking career development into account. */
+export function effectivePlayerAbility(
+  player: PlayerRecord,
+  development?: PlayerDevelopment,
+): number {
+  const value = development?.[player.id];
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : player.estimated.currentAbility;
+}
+
+/**
+ * Apply career development to a dataset player record. The attributes follow
+ * the new current ability proportionally, so the player keeps his profile.
+ */
+export function applyPlayerDevelopment(
+  player: PlayerRecord,
+  development?: PlayerDevelopment,
+): PlayerRecord {
+  if (!development) return player;
+  const rawAbility = development[player.id];
+  if (typeof rawAbility !== "number" || !Number.isFinite(rawAbility)) return player;
+  const ability = Math.round(Math.min(20, Math.max(1, rawAbility)) * 10) / 10;
+  const baseAbility = player.estimated.currentAbility;
+  if (Math.abs(ability - baseAbility) < 0.05) return player;
+  const ratio = ability / Math.max(1, baseAbility);
+  const attributes = { ...player.estimated.attributes };
+  for (const key of ATTRIBUTE_KEYS as readonly AttributeKey[]) {
+    const base = player.estimated.attributes[key];
+    attributes[key] = Math.min(20, Math.max(1, Math.round(base * ratio)));
+  }
+  return {
+    ...player,
+    estimated: { ...player.estimated, currentAbility: ability, attributes },
+  };
+}
+
+export function getPlayerAge(
+  player: PlayerRecord,
+  season = 1,
+): number | undefined {
+  return calculateAge(player.documented.birthDate, seasonReferenceDate(season));
 }
 
 /** Club of a player taking career transfer overrides into account. */
@@ -135,25 +180,30 @@ export function getPlayerClubId(
 export function getSquadForClub(
   clubId: string,
   playerClubs?: PlayerClubOverrides,
+  development?: PlayerDevelopment,
 ): PlayerRecord[] {
   const base = playersByClub.get(clubId) ?? [];
+  let result: PlayerRecord[];
   if (!playerClubs || Object.keys(playerClubs).length === 0) {
-    return [...base];
-  }
-  const result: PlayerRecord[] = [];
-  for (const player of base) {
-    if (Object.prototype.hasOwnProperty.call(playerClubs, player.id)) {
-      if (playerClubs[player.id] === clubId) result.push(player);
-    } else {
-      result.push(player);
+    result = [...base];
+  } else {
+    result = [];
+    for (const player of base) {
+      if (Object.prototype.hasOwnProperty.call(playerClubs, player.id)) {
+        if (playerClubs[player.id] === clubId) result.push(player);
+      } else {
+        result.push(player);
+      }
+    }
+    for (const [playerId, targetClubId] of Object.entries(playerClubs)) {
+      if (targetClubId !== clubId) continue;
+      const player = playersById.get(playerId);
+      if (player && player.clubId !== clubId) result.push(player);
     }
   }
-  for (const [playerId, targetClubId] of Object.entries(playerClubs)) {
-    if (targetClubId !== clubId) continue;
-    const player = playersById.get(playerId);
-    if (player && player.clubId !== clubId) result.push(player);
-  }
-  return result;
+  return development
+    ? result.map((player) => applyPlayerDevelopment(player, development))
+    : result;
 }
 
 const POSITION_GROUP_ORDER: Record<PlayerRecord["documented"]["positionGroup"], number> = {
@@ -181,8 +231,9 @@ export function sortSquadPlayers(players: readonly PlayerRecord[]): PlayerRecord
 export function getSortedSquad(
   clubId: string,
   playerClubs?: PlayerClubOverrides,
+  development?: PlayerDevelopment,
 ): PlayerRecord[] {
-  return sortSquadPlayers(getSquadForClub(clubId, playerClubs));
+  return sortSquadPlayers(getSquadForClub(clubId, playerClubs, development));
 }
 
 function aiFormationFor(clubId: string): FormationName {
@@ -201,12 +252,14 @@ export function buildAutoLineup(
   formation: FormationName,
   playerClubs?: PlayerClubOverrides,
   discipline?: DisciplineState,
+  development?: PlayerDevelopment,
 ): Record<string, string> {
   const input = buildTeamForMatch({
     clubId,
     tactics: createTactics(formation),
     playerClubs,
     discipline,
+    playerDevelopment: development,
   });
   return Object.fromEntries(
     autoPickLineup(input.players, formation).map((slot) => [slot.slot.id, slot.playerId]),
@@ -279,12 +332,14 @@ export function sanitizeLineupForClub(params: {
   lineup: Readonly<Record<string, string>>;
   playerClubs?: PlayerClubOverrides;
   discipline?: DisciplineState;
+  playerDevelopment?: PlayerDevelopment;
 }): Record<string, string> {
   const input = buildTeamForMatch({
     clubId: params.clubId,
     tactics: createTactics(params.formation),
     playerClubs: params.playerClubs,
     discipline: params.discipline,
+    playerDevelopment: params.playerDevelopment,
   });
   return buildUsableLineup(params.formation, params.lineup, input.players);
 }
@@ -299,6 +354,8 @@ export interface BuildTeamParams {
   playerClubs?: PlayerClubOverrides;
   /** Suspended players are left out of the squad for this match. */
   discipline?: DisciplineState;
+  /** Career development overrides (playerId -> current ability). */
+  playerDevelopment?: PlayerDevelopment;
 }
 
 /** Build an engine team input for a club from the real dataset. */
@@ -308,7 +365,11 @@ export function buildTeamForMatch(params: BuildTeamParams): SimTeamInput {
     throw new Error(`Club not found in dataset: ${params.clubId}`);
   }
   const tactics = params.tactics ?? createTactics(aiFormationFor(club.id));
-  const allSquad = getSquadForClub(club.id, params.playerClubs).map((player) =>
+  const allSquad = getSquadForClub(
+    club.id,
+    params.playerClubs,
+    params.playerDevelopment,
+  ).map((player) =>
     player.clubId === club.id ? player : { ...player, clubId: club.id },
   );
   const discipline = params.discipline;
@@ -349,6 +410,7 @@ export interface SimulateFixtureParams {
   seed: string;
   playerClubs?: PlayerClubOverrides;
   discipline?: DisciplineState;
+  playerDevelopment?: PlayerDevelopment;
   /** Called with the full engine result of every simulated match. */
   onMatchDetail?: (match: MatchResult) => void;
 }
@@ -368,11 +430,13 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         lineup: params.userLineup,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        playerDevelopment: params.playerDevelopment,
       })
     : buildTeamForMatch({
         clubId: fixture.homeId,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        playerDevelopment: params.playerDevelopment,
       });
   const away = awayIsUser
     ? buildTeamForMatch({
@@ -381,11 +445,13 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         lineup: params.userLineup,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        playerDevelopment: params.playerDevelopment,
       })
     : buildTeamForMatch({
         clubId: fixture.awayId,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        playerDevelopment: params.playerDevelopment,
       });
   return { home, away };
 }
@@ -488,6 +554,7 @@ export function simulateOtherMatchdayFixtures(
       seed: params.seed,
       playerClubs: params.playerClubs,
       discipline: params.discipline,
+      playerDevelopment: params.playerDevelopment,
       onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;
@@ -504,6 +571,7 @@ export interface SimulateMatchdayParams {
   seed: string;
   playerClubs?: PlayerClubOverrides;
   discipline?: DisciplineState;
+  playerDevelopment?: PlayerDevelopment;
   onMatchDetail?: (match: MatchResult) => void;
 }
 
@@ -527,6 +595,7 @@ export function simulateLocalMatchday(params: SimulateMatchdayParams): MatchdayS
       seed: params.seed,
       playerClubs: params.playerClubs,
       discipline: params.discipline,
+      playerDevelopment: params.playerDevelopment,
       onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;

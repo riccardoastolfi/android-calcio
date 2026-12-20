@@ -4,6 +4,7 @@ import {
   getPlayerAge,
   getSortedSquad,
   type PlayerClubOverrides,
+  type PlayerDevelopment,
 } from "../../local/dataset";
 import {
   getPlayerDiscipline,
@@ -30,6 +31,8 @@ import {
 interface SquadTabProps {
   clubId: string;
   playerClubs?: PlayerClubOverrides;
+  playerDevelopment?: PlayerDevelopment;
+  season?: number;
   discipline?: DisciplineState;
   contracts?: Record<string, PlayerContractState>;
 }
@@ -39,19 +42,21 @@ type SquadFilter = "ALL" | PositionGroup;
 export default function SquadTab({
   clubId,
   playerClubs,
+  playerDevelopment,
+  season = 1,
   discipline,
   contracts,
 }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [filter, setFilter] = useState<SquadFilter>("ALL");
-  const squad = getSortedSquad(clubId, playerClubs);
+  const squad = getSortedSquad(clubId, playerClubs, playerDevelopment);
   const visible =
     filter === "ALL"
       ? squad
       : squad.filter((player) => player.documented.positionGroup === filter);
 
   const ages = squad
-    .map((player) => getPlayerAge(player))
+    .map((player) => getPlayerAge(player, season))
     .filter((age): age is number => age !== undefined);
   const averageAge =
     ages.length > 0 ? ages.reduce((sum, age) => sum + age, 0) / ages.length : null;
@@ -67,14 +72,14 @@ export default function SquadTab({
       : best;
   }, null);
   const totalValue = squad.reduce(
-    (sum, player) => sum + estimateMarketValue(player),
+    (sum, player) => sum + estimateMarketValue(player, { season }),
     0,
   );
   const totalWage = squad.reduce(
     (sum, player) =>
       sum +
       (contracts?.[player.id]?.wage ??
-        estimateWage(estimateMarketValue(player))),
+        estimateWage(estimateMarketValue(player, { season }))),
     0,
   );
   const foreignCount = squad.filter(
@@ -98,7 +103,7 @@ export default function SquadTab({
       (player) => player.documented.positionGroup === group,
     );
     const groupAges = players
-      .map((player) => getPlayerAge(player))
+      .map((player) => getPlayerAge(player, season))
       .filter((age): age is number => age !== undefined);
     return {
       group,
@@ -115,7 +120,7 @@ export default function SquadTab({
             ) / players.length
           : 0,
       value: players.reduce(
-        (sum, player) => sum + estimateMarketValue(player),
+        (sum, player) => sum + estimateMarketValue(player, { season }),
         0,
       ),
     };
@@ -249,7 +254,7 @@ export default function SquadTab({
           <tbody>
             {visible.map((player) => {
               const expanded = selectedPlayerId === player.id;
-              const age = getPlayerAge(player);
+              const age = getPlayerAge(player, season);
               const playerDiscipline = getPlayerDiscipline(discipline, player.id);
               const suspended = playerDiscipline.suspendedMatches > 0;
               const onWarning =
@@ -288,7 +293,7 @@ export default function SquadTab({
                       {player.documented.nationalityCode}
                     </td>
                     <td className="cm-num">
-                      {formatEuro(estimateMarketValue(player))}
+                      {formatEuro(estimateMarketValue(player, { season }))}
                     </td>
                     <td
                       className="cm-center"
@@ -329,6 +334,7 @@ export default function SquadTab({
                       <td colSpan={8} className="cm-detail-cell">
                         <PlayerDetail
                           player={player}
+                          season={season}
                           discipline={playerDiscipline}
                         />
                       </td>
@@ -365,15 +371,17 @@ function SquadStatCard({
 
 function PlayerDetail({
   player,
+  season,
   discipline,
 }: {
   player: PlayerRecord;
+  season: number;
   discipline?: PlayerDiscipline;
 }) {
   const { documented, estimated } = player;
   const yellowCards = discipline?.yellowCards ?? 0;
   const suspendedMatches = discipline?.suspendedMatches ?? 0;
-  const age = getPlayerAge(player);
+  const age = getPlayerAge(player, season);
   const showGoalkeeperAttributes =
     documented.positionGroup === "GK" || estimated.role === "GK";
 
@@ -421,7 +429,7 @@ function PlayerDetail({
           {" · "}
           Abilità attuale: <strong>{estimated.currentAbility}/20</strong>
           {" · "}
-          Valore: <strong>{formatEuro(estimateMarketValue(player))}</strong>
+          Valore: <strong>{formatEuro(estimateMarketValue(player, { season }))}</strong>
         </p>
         <p style={{ margin: "0 0 6px", fontSize: 11 }}>
           Cartellini:{" "}

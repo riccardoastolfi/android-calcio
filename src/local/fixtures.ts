@@ -11,6 +11,41 @@ export interface LocalFixture {
   awayId: string;
 }
 
+/** Season 1 is 2026/27, season 2 is 2027/28 and so on. */
+export const FIRST_SEASON_YEAR = 2026;
+const SEASON_SNAPSHOT_MONTH_DAY = "12-18";
+
+export function normalizeSeason(season: unknown): number {
+  const value = Number(season);
+  return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 1;
+}
+
+/** Calendar year in which the season starts (2026 for 2026/27). */
+export function seasonStartYear(season = 1): number {
+  return FIRST_SEASON_YEAR + normalizeSeason(season) - 1;
+}
+
+/** Calendar year in which the season ends (2027 for 2026/27). */
+export function seasonEndYear(season = 1): number {
+  return seasonStartYear(season) + 1;
+}
+
+/** ISO date on which contracts of the season expire (30 June). */
+export function seasonEndDate(season = 1): string {
+  return `${seasonEndYear(season)}-06-30`;
+}
+
+/** Date used to compute player ages during the season (same day as the dataset snapshot). */
+export function seasonReferenceDate(season = 1): string {
+  return `${seasonStartYear(season)}-${SEASON_SNAPSHOT_MONTH_DAY}`;
+}
+
+/** Short label of the season, for example "2026/27". */
+export function formatSeasonLabel(season = 1): string {
+  const start = seasonStartYear(season);
+  return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
 export interface LocalScorer {
   teamId: string;
   playerName: string;

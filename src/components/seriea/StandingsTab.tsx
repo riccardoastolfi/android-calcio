@@ -1,6 +1,8 @@
 import { getClub, SERIE_A_CLUB_IDS } from "../../local/dataset";
+import type { SeasonHistoryEntry } from "../../local/development";
 import {
   computeStandings,
+  formatSeasonLabel,
   type LocalFixture,
   type StoredMatchResult,
 } from "../../local/fixtures";
@@ -10,19 +12,25 @@ interface StandingsTabProps {
   fixtures: readonly LocalFixture[];
   results: Readonly<Record<string, StoredMatchResult>>;
   userClubId: string;
+  season?: number;
+  history?: readonly SeasonHistoryEntry[];
 }
 
 export default function StandingsTab({
   fixtures,
   results,
   userClubId,
+  season = 1,
+  history = [],
 }: StandingsTabProps) {
   const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, results);
+  const seasonLabel = formatSeasonLabel(season);
 
   return (
-    <section className="cm-panel">
+    <div className="space-y-2.5">
+      <section className="cm-panel">
       <div className="cm-panel-head">
-        Classifica Serie A 2026/27{" "}
+        Classifica Serie A {seasonLabel}{" "}
         <small>{standings.filter((row) => row.played > 0).length > 0 ? "Stagione in corso" : "Inizio stagione"}</small>
       </div>
       <div className="cm-table-wrap">
@@ -81,6 +89,59 @@ export default function StandingsTab({
           gol subiti, DR = differenza reti.
         </p>
       </div>
-    </section>
+      </section>
+
+      {history.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Storico stagioni <small>{history.length}</small>
+          </div>
+          <div className="cm-table-wrap">
+            <table className="cm-table" style={{ minWidth: 620 }}>
+              <thead>
+                <tr>
+                  <th>Stagione</th>
+                  <th>Campione</th>
+                  <th className="cm-center">La tua posizione</th>
+                  <th className="cm-center">Punti</th>
+                  <th className="cm-center">GF</th>
+                  <th className="cm-center">GS</th>
+                  <th>Capocannoniere</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...history].reverse().map((entry) => {
+                  const champion = getClub(entry.championClubId);
+                  return (
+                    <tr key={entry.season}>
+                      <td>
+                        <strong>{entry.label}</strong>
+                      </td>
+                      <td>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {champion && <ClubBadge club={champion} size="sm" />}
+                          <span className="truncate">
+                            {champion?.documented.name ?? entry.championClubId}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="cm-center">{entry.userPosition}°</td>
+                      <td className="cm-center">{entry.userPoints}</td>
+                      <td className="cm-center">{entry.userGoalsFor}</td>
+                      <td className="cm-center">{entry.userGoalsAgainst}</td>
+                      <td>
+                        {entry.topScorerName
+                          ? `${entry.topScorerName} (${entry.topScorerGoals})`
+                          : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

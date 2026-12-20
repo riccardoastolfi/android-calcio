@@ -19,6 +19,7 @@ import {
   getSquadForClub,
   SNAPSHOT_DATE,
   type PlayerClubOverrides,
+  type PlayerDevelopment,
 } from "../../local/dataset";
 import {
   MENTALITY_LABELS,
@@ -31,6 +32,7 @@ import {
 interface TacticsTabProps {
   clubId: string;
   playerClubs?: PlayerClubOverrides;
+  playerDevelopment?: PlayerDevelopment;
   tactics: Tactics;
   lineup: Record<string, string>;
   discipline?: DisciplineState;
@@ -54,6 +56,7 @@ const FIELD_LABEL_STYLE = {
 export default function TacticsTab({
   clubId,
   playerClubs,
+  playerDevelopment,
   tactics,
   lineup,
   discipline,
@@ -61,7 +64,7 @@ export default function TacticsTab({
 }: TacticsTabProps) {
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const slots = getFormationSlots(tactics.formation);
-  const squad = getSquadForClub(clubId, playerClubs);
+  const squad = getSquadForClub(clubId, playerClubs, playerDevelopment);
   const playersById = new Map(squad.map((player) => [player.id, player]));
   const selectedSlot = slots.find((slot) => slot.id === selectedSlotId) ?? null;
 
@@ -140,7 +143,13 @@ export default function TacticsTab({
     setSelectedSlotId(null);
     onSave({
       tactics: { ...tactics, formation },
-      lineup: buildAutoLineup(clubId, formation, playerClubs, discipline),
+      lineup: buildAutoLineup(
+        clubId,
+        formation,
+        playerClubs,
+        discipline,
+        playerDevelopment,
+      ),
     });
   };
 
@@ -188,6 +197,7 @@ export default function TacticsTab({
                   tactics.formation,
                   playerClubs,
                   discipline,
+                  playerDevelopment,
                 ),
               });
             }}

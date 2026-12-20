@@ -3,6 +3,12 @@ import {
   ensureDisciplineState,
   type DisciplineState,
 } from "./discipline";
+import {
+  ensureCareerProgress,
+  type SeasonHistoryEntry,
+  type SeasonStatsState,
+} from "./development";
+import type { PlayerDevelopment } from "./dataset";
 import type { StoredMatchResult } from "./fixtures";
 import { ensureTransferState, type TransferSaveState } from "./transfers";
 
@@ -20,6 +26,14 @@ export interface LocalCareerSave extends TransferSaveState {
   matchday: number;
   results: Record<string, StoredMatchResult>;
   discipline: DisciplineState;
+  /** Career season number: 1 = 2026/27, 2 = 2027/28, ... */
+  season?: number;
+  /** Player stats accumulated in the current season. */
+  seasonStats?: SeasonStatsState;
+  /** Developed current ability of the players (playerId -> ability). */
+  playerDevelopment?: PlayerDevelopment;
+  /** Summaries of the completed seasons. */
+  seasonHistory?: SeasonHistoryEntry[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,7 +75,8 @@ export function loadLocalCareers(): LocalCareerSave[] {
     return parsed
       .filter(isLocalCareerSave)
       .map(ensureTransferState)
-      .map(ensureDisciplineState);
+      .map(ensureDisciplineState)
+      .map(ensureCareerProgress);
   } catch {
     return [];
   }
