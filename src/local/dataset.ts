@@ -17,6 +17,7 @@ import {
 } from "../engine";
 import { ATTRIBUTE_KEYS, type AttributeKey } from "../engine/types";
 import type { DisciplineState } from "./discipline";
+import type { InjuryState } from "./injuries";
 import { seasonReferenceDate } from "./fixtures";
 import type {
   LocalFixture,
@@ -253,6 +254,7 @@ export function buildAutoLineup(
   playerClubs?: PlayerClubOverrides,
   discipline?: DisciplineState,
   development?: PlayerDevelopment,
+  injuries?: InjuryState,
 ): Record<string, string> {
   const input = buildTeamForMatch({
     clubId,
@@ -260,6 +262,7 @@ export function buildAutoLineup(
     playerClubs,
     discipline,
     playerDevelopment: development,
+    injuries,
   });
   return Object.fromEntries(
     autoPickLineup(input.players, formation).map((slot) => [slot.slot.id, slot.playerId]),
@@ -325,7 +328,7 @@ export function buildUsableLineup(
   return next;
 }
 
-/** XI for a club, replacing unavailable (suspended, sold) players. */
+/** XI for a club, replacing unavailable (suspended, injured, sold) players. */
 export function sanitizeLineupForClub(params: {
   clubId: string;
   formation: FormationName;
@@ -333,6 +336,7 @@ export function sanitizeLineupForClub(params: {
   playerClubs?: PlayerClubOverrides;
   discipline?: DisciplineState;
   playerDevelopment?: PlayerDevelopment;
+  injuries?: InjuryState;
 }): Record<string, string> {
   const input = buildTeamForMatch({
     clubId: params.clubId,
@@ -340,6 +344,7 @@ export function sanitizeLineupForClub(params: {
     playerClubs: params.playerClubs,
     discipline: params.discipline,
     playerDevelopment: params.playerDevelopment,
+    injuries: params.injuries,
   });
   return buildUsableLineup(params.formation, params.lineup, input.players);
 }
@@ -354,6 +359,8 @@ export interface BuildTeamParams {
   playerClubs?: PlayerClubOverrides;
   /** Suspended players are left out of the squad for this match. */
   discipline?: DisciplineState;
+  /** Injured players are left out of the squad for this match. */
+  injuries?: InjuryState;
   /** Career development overrides (playerId -> current ability). */
   playerDevelopment?: PlayerDevelopment;
 }
@@ -373,11 +380,12 @@ export function buildTeamForMatch(params: BuildTeamParams): SimTeamInput {
     player.clubId === club.id ? player : { ...player, clubId: club.id },
   );
   const discipline = params.discipline;
-  let squad = discipline
-    ? allSquad.filter(
-        (player) => (discipline[player.id]?.suspendedMatches ?? 0) <= 0,
-      )
-    : allSquad;
+  const injuries = params.injuries;
+  let squad = allSquad.filter(
+    (player) =>
+      (discipline?.[player.id]?.suspendedMatches ?? 0) <= 0 &&
+      (injuries?.[player.id]?.matchesOut ?? 0) <= 0,
+  );
   if (squad.length < 11) squad = allSquad;
   const input = toSimTeam(club, squad, {
     snapshotDate: SNAPSHOT_DATE,
@@ -410,6 +418,7 @@ export interface SimulateFixtureParams {
   seed: string;
   playerClubs?: PlayerClubOverrides;
   discipline?: DisciplineState;
+  injuries?: InjuryState;
   playerDevelopment?: PlayerDevelopment;
   /** Called with the full engine result of every simulated match. */
   onMatchDetail?: (match: MatchResult) => void;
@@ -430,12 +439,14 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         lineup: params.userLineup,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
       })
     : buildTeamForMatch({
         clubId: fixture.homeId,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
       });
   const away = awayIsUser
@@ -445,12 +456,14 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         lineup: params.userLineup,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
       })
     : buildTeamForMatch({
         clubId: fixture.awayId,
         playerClubs: params.playerClubs,
         discipline: params.discipline,
+        injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
       });
   return { home, away };
@@ -554,6 +567,7 @@ export function simulateOtherMatchdayFixtures(
       seed: params.seed,
       playerClubs: params.playerClubs,
       discipline: params.discipline,
+      injuries: params.injuries,
       playerDevelopment: params.playerDevelopment,
       onMatchDetail: params.onMatchDetail,
     });
@@ -571,6 +585,7 @@ export interface SimulateMatchdayParams {
   seed: string;
   playerClubs?: PlayerClubOverrides;
   discipline?: DisciplineState;
+  injuries?: InjuryState;
   playerDevelopment?: PlayerDevelopment;
   onMatchDetail?: (match: MatchResult) => void;
 }
@@ -595,6 +610,7 @@ export function simulateLocalMatchday(params: SimulateMatchdayParams): MatchdayS
       seed: params.seed,
       playerClubs: params.playerClubs,
       discipline: params.discipline,
+      injuries: params.injuries,
       playerDevelopment: params.playerDevelopment,
       onMatchDetail: params.onMatchDetail,
     });

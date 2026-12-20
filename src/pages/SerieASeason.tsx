@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Award,
   ClipboardList,
   Play,
   Trophy,
@@ -26,6 +27,7 @@ import {
 } from "../engine";
 import CareerLanding from "../components/seriea/CareerLanding";
 import ClubBadge from "../components/seriea/ClubBadge";
+import CupsTab from "../components/seriea/CupsTab";
 import LiveMatchView from "../components/seriea/LiveMatchView";
 import MarketTab from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
@@ -44,10 +46,19 @@ import {
   storedResultFromMatch,
 } from "../local/dataset";
 import {
+  createCupsForSeason,
+  playCupRoundsForMatchday,
+} from "../local/cups";
+import {
   applyMatchdayDiscipline,
   createDisciplineState,
   getPlayerDiscipline,
 } from "../local/discipline";
+import {
+  applyMatchdayInjuries,
+  createInjuryState,
+  getPlayerInjury,
+} from "../local/injuries";
 import {
   accumulateMatchdayStats,
   startNextSeason,
@@ -77,7 +88,7 @@ import {
 } from "../local/transfers";
 import "../seriea-cm.css";
 
-type CareerTab = "matchday" | "squad" | "tactics" | "market" | "standings";
+type CareerTab = "matchday" | "squad" | "tactics" | "market" | "cups" | "standings";
 
 interface LiveMatchState {
   session: MatchSession;
@@ -100,6 +111,7 @@ const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
   { id: "squad", label: "Squadra", icon: Users },
   { id: "tactics", label: "Tattica", icon: ClipboardList },
   { id: "market", label: "Mercato", icon: ArrowLeftRight },
+  { id: "cups", label: "Coppe", icon: Award },
   { id: "standings", label: "Classifica", icon: Trophy },
 ];
 
@@ -137,6 +149,7 @@ export default function SerieASeason() {
     if (!club) return;
     const formation: FormationName = "4-3-3";
     const now = new Date().toISOString();
+    const careerSeed = `${clubId}:${now}`;
     const transferState = createTransferStateForCareer(clubId);
     const newSave: LocalCareerSave = {
       id: createLocalId(),
@@ -145,12 +158,14 @@ export default function SerieASeason() {
       updatedAt: now,
       managerName,
       clubId,
-      careerSeed: `${clubId}:${now}`,
+      careerSeed,
       tactics: createTactics(formation),
       lineup: buildAutoLineup(clubId, formation),
       matchday: 1,
       results: {},
       discipline: createDisciplineState(),
+      injuries: createInjuryState(),
+      cups: createCupsForSeason({ season: 1, careerSeed, history: [] }),
       season: 1,
       seasonStats: {},
       playerDevelopment: {},
@@ -211,6 +226,7 @@ export default function SerieASeason() {
         playerClubs: current.playerClubs,
         discipline: current.discipline,
         playerDevelopment: current.playerDevelopment,
+        injuries: current.injuries,
       });
       const lineupChanged =
         Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
@@ -230,6 +246,7 @@ export default function SerieASeason() {
         seed: `${current.careerSeed}:s${current.season ?? 1}`,
         playerClubs: current.playerClubs,
         discipline: current.discipline,
+        injuries: current.injuries,
         playerDevelopment: current.playerDevelopment,
         onMatchDetail: (match: MatchResult) => {
           otherMatches.push(match);
@@ -304,6 +321,7 @@ export default function SerieASeason() {
               activeSave.playerClubs,
               activeSave.discipline,
               activeSave.playerDevelopment,
+              activeSave.injuries,
             ),
           }
         : {}),
@@ -354,6 +372,13 @@ export default function SerieASeason() {
             ...current.otherMatches,
             fullResult,
           ]),
+          injuries: applyMatchdayInjuries({
+            state: save.injuries,
+            matches: [...current.otherMatches, fullResult],
+            careerSeed: save.careerSeed,
+            season: save.season ?? 1,
+            matchday,
+          }).injuries,
           seasonStats: accumulateMatchdayStats(save.seasonStats, [
             ...current.otherMatches,
             fullResult,
@@ -365,6 +390,7 @@ export default function SerieASeason() {
         } else {
           updated = generateIncomingOffers(updated);
         }
+        updated = playCupRoundsForMatchday(updated, matchday);
         updated = {
           ...updated,
           lineup: sanitizeLineupForClub({
@@ -374,6 +400,7 @@ export default function SerieASeason() {
             playerClubs: updated.playerClubs,
             discipline: updated.discipline,
             playerDevelopment: updated.playerDevelopment,
+            injuries: updated.injuries,
           }),
         };
         return updated;
@@ -451,26 +478,36 @@ export default function SerieASeason() {
       );
   const nextHome = nextFixture ? getClub(nextFixture.homeId) : undefined;
   const nextAway = nextFixture ? getClub(nextFixture.awayId) : undefined;
-  const suspendedNext = seasonOver
+  const unavailableNext = seasonOver
     ? []
     : getSquadForClub(
         activeSave.clubId,
         activeSave.playerClubs,
         activeSave.playerDevelopment,
-      ).flatMap(
-        (player) => {
-          const entry = getPlayerDiscipline(activeSave.discipline, player.id);
-          return entry.suspendedMatches > 0
-            ? [
-                {
-                  id: player.id,
-                  name: player.documented.name,
-                  suspendedMatches: entry.suspendedMatches,
-                },
-              ]
-            : [];
-        },
-      );
+      ).flatMap((player) => {
+        const reasons: string[] = [];
+        const entry = getPlayerDiscipline(activeSave.discipline, player.id);
+        if (entry.suspendedMatches > 0) {
+          reasons.push(
+            `squalificato ${entry.suspendedMatches} ${entry.suspendedMatches === 1 ? "giornata" : "giornate"}`,
+          );
+        }
+        const injury = getPlayerInjury(activeSave.injuries, player.id);
+        if (injury) {
+          reasons.push(
+            `infortunato ${injury.matchesOut} ${injury.matchesOut === 1 ? "giornata" : "giornate"} · ${injury.label}`,
+          );
+        }
+        return reasons.length > 0
+          ? [
+              {
+                id: player.id,
+                name: player.documented.name,
+                reason: reasons.join(" · "),
+              },
+            ]
+          : [];
+      });
 
   return (
     <div className="cm-app">
@@ -575,6 +612,7 @@ export default function SerieASeason() {
               playerDevelopment={activeSave.playerDevelopment}
               season={activeSave.season ?? 1}
               discipline={activeSave.discipline}
+              injuries={activeSave.injuries}
               contracts={activeSave.contracts}
             />
           )}
@@ -587,6 +625,7 @@ export default function SerieASeason() {
               tactics={activeSave.tactics}
               lineup={activeSave.lineup}
               discipline={activeSave.discipline}
+              injuries={activeSave.injuries}
               onSave={updateActiveSave}
             />
           )}
@@ -610,7 +649,7 @@ export default function SerieASeason() {
                 userTactics={activeSave.tactics}
                 message={liveMatch.message}
                 playerRatings={liveMatch.playerRatings}
-                suspendedNext={suspendedNext}
+                unavailableNext={unavailableNext}
                 onSubstitute={handleSubstitute}
                 onStartSecondHalf={handleStartSecondHalf}
                 onResumeSecondHalf={handleResumeSecondHalf}
@@ -631,6 +670,14 @@ export default function SerieASeason() {
                 onExitToLanding={backToCareers}
               />
             ))}
+
+          {tab === "cups" && (
+            <CupsTab
+              cups={activeSave.cups}
+              userClubId={activeSave.clubId}
+              season={activeSave.season ?? 1}
+            />
+          )}
 
           {tab === "standings" && (
             <StandingsTab

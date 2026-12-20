@@ -16,6 +16,7 @@ import {
   getPlayerDiscipline,
   YELLOW_SUSPENSION_THRESHOLD,
 } from "../../local/discipline";
+import { getPlayerInjury } from "../../local/injuries";
 import {
   computeStandings,
   fixturesForMatchday,
@@ -219,6 +220,10 @@ export default function MatchdayTab({
       ? [{ player, suspendedMatches: entry.suspendedMatches }]
       : [];
   });
+  const injuredPlayers = userSquad.flatMap((player) => {
+    const injury = getPlayerInjury(save.injuries, player.id);
+    return injury ? [{ player, injury }] : [];
+  });
   const warningPlayers = userSquad.filter(
     (player) =>
       getPlayerDiscipline(save.discipline, player.id).yellowCards ===
@@ -312,19 +317,27 @@ export default function MatchdayTab({
               velocità. All'intervallo e al 60' puoi cambiare tattica e
               giocatori. Le altre 9 partite vengono simulate insieme alla tua.
             </p>
-            {suspendedPlayers.length > 0 && (
+            {(suspendedPlayers.length > 0 || injuredPlayers.length > 0) && (
               <div
                 className="cm-banner cm-banner-danger"
                 role="status"
                 style={{ marginTop: 8 }}
               >
-                <strong>Squalificati:</strong>{" "}
-                {suspendedPlayers.map(
-                  ({ player, suspendedMatches }, index) =>
-                    `${index > 0 ? " · " : ""}${player.documented.name} (${suspendedMatches} ${
-                      suspendedMatches === 1 ? "giornata" : "giornate"
-                    })`,
-                )}
+                <strong>Indisponibili:</strong>{" "}
+                {[
+                  ...suspendedPlayers.map(
+                    ({ player, suspendedMatches }) =>
+                      `${player.documented.name} (squalificato, ${suspendedMatches} ${
+                        suspendedMatches === 1 ? "giornata" : "giornate"
+                      })`,
+                  ),
+                  ...injuredPlayers.map(
+                    ({ player, injury }) =>
+                      `${player.documented.name} (${injury.label}, ${injury.matchesOut} ${
+                        injury.matchesOut === 1 ? "giornata" : "giornate"
+                      })`,
+                  ),
+                ].join(" · ")}
               </div>
             )}
             {warningPlayers.length > 0 && (
@@ -393,6 +406,12 @@ export default function MatchdayTab({
               </table>
             </div>
           </section>
+
+          <MiniStandings
+            standings={computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results)}
+            userClubId={save.clubId}
+            matchday={lastMatchday}
+          />
 
           {lastUserFixture && lastUserResult && lastDetail && (
             <>
@@ -465,6 +484,76 @@ export default function MatchdayTab({
         </>
       )}
     </div>
+  );
+}
+
+function MiniStandings({
+  standings,
+  userClubId,
+  matchday,
+}: {
+  standings: ReturnType<typeof computeStandings>;
+  userClubId: string;
+  matchday: number;
+}) {
+  if (standings.length === 0) return null;
+  const userIndex = standings.findIndex((row) => row.clubId === userClubId);
+  const rows = standings.slice(0, 5).map((row, index) => ({
+    row,
+    position: index + 1,
+  }));
+  if (userIndex >= 5) {
+    rows.push({ row: standings[userIndex], position: userIndex + 1 });
+  }
+  return (
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        Classifica dopo la giornata {matchday}{" "}
+        <small>
+          {userIndex >= 5 ? "Prime 5 e la tua squadra" : "Prime 5"}
+        </small>
+      </div>
+      <div className="cm-table-wrap">
+        <table className="cm-table" style={{ minWidth: 420 }}>
+          <thead>
+            <tr>
+              <th className="cm-center">Pos</th>
+              <th>Squadra</th>
+              <th className="cm-center">G</th>
+              <th className="cm-center">DR</th>
+              <th className="cm-center">Pti</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ row, position }) => {
+              const club = getClub(row.clubId);
+              const isUser = row.clubId === userClubId;
+              const goalDifference = row.goalsFor - row.goalsAgainst;
+              return (
+                <tr key={row.clubId} className={isUser ? "cm-row-user" : undefined}>
+                  <td className="cm-center">{position}</td>
+                  <td>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {club && <ClubBadge club={club} size="sm" />}
+                      <span className="truncate">
+                        {club?.documented.name ?? row.clubId}
+                      </span>
+                    </span>
+                  </td>
+                  <td className="cm-center">{row.played}</td>
+                  <td className="cm-center">
+                    {goalDifference > 0 ? `+${goalDifference}` : goalDifference}
+                  </td>
+                  <td className="cm-center" style={{ fontWeight: 700 }}>
+                    {row.points}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

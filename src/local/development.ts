@@ -8,6 +8,11 @@
 import type { MatchResult } from "../engine";
 import { calculateAge } from "../data/simAdapter";
 import {
+  createCupsForSeason,
+  cupWinnersOf,
+  type CupCompetition,
+} from "./cups";
+import {
   buildAutoLineup,
   effectivePlayerAbility,
   getAllPlayers,
@@ -54,6 +59,10 @@ export interface SeasonHistoryEntry {
   topScorerPlayerId: string | null;
   topScorerName: string | null;
   topScorerGoals: number;
+  /** Final league standings of the season (club ids, winner first). */
+  finalStandings?: string[];
+  /** Cup winners of the season. */
+  cupWinners?: { competition: CupCompetition; clubId: string }[];
 }
 
 export interface PlayerChangeSummary {
@@ -365,6 +374,8 @@ export function startNextSeason(
     topScorerPlayerId: topScorer?.playerId ?? null,
     topScorerName,
     topScorerGoals: topScorer?.goals ?? 0,
+    finalStandings: standings.map((row) => row.clubId),
+    cupWinners: cupWinnersOf(save.cups),
   };
 
   const discipline = resetDisciplineForNewSeason(save.discipline);
@@ -395,15 +406,22 @@ export function startNextSeason(
     }
   }
 
+  const nextHistory = [...(save.seasonHistory ?? []), historyEntry];
   const nextSave: LocalCareerSave = {
     ...save,
     season: nextSeason,
     matchday: 1,
     results: {},
     discipline,
+    injuries: {},
+    cups: createCupsForSeason({
+      season: nextSeason,
+      careerSeed: save.careerSeed,
+      history: nextHistory,
+    }),
     seasonStats: {},
     playerDevelopment: development,
-    seasonHistory: [...(save.seasonHistory ?? []), historyEntry],
+    seasonHistory: nextHistory,
     offers: [],
     lineup,
     updatedAt: new Date().toISOString(),
@@ -492,6 +510,24 @@ export function ensureCareerProgress(save: LocalCareerSave): LocalCareerSave {
           0,
           Math.floor(Number(entry.topScorerGoals) || 0),
         ),
+        ...(Array.isArray(entry.finalStandings)
+          ? {
+              finalStandings: entry.finalStandings.filter(
+                (clubId): clubId is string => typeof clubId === "string",
+              ),
+            }
+          : {}),
+        ...(Array.isArray(entry.cupWinners)
+          ? {
+              cupWinners: entry.cupWinners.filter(
+                (winner): winner is { competition: CupCompetition; clubId: string } =>
+                  typeof winner === "object" &&
+                  winner !== null &&
+                  typeof (winner as { competition?: unknown }).competition === "string" &&
+                  typeof (winner as { clubId?: unknown }).clubId === "string",
+              ),
+            }
+          : {}),
       }))
     : [];
 

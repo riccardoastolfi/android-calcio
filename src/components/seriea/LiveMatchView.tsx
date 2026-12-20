@@ -31,10 +31,10 @@ interface LiveMatchViewProps {
   userTactics: Tactics;
   message: string | null;
   playerRatings?: readonly StoredPlayerRating[];
-  suspendedNext?: readonly {
+  unavailableNext?: readonly {
     id: string;
     name: string;
-    suspendedMatches: number;
+    reason: string;
   }[];
   matchKey?: object;
   onSubstitute: (playerOutId: string, playerInId: string) => void;
@@ -226,7 +226,7 @@ export default function LiveMatchView({
   userTactics,
   message,
   playerRatings,
-  suspendedNext,
+  unavailableNext,
   matchKey,
   onSubstitute,
   onStartSecondHalf,
@@ -610,19 +610,17 @@ export default function LiveMatchView({
           </p>
           <ScorersList events={snapshot.events} />
           {phase === "full-time" &&
-            suspendedNext &&
-            suspendedNext.length > 0 && (
+            unavailableNext &&
+            unavailableNext.length > 0 && (
               <div
                 className="cm-banner cm-banner-danger"
                 role="status"
                 style={{ marginTop: 8 }}
               >
                 <strong>Non disponibili per la prossima giornata:</strong>{" "}
-                {suspendedNext.map(
+                {unavailableNext.map(
                   (entry, index) =>
-                    `${index > 0 ? " · " : ""}${entry.name} (${entry.suspendedMatches} ${
-                      entry.suspendedMatches === 1 ? "giornata" : "giornate"
-                    })`,
+                    `${index > 0 ? " · " : ""}${entry.name} (${entry.reason})`,
                 )}
               </div>
             )}

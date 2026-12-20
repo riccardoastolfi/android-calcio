@@ -269,6 +269,14 @@ describe("season rollover", () => {
     expect(next.seasonHistory).toHaveLength(1);
     expect(next.seasonHistory?.[0].season).toBe(1);
     expect(next.seasonHistory?.[0].label).toBe("2026/27");
+    expect(next.seasonHistory?.[0].finalStandings).toHaveLength(20);
+    expect(next.injuries).toEqual({});
+    expect(next.cups?.map((cup) => cup.competition)).toEqual([
+      "coppa-italia",
+      "champions",
+      "europa",
+      "conference",
+    ]);
     expect(report.season).toBe(1);
     expect(report.nextSeasonLabel).toBe("2027/28");
     expect(report.squadChanges.length).toBeGreaterThan(0);

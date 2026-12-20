@@ -13,6 +13,11 @@ import {
   type PlayerDiscipline,
 } from "../../local/discipline";
 import {
+  getPlayerInjury,
+  type InjuryState,
+  type PlayerInjury,
+} from "../../local/injuries";
+import {
   estimateMarketValue,
   estimateWage,
   formatEuro,
@@ -34,6 +39,7 @@ interface SquadTabProps {
   playerDevelopment?: PlayerDevelopment;
   season?: number;
   discipline?: DisciplineState;
+  injuries?: InjuryState;
   contracts?: Record<string, PlayerContractState>;
 }
 
@@ -45,6 +51,7 @@ export default function SquadTab({
   playerDevelopment,
   season = 1,
   discipline,
+  injuries,
   contracts,
 }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -90,6 +97,9 @@ export default function SquadTab({
   ).size;
   const suspendedCount = squad.filter(
     (player) => getPlayerDiscipline(discipline, player.id).suspendedMatches > 0,
+  ).length;
+  const injuredCount = squad.filter(
+    (player) => getPlayerInjury(injuries, player.id) !== null,
   ).length;
   const warnedCount = squad.filter((player) => {
     const entry = getPlayerDiscipline(discipline, player.id);
@@ -165,8 +175,8 @@ export default function SquadTab({
           />
           <SquadStatCard
             label="Disponibili"
-            value={`${squad.length - suspendedCount}`}
-            detail={`${suspendedCount} squalificati · ${warnedCount} in diffida`}
+            value={`${Math.max(0, squad.length - suspendedCount - injuredCount)}`}
+            detail={`${suspendedCount} squalificati · ${injuredCount} infortunati · ${warnedCount} in diffida`}
           />
         </div>
         <div className="cm-table-wrap">
@@ -256,6 +266,7 @@ export default function SquadTab({
               const expanded = selectedPlayerId === player.id;
               const age = getPlayerAge(player, season);
               const playerDiscipline = getPlayerDiscipline(discipline, player.id);
+              const injury = getPlayerInjury(injuries, player.id);
               const suspended = playerDiscipline.suspendedMatches > 0;
               const onWarning =
                 playerDiscipline.yellowCards === YELLOW_SUSPENSION_THRESHOLD - 1;
@@ -299,6 +310,19 @@ export default function SquadTab({
                       className="cm-center"
                       style={{ whiteSpace: "nowrap" }}
                     >
+                      {injury && (
+                        <span
+                          className="cm-chip cm-chip-red"
+                          title={`${injury.label}: fuori ${injury.matchesOut} ${injury.matchesOut === 1 ? "giornata" : "giornate"}`}
+                          style={{
+                            display: "inline-block",
+                            marginBottom:
+                              suspended || playerDiscipline.yellowCards > 0 ? 3 : 0,
+                          }}
+                        >
+                          Infortunato ({injury.matchesOut})
+                        </span>
+                      )}
                       {suspended ? (
                         <span
                           className="cm-chip cm-chip-red"
@@ -320,9 +344,9 @@ export default function SquadTab({
                           {playerDiscipline.yellowCards}
                           {onWarning ? " · diffida" : ""}
                         </span>
-                      ) : (
+                      ) : !injury ? (
                         <span style={{ color: "var(--cm-muted)" }}>–</span>
-                      )}
+                      ) : null}
                     </td>
                     <td className="cm-center" style={{ fontWeight: 700 }}>
                       {player.estimated.currentAbility}
@@ -336,6 +360,7 @@ export default function SquadTab({
                           player={player}
                           season={season}
                           discipline={playerDiscipline}
+                          injury={injury}
                         />
                       </td>
                     </tr>
@@ -373,10 +398,12 @@ function PlayerDetail({
   player,
   season,
   discipline,
+  injury,
 }: {
   player: PlayerRecord;
   season: number;
   discipline?: PlayerDiscipline;
+  injury?: PlayerInjury | null;
 }) {
   const { documented, estimated } = player;
   const yellowCards = discipline?.yellowCards ?? 0;
@@ -450,6 +477,15 @@ function PlayerDetail({
           )}
           {" · "}Regola: 5 gialli o un'espulsione = 1 giornata di squalifica.
         </p>
+        {injury && (
+          <p style={{ margin: "0 0 6px", fontSize: 11 }}>
+            Infortunio:{" "}
+            <strong style={{ color: "#ffb5a5" }}>
+              {injury.label} · fuori {injury.matchesOut}{" "}
+              {injury.matchesOut === 1 ? "giornata" : "giornate"}
+            </strong>
+          </p>
+        )}
 
         {ATTRIBUTE_GROUPS.filter(
           (attributeGroup) =>

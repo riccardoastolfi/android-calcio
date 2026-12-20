@@ -1,3 +1,4 @@
+import { CUP_SHORT_LABELS } from "../../local/cups";
 import { getClub, SERIE_A_CLUB_IDS } from "../../local/dataset";
 import type { SeasonHistoryEntry } from "../../local/development";
 import {
@@ -107,6 +108,7 @@ export default function StandingsTab({
                   <th className="cm-center">GF</th>
                   <th className="cm-center">GS</th>
                   <th>Capocannoniere</th>
+                  <th>Coppe</th>
                 </tr>
               </thead>
               <tbody>
@@ -132,6 +134,18 @@ export default function StandingsTab({
                       <td>
                         {entry.topScorerName
                           ? `${entry.topScorerName} (${entry.topScorerGoals})`
+                          : "—"}
+                      </td>
+                      <td>
+                        {entry.cupWinners && entry.cupWinners.length > 0
+                          ? entry.cupWinners
+                              .map(
+                                (winner) =>
+                                  `${CUP_SHORT_LABELS[winner.competition] ?? winner.competition}: ${
+                                    getClub(winner.clubId)?.documented.name ?? winner.clubId
+                                  }`,
+                              )
+                              .join(" · ")
                           : "—"}
                       </td>
                     </tr>

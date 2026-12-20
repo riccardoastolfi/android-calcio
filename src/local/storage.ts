@@ -1,8 +1,13 @@
 import type { Tactics } from "../engine";
+import { ensureCupState, type CupState } from "./cups";
 import {
   ensureDisciplineState,
   type DisciplineState,
 } from "./discipline";
+import {
+  ensureInjuryState,
+  type InjuryState,
+} from "./injuries";
 import {
   ensureCareerProgress,
   type SeasonHistoryEntry,
@@ -34,6 +39,10 @@ export interface LocalCareerSave extends TransferSaveState {
   playerDevelopment?: PlayerDevelopment;
   /** Summaries of the completed seasons. */
   seasonHistory?: SeasonHistoryEntry[];
+  /** Players out with an injury in the current season. */
+  injuries?: InjuryState;
+  /** Knockout cups of the current season (Coppa Italia and European cups). */
+  cups?: CupState[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -76,7 +85,9 @@ export function loadLocalCareers(): LocalCareerSave[] {
       .filter(isLocalCareerSave)
       .map(ensureTransferState)
       .map(ensureDisciplineState)
-      .map(ensureCareerProgress);
+      .map(ensureCareerProgress)
+      .map(ensureInjuryState)
+      .map(ensureCupState);
   } catch {
     return [];
   }
