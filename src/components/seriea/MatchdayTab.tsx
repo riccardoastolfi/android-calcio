@@ -260,9 +260,9 @@ export default function MatchdayTab({
               className="cm-note"
               style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
             >
-              Gioca il primo tempo con la telecronata scritta: all'intervallo
-              puoi fare le sostituzioni. Le altre 9 partite vengono simulate
-              insieme alla tua.
+              Gioca il primo tempo con la telecronaca scritta e scegli la
+              velocità. All'intervallo e al 60' puoi cambiare tattica e
+              giocatori. Le altre 9 partite vengono simulate insieme alla tua.
             </p>
             {suspendedPlayers.length > 0 && (
               <div

@@ -3,6 +3,7 @@ import { autoPickLineup, getFormationSlots, playerSlotRating, validateLineup } f
 import { createRng, type Rng } from "./rng";
 import { deriveTacticEffects, type TacticEffects } from "./tactics";
 import type {
+  FormationName,
   FormationSlotSpec,
   HiddenAttributes,
   Line,
@@ -15,6 +16,7 @@ import type {
   ShotSituation,
   SimPlayer,
   SimTeamInput,
+  Tactics,
   TeamMatchStats,
 } from "./types";
 
@@ -83,6 +85,9 @@ interface MatchState {
   /** Team that kicked off the first half; the other team kicks off the second half. */
   firstKickSide: Side;
   firstHalfPlayed: boolean;
+  secondHalfStarted: boolean;
+  /** Next minute of the second half that has not been played yet (46 at half-time). */
+  secondHalfNextMinute: number;
   secondHalfPlayed: boolean;
 }
 
@@ -323,6 +328,43 @@ function refreshPower(state: MatchState, team: TeamState): void {
 function refreshBoth(state: MatchState): void {
   refreshPower(state, state.home);
   refreshPower(state, state.away);
+}
+
+const LINE_ORDER: Record<Line, number> = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
+
+/** Move the players on the pitch to the slots of a new formation, by best fit. */
+function applyFormationChange(team: TeamState, formation: FormationName): void {
+  const specs = getFormationSlots(formation);
+  const available = onPitchPlayers(team);
+  const orderedSpecs = [...specs].sort(
+    (a, b) => LINE_ORDER[a.line] - LINE_ORDER[b.line],
+  );
+  const used = new Set<string>();
+  const playerBySpec = new Map<FormationSlotSpec, string>();
+  for (const spec of orderedSpecs) {
+    let best: RuntimePlayer | null = null;
+    let bestRating = -Infinity;
+    for (const player of available) {
+      if (used.has(player.data.id)) continue;
+      const rating = playerSlotRating(player.data, spec.role);
+      if (rating > bestRating) {
+        bestRating = rating;
+        best = player;
+      }
+    }
+    if (best) {
+      used.add(best.data.id);
+      playerBySpec.set(spec, best.data.id);
+      best.slot = spec;
+    }
+  }
+  for (const player of available) {
+    if (!used.has(player.data.id)) player.slot = null;
+  }
+  team.slots = specs.map((spec) => ({
+    spec,
+    playerId: playerBySpec.get(spec) ?? null,
+  }));
 }
 
 function chooseWeighted<T>(
@@ -1283,6 +1325,8 @@ export function startMatch(
     extraMinute: 0,
     firstKickSide: possessionSide,
     firstHalfPlayed: false,
+    secondHalfStarted: false,
+    secondHalfNextMinute: 46,
     secondHalfPlayed: false,
   };
   refreshBoth(state);
@@ -1456,6 +1500,71 @@ function finalizeMatchResult(state: MatchState, seed: string): MatchResult {
   };
 }
 
+/** Play the opening of the second half. The other team kicks off. */
+function beginSecondHalf(state: MatchState): void {
+  if (state.secondHalfStarted) return;
+  state.possessionSide = otherSide(state.firstKickSide);
+  state.zone = 1;
+  state.counterTicks = 0;
+  state.counterSide = null;
+  state.extraMinute = 0;
+  state.secondHalfStarted = true;
+}
+
+/**
+ * Play the second half up to and including `untilMinute` and stop for a
+ * tactical break. Call playSecondHalf afterwards to finish the match.
+ */
+export function playSecondHalfUntil(
+  session: MatchSession,
+  untilMinute = 60,
+): MatchSnapshot {
+  const state = sessionState(session);
+  if (!state.firstHalfPlayed) {
+    throw new Error("playSecondHalfUntil: play the first half first");
+  }
+  if (state.secondHalfPlayed) {
+    throw new Error("playSecondHalfUntil: second half already played");
+  }
+  if (untilMinute < state.secondHalfNextMinute) {
+    throw new Error("playSecondHalfUntil: minute already played");
+  }
+  if (untilMinute >= 90) {
+    throw new Error("playSecondHalfUntil: use playSecondHalf to finish the match");
+  }
+  beginSecondHalf(state);
+  for (let minute = state.secondHalfNextMinute; minute <= untilMinute; minute += 1) {
+    state.minute = minute;
+    state.extraMinute = 0;
+    playMinute(state);
+    state.secondHalfNextMinute = minute + 1;
+  }
+  return getMatchSnapshot(session);
+}
+
+/**
+ * Change a team's tactics during a match (between halves or at a break).
+ * A formation change moves the players on the pitch to the new slots by
+ * best fit.
+ */
+export function updateMatchTactics(
+  session: MatchSession,
+  teamId: string,
+  tactics: Tactics,
+): SubstitutionResult {
+  const state = sessionState(session);
+  if (state.secondHalfPlayed) {
+    return { ok: false, message: "La partita è già finita." };
+  }
+  const team = teamForSession(state, teamId);
+  if (tactics.formation !== team.input.tactics.formation) {
+    applyFormationChange(team, tactics.formation);
+  }
+  team.input = { ...team.input, tactics: { ...tactics } };
+  refreshPower(state, team);
+  return { ok: true, message: "Tattica aggiornata per il resto della partita." };
+}
+
 /** Play the second half plus stoppage time and return the final result. */
 export function playSecondHalf(session: MatchSession): MatchResult {
   const state = sessionState(session);
@@ -1466,17 +1575,13 @@ export function playSecondHalf(session: MatchSession): MatchResult {
     throw new Error("playSecondHalf: second half already played");
   }
 
-  // Second half: the other team kicks off.
-  state.possessionSide = otherSide(state.firstKickSide);
-  state.zone = 1;
-  state.counterTicks = 0;
-  state.counterSide = null;
-  state.extraMinute = 0;
+  beginSecondHalf(state);
 
-  for (let minute = 46; minute <= 90; minute += 1) {
+  for (let minute = state.secondHalfNextMinute; minute <= 90; minute += 1) {
     state.minute = minute;
     state.extraMinute = 0;
     playMinute(state);
+    state.secondHalfNextMinute = minute + 1;
   }
   const secondStoppage = state.rng.int(2, 5);
   for (let extra = 1; extra <= secondStoppage; extra += 1) {

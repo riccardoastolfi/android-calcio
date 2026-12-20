@@ -7,9 +7,11 @@ import {
   getMatchTeamPlayers,
   playFirstHalf,
   playSecondHalf,
+  playSecondHalfUntil,
   simulateMatch,
   startMatch,
   substituteMatchPlayer,
+  updateMatchTactics,
   type PlayerRole,
   type SimPlayer,
   type SimTeamInput,
@@ -101,5 +103,47 @@ describe("match session", () => {
         (event) => event.type === "substitution" && event.teamId === "home",
       ),
     ).toBe(true);
+  });
+
+  it("pauses the second half at minute 60 and matches simulateMatch after resuming", () => {
+    const home = makeTeam("home");
+    const away = makeTeam("away");
+    const expected = simulateMatch(home, away, { seed: "break-seed" });
+
+    const session = startMatch(home, away, { seed: "break-seed" });
+    playFirstHalf(session);
+    const part = playSecondHalfUntil(session, 60);
+    expect(
+      part.events.some((event) => event.minute > 60 && event.type !== "fulltime"),
+    ).toBe(false);
+    expect(() => playSecondHalfUntil(session, 60)).toThrow();
+
+    const actual = playSecondHalf(session);
+    expect(actual).toEqual(expected);
+  });
+
+  it("applies in-match tactics and formation changes at the break", () => {
+    const session = startMatch(makeTeam("home"), makeTeam("away"), {
+      seed: "tactics-seed",
+    });
+    playFirstHalf(session);
+    playSecondHalfUntil(session, 60);
+
+    const before = getMatchTeamPlayers(session, "home");
+    const nextTactics = {
+      ...createTactics("3-5-2"),
+      mentality: "attacking" as const,
+      pressing: 80,
+    };
+    const result = updateMatchTactics(session, "home", nextTactics);
+    expect(result.ok).toBe(true);
+
+    const after = getMatchTeamPlayers(session, "home");
+    expect(after.onPitch.map((player) => player.playerId).sort()).toEqual(
+      before.onPitch.map((player) => player.playerId).sort(),
+    );
+
+    const final = playSecondHalf(session);
+    expect(final.events[final.events.length - 1]?.type).toBe("fulltime");
   });
 });

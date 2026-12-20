@@ -1,23 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MatchEvent, MatchSnapshot, MatchTeamPlayers } from "../../engine";
+import type {
+  MatchEvent,
+  MatchSnapshot,
+  MatchTeamPlayers,
+  Tactics,
+} from "../../engine";
 import { getClub, getPlayerName } from "../../local/dataset";
 import type {
   LocalFixture,
   StoredPlayerRating,
 } from "../../local/fixtures";
 import ClubBadge from "./ClubBadge";
+import InMatchTactics from "./InMatchTactics";
 import PlayerRatings from "./PlayerRatings";
 import { describeMatchEvent, MATCH_STAT_ROWS } from "./matchCommentary";
-import { formatMinute, ROLE_LABELS } from "./helpers";
+import {
+  formatMinute,
+  MENTALITY_LABELS,
+  ROLE_LABELS,
+} from "./helpers";
 
 interface LiveMatchViewProps {
   fixture: LocalFixture;
   matchday: number;
   totalMatchdays: number;
-  phase: "half-time" | "full-time";
+  phase: "half-time" | "second-half" | "full-time";
   snapshot: MatchSnapshot;
   userClubId: string;
   userPlayers: MatchTeamPlayers;
+  userTactics: Tactics;
   message: string | null;
   playerRatings?: readonly StoredPlayerRating[];
   suspendedNext?: readonly {
@@ -27,11 +38,42 @@ interface LiveMatchViewProps {
   }[];
   matchKey?: object;
   onSubstitute: (playerOutId: string, playerInId: string) => void;
-  onPlaySecondHalf: () => void;
+  onStartSecondHalf: () => void;
+  onResumeSecondHalf: () => void;
+  onUpdateTactics: (tactics: Tactics) => void;
   onClose: () => void;
 }
 
-type PlaybackKind = "first-half" | "second-half";
+type PlaybackKind = "first-half" | "second-half" | "final";
+
+const SPEED_OPTIONS: readonly { value: number; label: string }[] = [
+  { value: 0.5, label: "0,5×" },
+  { value: 1, label: "1×" },
+  { value: 1.5, label: "1,5×" },
+  { value: 2, label: "2×" },
+  { value: 3, label: "3×" },
+];
+
+const SPEED_STORAGE_KEY = "ofm.commentarySpeed";
+
+function loadPlaybackSpeed(): number {
+  try {
+    const raw = window.localStorage.getItem(SPEED_STORAGE_KEY);
+    const value = raw ? Number(raw) : NaN;
+    if (SPEED_OPTIONS.some((option) => option.value === value)) return value;
+  } catch {
+    // localStorage can be unavailable (private mode, blocked storage).
+  }
+  return 1;
+}
+
+function savePlaybackSpeed(value: number): void {
+  try {
+    window.localStorage.setItem(SPEED_STORAGE_KEY, String(value));
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 interface CommentaryBeat {
   /** Milliseconds from the start of the playback when this line appears. */
@@ -66,22 +108,33 @@ function buildBeats(
   kind: PlaybackKind,
 ): CommentaryBeat[] {
   const beats: CommentaryBeat[] = [];
+  const startMinute = kind === "first-half" ? 0 : kind === "second-half" ? 45 : 60;
+  const endMinute = kind === "first-half" ? 45 : kind === "second-half" ? 60 : 90;
+  const startText =
+    kind === "first-half"
+      ? "Fischio d'inizio! Si parte."
+      : kind === "second-half"
+        ? "Si riparte! Inizia il secondo tempo."
+        : "Si riparte! Minuto 60.";
+  const endText =
+    kind === "first-half"
+      ? "Fine primo tempo. Squadre negli spogliatoi."
+      : kind === "second-half"
+        ? "Minuto 60: pausa tattica. Puoi cambiare tattica e giocatori."
+        : "Fischio finale!";
   let time = 0;
   beats.push({
     time,
-    minute: kind === "first-half" ? 0 : 45,
+    minute: startMinute,
     extraMinute: 0,
     event: null,
     kind: "kickoff",
-    text:
-      kind === "first-half"
-        ? "Fischio d'inizio! Si parte."
-        : "Si riparte! Inizia il secondo tempo.",
+    text: startText,
     teamId: null,
   });
   time += 450;
 
-  let previousMinute = kind === "first-half" ? 0 : 45;
+  let previousMinute = startMinute;
   for (const event of halfEvents) {
     const text = describeMatchEvent(event);
     if (!text) continue;
@@ -104,14 +157,11 @@ function buildBeats(
   time += 700;
   beats.push({
     time,
-    minute: kind === "first-half" ? 45 : 90,
+    minute: endMinute,
     extraMinute: 0,
     event: null,
     kind: "end",
-    text:
-      kind === "first-half"
-        ? "Fine primo tempo. Squadre negli spogliatoi."
-        : "Fischio finale!",
+    text: endText,
     teamId: null,
   });
   return beats;
@@ -173,12 +223,15 @@ export default function LiveMatchView({
   snapshot,
   userClubId,
   userPlayers,
+  userTactics,
   message,
   playerRatings,
   suspendedNext,
   matchKey,
   onSubstitute,
-  onPlaySecondHalf,
+  onStartSecondHalf,
+  onResumeSecondHalf,
+  onUpdateTactics,
   onClose,
 }: LiveMatchViewProps) {
   const homeClub = getClub(fixture.homeId);
@@ -186,52 +239,81 @@ export default function LiveMatchView({
   const [outId, setOutId] = useState("");
   const [inId, setInId] = useState("");
   const initialPlayback: PlaybackKind =
-    phase === "half-time" ? "first-half" : "second-half";
+    phase === "half-time"
+      ? "first-half"
+      : phase === "second-half"
+        ? "second-half"
+        : "final";
   const [playback, setPlayback] = useState<PlaybackKind | null>(() =>
     hasPlayed(matchKey, initialPlayback) ? null : initialPlayback,
   );
   const [elapsed, setElapsed] = useState(0);
+  const [speed, setSpeed] = useState<number>(loadPlaybackSpeed);
+  const speedRef = useRef(speed);
   const feedRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
+
+  const handleSpeedChange = (value: number) => {
+    speedRef.current = value;
+    setSpeed(value);
+    savePlaybackSpeed(value);
+  };
 
   const commentary = useMemo(() => {
     if (!playback) return null;
-    const halftimeIndex = snapshot.events.findIndex(
-      (event) => event.type === "halftime",
-    );
+    const events = snapshot.events;
+    const halftimeIndex = events.findIndex((event) => event.type === "halftime");
     const firstHalfEvents =
-      halftimeIndex >= 0
-        ? snapshot.events.slice(0, halftimeIndex)
-        : snapshot.events;
-    const secondHalfEvents =
-      halftimeIndex >= 0
-        ? snapshot.events
-            .slice(halftimeIndex + 1)
-            .filter((event) => event.type !== "fulltime")
-        : [];
-    const beats = buildBeats(
-      playback === "first-half" ? firstHalfEvents : secondHalfEvents,
-      playback,
-    );
-    const initialGoals =
-      playback === "first-half"
-        ? { home: 0, away: 0 }
-        : countGoals(firstHalfEvents, fixture.homeId, fixture.awayId);
+      halftimeIndex >= 0 ? events.slice(0, halftimeIndex) : events;
+    let chunk: MatchEvent[];
+    let initialGoals: { home: number; away: number };
+    if (playback === "first-half") {
+      chunk = firstHalfEvents.filter((event) => event.type !== "fulltime");
+      initialGoals = { home: 0, away: 0 };
+    } else if (playback === "second-half") {
+      const afterHalftime =
+        halftimeIndex >= 0 ? events.slice(halftimeIndex + 1) : [];
+      chunk = afterHalftime.filter(
+        (event) => event.minute <= 60 && event.type !== "fulltime",
+      );
+      initialGoals = countGoals(
+        firstHalfEvents,
+        fixture.homeId,
+        fixture.awayId,
+      );
+    } else {
+      chunk = events.filter(
+        (event) => event.minute > 60 && event.type !== "fulltime",
+      );
+      initialGoals = countGoals(
+        events.filter((event) => event.minute <= 60),
+        fixture.homeId,
+        fixture.awayId,
+      );
+    }
+    const beats = buildBeats(chunk, playback);
     const total = beats[beats.length - 1]?.time ?? 0;
     return { beats, total, initialGoals };
   }, [playback, snapshot.events, fixture.homeId, fixture.awayId]);
 
   useEffect(() => {
     if (!playback || !commentary) return;
-    const startedAt = performance.now();
+    let last = performance.now();
+    let elapsedMs = 0;
     setElapsed(0);
     const timer = window.setInterval(() => {
-      const next = performance.now() - startedAt;
-      if (next >= commentary.total + 700) {
+      const now = performance.now();
+      elapsedMs += (now - last) * speedRef.current;
+      last = now;
+      if (elapsedMs >= commentary.total + 700) {
         window.clearInterval(timer);
         markPlayed(matchKey, playback);
         setPlayback(null);
       } else {
-        setElapsed(next);
+        setElapsed(elapsedMs);
       }
     }, 80);
     return () => window.clearInterval(timer);
@@ -278,7 +360,7 @@ export default function LiveMatchView({
         ? "Sconfitta."
         : "Pareggio.";
   const canSub =
-    phase === "half-time" &&
+    phase !== "full-time" &&
     userPlayers.substitutionsLeft > 0 &&
     userPlayers.onPitch.length > 0 &&
     userPlayers.bench.length > 0;
@@ -309,8 +391,12 @@ export default function LiveMatchView({
       <div className="space-y-2.5">
         <section className="cm-panel">
           <div className="cm-panel-head">
-            Telecronata ·{" "}
-            {playback === "first-half" ? "Primo tempo" : "Secondo tempo"}
+            Telecronaca ·{" "}
+            {playback === "first-half"
+              ? "Primo tempo"
+              : playback === "second-half"
+                ? "Secondo tempo · 46'-60'"
+                : "Secondo tempo · 60'-90'"}
             <small>
               Giornata {matchday} di {totalMatchdays}
             </small>
@@ -367,6 +453,29 @@ export default function LiveMatchView({
               />
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="cm-note" style={{ margin: 0, fontWeight: 700 }}>
+                Velocità telecronaca
+              </span>
+              <div
+                className="flex flex-wrap items-center gap-1"
+                role="group"
+                aria-label="Velocità telecronaca"
+              >
+                {SPEED_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={speed === option.value}
+                    onClick={() => handleSpeedChange(option.value)}
+                    className={`cm-btn cm-btn-sm${speed === option.value ? " cm-btn-gold" : ""}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {goalBeat?.event && (
               <div className="cm-goal-banner" role="status">
                 ⚽ GOL! {formatMinute(goalBeat.minute, goalBeat.extraMinute)}{" "}
@@ -419,7 +528,7 @@ export default function LiveMatchView({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="cm-note" style={{ margin: 0 }}>
-                Durata ridotta: ogni azione compare in pochi secondi.
+                Scegli tu la velocità: da 0,5× a 3×.
               </span>
               <button
                 type="button"
@@ -428,7 +537,9 @@ export default function LiveMatchView({
               >
                 {playback === "first-half"
                   ? "Salta all'intervallo"
-                  : "Salta al fischio finale"}
+                  : playback === "second-half"
+                    ? "Salta alla pausa tattica"
+                    : "Salta al fischio finale"}
               </button>
             </div>
           </div>
@@ -441,7 +552,11 @@ export default function LiveMatchView({
     <div className="space-y-2.5">
       <section className="cm-panel">
         <div className="cm-panel-head">
-          {phase === "half-time" ? "Intervallo" : "Fischio finale"}
+          {phase === "half-time"
+            ? "Intervallo"
+            : phase === "second-half"
+              ? "Pausa tattica · 60'"
+              : "Fischio finale"}
           <small>
             Giornata {matchday} di {totalMatchdays}
           </small>
@@ -488,8 +603,10 @@ export default function LiveMatchView({
             }}
           >
             {phase === "half-time"
-              ? "Primo tempo finito. Scegli le sostituzioni e poi gioca il secondo tempo."
-              : `${resultText} ${userGoals} - ${opponentGoals}`}
+              ? "Primo tempo finito. Cambia tattica o giocatori, poi gioca il secondo tempo."
+              : phase === "second-half"
+                ? "Minuto 60: cambia tattica o giocatori, poi continua il secondo tempo."
+                : `${resultText} ${userGoals} - ${opponentGoals}`}
           </p>
           <ScorersList events={snapshot.events} />
           {phase === "full-time" &&
@@ -512,10 +629,12 @@ export default function LiveMatchView({
         </div>
       </section>
 
-      {phase === "half-time" && (
+      {phase !== "full-time" && (
         <section className="cm-panel">
           <div className="cm-panel-head">
-            Sostituzioni{" "}
+            {phase === "half-time"
+              ? "Sostituzioni · intervallo"
+              : "Sostituzioni · pausa tattica"}{" "}
             <small>{userPlayers.substitutionsLeft} rimaste su 5</small>
           </div>
           <div className="cm-panel-body space-y-2">
@@ -671,9 +790,15 @@ export default function LiveMatchView({
               <button
                 type="button"
                 className="cm-btn cm-btn-gold"
-                onClick={onPlaySecondHalf}
+                onClick={
+                  phase === "half-time"
+                    ? onStartSecondHalf
+                    : onResumeSecondHalf
+                }
               >
-                Inizia secondo tempo
+                {phase === "half-time"
+                  ? "Inizia secondo tempo"
+                  : "Continua secondo tempo"}
               </button>
             </div>
 
@@ -683,16 +808,31 @@ export default function LiveMatchView({
                   ? "Hai già usato tutte le sostituzioni."
                   : userPlayers.bench.length === 0
                     ? "Panchina vuota: nessuna sostituzione disponibile."
-                    : "Le sostituzioni si fanno solo all'intervallo."}
+                    : "Sostituzioni disponibili solo nei break della partita."}
               </p>
             )}
             {canSub && !(outId && inId) && (
               <p className="cm-note" style={{ margin: 0 }}>
                 Fino a 5 sostituzioni. Tocca un giocatore in campo e uno in
-                panchina, poi premi Effettua sostituzione. Oppure inizia subito
-                il secondo tempo.
+                panchina, poi premi Effettua sostituzione. Puoi farlo
+                all'intervallo e alla pausa tattica del 60'.
               </p>
             )}
+          </div>
+        </section>
+      )}
+
+      {phase !== "full-time" && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Tattica in partita{" "}
+            <small>
+              {userTactics.formation} · {" "}
+              {MENTALITY_LABELS[userTactics.mentality]}
+            </small>
+          </div>
+          <div className="cm-panel-body">
+            <InMatchTactics tactics={userTactics} onChange={onUpdateTactics} />
           </div>
         </section>
       )}

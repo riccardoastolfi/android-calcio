@@ -13,13 +13,16 @@ import {
   getMatchTeamPlayers,
   playFirstHalf,
   playSecondHalf,
+  playSecondHalfUntil,
   substituteMatchPlayer,
+  updateMatchTactics,
   type FormationName,
   type MatchResult,
   type MatchSession,
   type MatchSnapshot,
   type MatchTeamPlayers,
   type SimTeamInput,
+  type Tactics,
 } from "../engine";
 import CareerLanding from "../components/seriea/CareerLanding";
 import ClubBadge from "../components/seriea/ClubBadge";
@@ -74,7 +77,7 @@ interface LiveMatchState {
   session: MatchSession;
   fixture: LocalFixture;
   matchday: number;
-  phase: "half-time" | "full-time";
+  phase: "half-time" | "second-half" | "full-time";
   snapshot: MatchSnapshot;
   userPlayers: MatchTeamPlayers;
   otherResults: Record<string, StoredMatchResult>;
@@ -248,7 +251,7 @@ export default function SerieASeason() {
 
   const handleSubstitute = (playerOutId: string, playerInId: string) => {
     const current = liveMatch;
-    if (!current || current.phase !== "half-time") return;
+    if (!current || current.phase === "full-time") return;
     const result = substituteMatchPlayer(
       current.session,
       current.userClubId,
@@ -263,9 +266,55 @@ export default function SerieASeason() {
     });
   };
 
-  const handlePlaySecondHalf = () => {
+  const handleUpdateTactics = (tactics: Tactics) => {
     const current = liveMatch;
-    if (!current || current.phase !== "half-time" || !activeSaveId) return;
+    if (!current || !activeSave || current.phase === "full-time") return;
+    const result = updateMatchTactics(
+      current.session,
+      current.userClubId,
+      tactics,
+    );
+    if (!result.ok) {
+      setLiveMatch({ ...current, message: result.message });
+      return;
+    }
+    const formationChanged = tactics.formation !== activeSave.tactics.formation;
+    updateActiveSave({
+      tactics,
+      ...(formationChanged
+        ? {
+            lineup: buildAutoLineup(
+              activeSave.clubId,
+              tactics.formation,
+              activeSave.playerClubs,
+              activeSave.discipline,
+            ),
+          }
+        : {}),
+    });
+    setLiveMatch({
+      ...current,
+      message: result.message,
+      userPlayers: getMatchTeamPlayers(current.session, current.userClubId),
+    });
+  };
+
+  const handleStartSecondHalf = () => {
+    const current = liveMatch;
+    if (!current || current.phase !== "half-time") return;
+    playSecondHalfUntil(current.session, 60);
+    setLiveMatch({
+      ...current,
+      phase: "second-half",
+      snapshot: getMatchSnapshot(current.session),
+      userPlayers: getMatchTeamPlayers(current.session, current.userClubId),
+      message: null,
+    });
+  };
+
+  const handleResumeSecondHalf = () => {
+    const current = liveMatch;
+    if (!current || current.phase !== "second-half" || !activeSaveId) return;
     const fullResult = playSecondHalf(current.session);
     const userStored = storedResultFromMatch(
       fullResult,
@@ -512,11 +561,14 @@ export default function SerieASeason() {
                 snapshot={liveMatch.snapshot}
                 userClubId={liveMatch.userClubId}
                 userPlayers={liveMatch.userPlayers}
+                userTactics={activeSave.tactics}
                 message={liveMatch.message}
                 playerRatings={liveMatch.playerRatings}
                 suspendedNext={suspendedNext}
                 onSubstitute={handleSubstitute}
-                onPlaySecondHalf={handlePlaySecondHalf}
+                onStartSecondHalf={handleStartSecondHalf}
+                onResumeSecondHalf={handleResumeSecondHalf}
+                onUpdateTactics={handleUpdateTactics}
                 onClose={() => setLiveMatch(null)}
               />
             ) : (
