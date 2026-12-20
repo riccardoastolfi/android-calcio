@@ -1,6 +1,11 @@
 import { CUP_SHORT_LABELS } from "../../local/cups";
 import { getClub, SERIE_A_CLUB_IDS } from "../../local/dataset";
-import type { SeasonHistoryEntry } from "../../local/development";
+import type { SeasonHistoryEntry, SeasonStatsState } from "../../local/development";
+import {
+  computeCareerRecords,
+  computePalmares,
+  currentSeasonTopScorers,
+} from "../../local/history";
 import {
   computeStandings,
   formatSeasonLabel,
@@ -15,6 +20,7 @@ interface StandingsTabProps {
   userClubId: string;
   season?: number;
   history?: readonly SeasonHistoryEntry[];
+  seasonStats?: SeasonStatsState;
 }
 
 export default function StandingsTab({
@@ -23,9 +29,13 @@ export default function StandingsTab({
   userClubId,
   season = 1,
   history = [],
+  seasonStats,
 }: StandingsTabProps) {
   const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, results);
   const seasonLabel = formatSeasonLabel(season);
+  const topScorers = currentSeasonTopScorers(seasonStats, 10);
+  const palmares = computePalmares(history);
+  const records = computeCareerRecords(history);
 
   return (
     <div className="space-y-2.5">
@@ -92,6 +102,43 @@ export default function StandingsTab({
       </div>
       </section>
 
+      {topScorers.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Classifica marcatori {seasonLabel}{" "}
+            <small>Prime 10 posizioni</small>
+          </div>
+          <div className="cm-table-wrap">
+            <table className="cm-table cm-mini-table">
+              <thead>
+                <tr>
+                  <th className="cm-center">Pos</th>
+                  <th>Giocatore</th>
+                  <th className="cm-center">Pres.</th>
+                  <th className="cm-center">Assist</th>
+                  <th className="cm-center">Gol</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topScorers.map((row, index) => (
+                  <tr key={row.playerId}>
+                    <td className="cm-center">{index + 1}</td>
+                    <td>
+                      <strong>{row.name}</strong>
+                    </td>
+                    <td className="cm-center">{row.apps}</td>
+                    <td className="cm-center">{row.assists}</td>
+                    <td className="cm-center" style={{ fontWeight: 700 }}>
+                      {row.goals}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {history.length > 0 && (
         <section className="cm-panel">
           <div className="cm-panel-head">
@@ -153,6 +200,73 @@ export default function StandingsTab({
                 })}
               </tbody>
             </table>
+          </div>
+        </section>
+      )}
+
+      {palmares.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Albo d'oro <small>Dalle stagioni archiviate</small>
+          </div>
+          <div className="cm-table-wrap">
+            <table className="cm-table cm-mini-table">
+              <thead>
+                <tr>
+                  <th>Squadra</th>
+                  <th className="cm-center">Scudetti</th>
+                  <th className="cm-center">Coppe Italia</th>
+                  <th className="cm-center">Coppe europee</th>
+                </tr>
+              </thead>
+              <tbody>
+                {palmares.map((row) => {
+                  const club = getClub(row.clubId);
+                  const european =
+                    row.cups.champions + row.cups.europa + row.cups.conference;
+                  return (
+                    <tr key={row.clubId}>
+                      <td>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {club && <ClubBadge club={club} size="sm" />}
+                          <span className="truncate">{row.name}</span>
+                        </span>
+                      </td>
+                      <td className="cm-center" style={{ fontWeight: 700 }}>
+                        {row.championships}
+                      </td>
+                      <td className="cm-center">{row.cups["coppa-italia"]}</td>
+                      <td className="cm-center">{european}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="cm-panel-body">
+            <p className="cm-note" style={{ margin: 0 }}>
+              Scudetti, Coppe Italia e coppe europee (Champions League, Europa
+              League, Conference League) vinte nelle stagioni concluse.
+            </p>
+          </div>
+        </section>
+      )}
+
+      {records.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">I tuoi record</div>
+          <div className="cm-panel-body">
+            <div className="cm-scout-grid">
+              {records.map((record) => (
+                <div key={record.label} className="cm-statcard">
+                  <p className="cm-stat-label">{record.label}</p>
+                  <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                    {record.value}
+                  </p>
+                  <p className="cm-stat-detail">{record.detail}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       )}

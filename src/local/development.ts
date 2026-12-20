@@ -13,6 +13,13 @@ import {
   type CupCompetition,
 } from "./cups";
 import {
+  createSeasonObjective,
+  evaluateSeasonObjective,
+  type ObjectiveVerdict,
+  type SeasonObjective,
+} from "./objectives";
+import { advanceYouthForNextSeason } from "./youth";
+import {
   buildAutoLineup,
   effectivePlayerAbility,
   getAllPlayers,
@@ -37,6 +44,50 @@ import {
   estimatePlayerPotential,
 } from "./transfers";
 import type { LocalCareerSave } from "./storage";
+
+export type TrainingFocus =
+  | "balanced"
+  | "attack"
+  | "defense"
+  | "fitness"
+  | "youth";
+
+export const TRAINING_FOCUS_ORDER: readonly TrainingFocus[] = [
+  "balanced",
+  "attack",
+  "defense",
+  "fitness",
+  "youth",
+];
+
+export const TRAINING_FOCUS_LABELS: Record<TrainingFocus, string> = {
+  balanced: "Equilibrato",
+  attack: "Attacco",
+  defense: "Difesa",
+  fitness: "Condizione",
+  youth: "Giovani",
+};
+
+export const TRAINING_FOCUS_DESCRIPTIONS: Record<TrainingFocus, string> = {
+  balanced: "Crescita normale per tutti i reparti.",
+  attack: "Più crescita per attaccanti e centrocampisti offensivi.",
+  defense: "Più crescita per difensori e portieri.",
+  fitness: "Più crescita per i giovani e cali più lenti per i veterani.",
+  youth: "Più crescita per i giocatori fino a 23 anni, in prima squadra e in Primavera.",
+};
+
+export function normalizeTrainingFocus(value: unknown): TrainingFocus {
+  return typeof value === "string" &&
+    (TRAINING_FOCUS_ORDER as readonly string[]).includes(value)
+    ? (value as TrainingFocus)
+    : "balanced";
+}
+
+/** Fill the training focus field for older saves. */
+export function ensureTrainingFocus(save: LocalCareerSave): LocalCareerSave {
+  const focus = normalizeTrainingFocus(save.trainingFocus);
+  return save.trainingFocus === focus ? save : { ...save, trainingFocus: focus };
+}
 
 export interface SeasonPlayerStats {
   apps: number;
@@ -63,6 +114,15 @@ export interface SeasonHistoryEntry {
   finalStandings?: string[];
   /** Cup winners of the season. */
   cupWinners?: { competition: CupCompetition; clubId: string }[];
+  /** Board objective result of the season. */
+  objective?: {
+    label: string;
+    targetPosition: number;
+    position: number;
+    reached: boolean;
+  };
+  /** Training focus used during the season. */
+  trainingFocus?: TrainingFocus;
 }
 
 export interface PlayerChangeSummary {
@@ -89,6 +149,14 @@ export interface SeasonReport {
   topScorerGoals: number;
   expiredCount: number;
   squadChanges: PlayerChangeSummary[];
+  /** Verdict of the board on the finished season. */
+  objectiveVerdict: ObjectiveVerdict | null;
+  /** Objective set by the board for the next season. */
+  nextObjective: SeasonObjective;
+  /** Training focus used during the finished season. */
+  trainingFocus: TrainingFocus;
+  /** Prospects in the Primavera at the start of the next season. */
+  youthCount: number;
 }
 
 export interface SeasonCompletion {
@@ -156,6 +224,10 @@ export interface DevelopPlayersInput {
   careerSeed: string;
   seasonStats?: SeasonStatsState;
   playerDevelopment?: PlayerDevelopment;
+  /** Weekly training focus chosen by the manager during the season. */
+  trainingFocus?: TrainingFocus;
+  /** Extra players outside the dataset (for example promoted youth players). */
+  extraPlayers?: readonly ReturnType<typeof getAllPlayers>[number][];
 }
 
 export interface PlayerAbilityChange {
@@ -179,8 +251,9 @@ export function developPlayers(input: DevelopPlayersInput): {
   const endDate = seasonEndDate(season);
   const development: PlayerDevelopment = { ...previous };
   const changes: PlayerAbilityChange[] = [];
+  const trainingFocus = normalizeTrainingFocus(input.trainingFocus);
 
-  for (const player of getAllPlayers()) {
+  for (const player of [...getAllPlayers(), ...(input.extraPlayers ?? [])]) {
     const baseAbility = player.estimated.currentAbility;
     const current = roundAbility(effectivePlayerAbility(player, previous));
     const age = calculateAge(player.documented.birthDate, endDate) ?? 27;
@@ -241,6 +314,23 @@ export function developPlayers(input: DevelopPlayersInput): {
       delta += minutesShare * 0.12 - 0.06;
     }
 
+    // Weekly training focus: a small bonus during the season.
+    const focusMinutes = 0.22 + 0.88 * minutesShare;
+    const group = player.documented.positionGroup;
+    if (trainingFocus === "attack") {
+      if (group === "FWD") delta += 0.25 * focusMinutes;
+      else if (group === "MID") delta += 0.1 * focusMinutes;
+    } else if (trainingFocus === "defense") {
+      if (group === "DEF" || group === "GK") delta += 0.22 * focusMinutes;
+      else if (group === "MID") delta += 0.05 * focusMinutes;
+    } else if (trainingFocus === "fitness") {
+      if (age <= 28) delta += 0.12 * focusMinutes;
+      else if (delta < 0) delta *= 0.8;
+    } else if (trainingFocus === "youth") {
+      if (age <= 21) delta += 0.3 * focusMinutes;
+      else if (age <= 23) delta += 0.15 * focusMinutes;
+    }
+
     const noise =
       ((hashString(`${input.careerSeed}:${season}:${player.id}:dev`) % 201) -
         100) /
@@ -296,6 +386,7 @@ export function startNextSeason(
   const nextSeason = season + 1;
   const seasonStats = save.seasonStats ?? {};
   const developmentBefore = save.playerDevelopment ?? {};
+  const trainingFocus = normalizeTrainingFocus(save.trainingFocus);
 
   const standings = computeStandings(
     SERIE_A_CLUB_IDS,
@@ -306,11 +397,21 @@ export function startNextSeason(
   const userRow = userIndex >= 0 ? standings[userIndex] : undefined;
   const championClubId = standings[0]?.clubId ?? save.clubId;
 
+  const basePlayers = getAllPlayers();
+  const basePlayerIds = new Set(basePlayers.map((player) => player.id));
+  const extraPlayers = getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    developmentBefore,
+  ).filter((player) => !basePlayerIds.has(player.id));
+
   const { development, changes } = developPlayers({
     season,
     careerSeed: save.careerSeed,
     seasonStats,
     playerDevelopment: developmentBefore,
+    trainingFocus,
+    extraPlayers,
   });
   const changeById = new Map(changes.map((change) => [change.playerId, change]));
 
@@ -363,11 +464,35 @@ export function startNextSeason(
         a.name.localeCompare(b.name, "it"),
     );
 
+  const userPosition = userIndex >= 0 ? userIndex + 1 : standings.length;
+  const previousHistory = save.seasonHistory ?? [];
+  const previousPosition =
+    previousHistory.length > 0
+      ? previousHistory[previousHistory.length - 1].userPosition
+      : null;
+  const objective =
+    save.objective ??
+    createSeasonObjective({ clubId: save.clubId, season, previousPosition });
+  const objectiveVerdict = evaluateSeasonObjective(objective, userPosition);
+  const nextObjective = createSeasonObjective({
+    clubId: save.clubId,
+    season: nextSeason,
+    previousPosition: userPosition,
+  });
+  const nextYouth = advanceYouthForNextSeason({
+    youth: save.youth ?? [],
+    clubId: save.clubId,
+    careerSeed: save.careerSeed,
+    nextSeason,
+    trainingFocus,
+    newClassCount: 5,
+  });
+
   const historyEntry: SeasonHistoryEntry = {
     season,
     label: formatSeasonLabel(season),
     championClubId,
-    userPosition: userIndex >= 0 ? userIndex + 1 : standings.length,
+    userPosition,
     userPoints: userRow?.points ?? 0,
     userGoalsFor: userRow?.goalsFor ?? 0,
     userGoalsAgainst: userRow?.goalsAgainst ?? 0,
@@ -376,6 +501,13 @@ export function startNextSeason(
     topScorerGoals: topScorer?.goals ?? 0,
     finalStandings: standings.map((row) => row.clubId),
     cupWinners: cupWinnersOf(save.cups),
+    objective: {
+      label: objective.label,
+      targetPosition: objective.targetPosition,
+      position: userPosition,
+      reached: objectiveVerdict.reached,
+    },
+    trainingFocus,
   };
 
   const discipline = resetDisciplineForNewSeason(save.discipline);
@@ -422,6 +554,9 @@ export function startNextSeason(
     seasonStats: {},
     playerDevelopment: development,
     seasonHistory: nextHistory,
+    objective: nextObjective,
+    trainingFocus,
+    youth: nextYouth,
     offers: [],
     lineup,
     updatedAt: new Date().toISOString(),
@@ -432,12 +567,16 @@ export function startNextSeason(
     seasonLabel: formatSeasonLabel(season),
     nextSeasonLabel: formatSeasonLabel(nextSeason),
     championClubId,
-    userPosition: historyEntry.userPosition,
+    userPosition,
     userPoints: historyEntry.userPoints,
     topScorerName,
     topScorerGoals: historyEntry.topScorerGoals,
     expiredCount,
     squadChanges,
+    objectiveVerdict,
+    nextObjective,
+    trainingFocus,
+    youthCount: nextYouth.length,
   };
 
   return { save: nextSave, report };
@@ -527,6 +666,25 @@ export function ensureCareerProgress(save: LocalCareerSave): LocalCareerSave {
                   typeof (winner as { clubId?: unknown }).clubId === "string",
               ),
             }
+          : {}),
+        ...(entry.objective && typeof entry.objective === "object"
+          ? {
+              objective: {
+                label: String(entry.objective.label ?? ""),
+                targetPosition: Math.max(
+                  1,
+                  Math.floor(Number(entry.objective.targetPosition) || 1),
+                ),
+                position: Math.max(
+                  1,
+                  Math.floor(Number(entry.objective.position) || 1),
+                ),
+                reached: Boolean(entry.objective.reached),
+              },
+            }
+          : {}),
+        ...(typeof entry.trainingFocus === "string"
+          ? { trainingFocus: normalizeTrainingFocus(entry.trainingFocus) }
           : {}),
       }))
     : [];

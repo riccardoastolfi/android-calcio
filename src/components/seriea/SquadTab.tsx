@@ -13,10 +13,17 @@ import {
   type PlayerDiscipline,
 } from "../../local/discipline";
 import {
+  TRAINING_FOCUS_DESCRIPTIONS,
+  TRAINING_FOCUS_LABELS,
+  TRAINING_FOCUS_ORDER,
+  type TrainingFocus,
+} from "../../local/development";
+import {
   getPlayerInjury,
   type InjuryState,
   type PlayerInjury,
 } from "../../local/injuries";
+import { youthAgeAt, type YouthProspect } from "../../local/youth";
 import {
   estimateMarketValue,
   estimateWage,
@@ -41,6 +48,10 @@ interface SquadTabProps {
   discipline?: DisciplineState;
   injuries?: InjuryState;
   contracts?: Record<string, PlayerContractState>;
+  trainingFocus?: TrainingFocus;
+  onTrainingFocusChange?: (focus: TrainingFocus) => void;
+  youth?: readonly YouthProspect[];
+  onPromoteYouth?: (prospectId: string) => string | null;
 }
 
 type SquadFilter = "ALL" | PositionGroup;
@@ -53,9 +64,15 @@ export default function SquadTab({
   discipline,
   injuries,
   contracts,
+  trainingFocus = "balanced",
+  onTrainingFocusChange,
+  youth = [],
+  onPromoteYouth,
 }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [filter, setFilter] = useState<SquadFilter>("ALL");
+  const [confirmYouthId, setConfirmYouthId] = useState<string | null>(null);
+  const [youthMessage, setYouthMessage] = useState<string | null>(null);
   const squad = getSortedSquad(clubId, playerClubs, playerDevelopment);
   const visible =
     filter === "ALL"
@@ -209,6 +226,42 @@ export default function SquadTab({
         </div>
       </div>
     </section>
+
+    {onTrainingFocusChange && (
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Allenamento settimanale <small>Focus di crescita</small>
+        </div>
+        <div className="cm-panel-body space-y-2">
+          <div
+            className="cm-subtabs"
+            style={{ flexWrap: "wrap", overflowX: "visible" }}
+          >
+            {TRAINING_FOCUS_ORDER.map((focus) => {
+              const active = trainingFocus === focus;
+              return (
+                <button
+                  key={focus}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onTrainingFocusChange(focus)}
+                  className={`cm-subtab${active ? " is-active" : ""}`}
+                >
+                  {TRAINING_FOCUS_LABELS[focus]}
+                </button>
+              );
+            })}
+          </div>
+          <p style={{ margin: 0, fontSize: 12 }}>
+            {TRAINING_FOCUS_DESCRIPTIONS[trainingFocus]}
+          </p>
+          <p className="cm-note" style={{ margin: 0 }}>
+            Il focus scelto modifica la crescita dei giocatori a fine stagione.
+            Lo puoi cambiare quando vuoi.
+          </p>
+        </div>
+      </section>
+    )}
 
     <section className="cm-panel">
       <div className="cm-panel-head">
@@ -377,6 +430,131 @@ export default function SquadTab({
         </table>
       </div>
     </section>
+
+    {onPromoteYouth && (
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Primavera — Settore giovanile{" "}
+          <small>{youth.length} ragazzi · stime del progetto</small>
+        </div>
+        <div className="cm-panel-body" style={{ paddingBottom: 8 }}>
+          <p className="cm-note" style={{ marginBottom: 6 }}>
+            Giovani generati dal progetto: crescono a fine stagione fino al
+            potenziale stimato. Chi supera i 20 anni lascia la Primavera.
+            Promuovere un ragazzo lo aggiunge alla prima squadra con un
+            contratto di 3 anni.
+          </p>
+          {youthMessage && (
+            <div
+              className="cm-banner cm-banner-success"
+              role="status"
+              style={{ marginBottom: 8 }}
+            >
+              {youthMessage}
+            </div>
+          )}
+        </div>
+        <div className="cm-table-wrap">
+          <table className="cm-table cm-youth-table">
+            <thead>
+              <tr>
+                <th>Giocatore</th>
+                <th className="cm-center">Età</th>
+                <th className="cm-center">CA</th>
+                <th className="cm-center">Potenziale</th>
+                <th className="cm-num">Azione</th>
+              </tr>
+            </thead>
+            <tbody>
+              {youth.map((prospect) => {
+                const age = youthAgeAt(prospect, season);
+                const confirming = confirmYouthId === prospect.id;
+                return (
+                  <tr key={prospect.id}>
+                    <td>
+                      <strong>{prospect.name}</strong>
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: 10,
+                          color: "var(--cm-muted)",
+                        }}
+                      >
+                        {ROLE_LABELS[prospect.role]} · {prospect.nationalityCode}
+                      </span>
+                    </td>
+                    <td className="cm-center">{age}</td>
+                    <td className="cm-center">{prospect.ability.toFixed(1)}</td>
+                    <td
+                      className="cm-center"
+                      title="Potenziale stimato dal progetto"
+                    >
+                      {prospect.potential.toFixed(1)}
+                    </td>
+                    <td className="cm-num">
+                      {confirming ? (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            flexWrap: "wrap",
+                            gap: 4,
+                            justifyContent: "flex-end",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="cm-btn cm-btn-gold cm-btn-sm"
+                            onClick={() => {
+                              const message = onPromoteYouth(prospect.id);
+                              setYouthMessage(message);
+                              setConfirmYouthId(null);
+                            }}
+                          >
+                            Conferma
+                          </button>
+                          <button
+                            type="button"
+                            className="cm-btn cm-btn-sm"
+                            onClick={() => setConfirmYouthId(null)}
+                          >
+                            Annulla
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="cm-btn cm-btn-sm"
+                          aria-label={`Promuovi ${prospect.name} in prima squadra`}
+                          onClick={() => setConfirmYouthId(prospect.id)}
+                        >
+                          Promuovi
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {youth.length === 0 && (
+                <tr>
+                  <td colSpan={5}>
+                    <span className="cm-note" style={{ margin: 0 }}>
+                      Nessun ragazzo in Primavera in questa stagione.
+                    </span>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="cm-panel-body" style={{ paddingTop: 8 }}>
+          <p className="cm-note" style={{ margin: 0 }}>
+            CA = abilità attuale stimata. Potenziale = tetto di crescita
+            stimato, non un dato ufficiale. I ragazzi arrivano in Primavera a
+            16-19 anni.
+          </p>
+        </div>
+      </section>
+    )}
     </>
   );
 }

@@ -10,12 +10,16 @@ import {
 } from "./injuries";
 import {
   ensureCareerProgress,
+  ensureTrainingFocus,
   type SeasonHistoryEntry,
   type SeasonStatsState,
+  type TrainingFocus,
 } from "./development";
 import type { PlayerDevelopment } from "./dataset";
 import type { StoredMatchResult } from "./fixtures";
+import { ensureObjectiveState, type SeasonObjective } from "./objectives";
 import { ensureTransferState, type TransferSaveState } from "./transfers";
+import { ensureYouthState, type YouthProspect } from "./youth";
 
 /** localStorage key for the local-first Serie A careers. */
 export const LOCAL_CAREERS_STORAGE_KEY = "ofm.serieA202627.careers.v1";
@@ -43,7 +47,19 @@ export interface LocalCareerSave extends TransferSaveState {
   injuries?: InjuryState;
   /** Knockout cups of the current season (Coppa Italia and European cups). */
   cups?: CupState[];
+  /** Board objective for the current season. */
+  objective?: SeasonObjective;
+  /** Weekly training focus chosen by the manager. */
+  trainingFocus?: TrainingFocus;
+  /** Youth academy prospects (Primavera). */
+  youth?: YouthProspect[];
+  /** Youth prospects promoted to the first team (kept to reload their records). */
+  youthAlumni?: YouthProspect[];
 }
+
+/** Format marker of the save export file. */
+export const CAREER_EXPORT_FORMAT = "android-calcio-career";
+export const CAREER_EXPORT_VERSION = 1;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -81,26 +97,74 @@ export function loadLocalCareers(): LocalCareerSave[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(isLocalCareerSave)
-      .map(ensureTransferState)
-      .map(ensureDisciplineState)
-      .map(ensureCareerProgress)
-      .map(ensureInjuryState)
-      .map(ensureCupState);
+    return parsed.filter(isLocalCareerSave).map(normalizeCareerSave);
   } catch {
     return [];
   }
 }
 
-export function saveLocalCareers(saves: readonly LocalCareerSave[]): void {
+/** Apply every migration step to a loaded or imported save. */
+export function normalizeCareerSave(save: LocalCareerSave): LocalCareerSave {
+  return [
+    ensureTransferState,
+    ensureDisciplineState,
+    ensureCareerProgress,
+    ensureInjuryState,
+    ensureCupState,
+    ensureObjectiveState,
+    ensureYouthState,
+    ensureTrainingFocus,
+  ].reduce((current, step) => step(current), save);
+}
+
+/** Write the careers to localStorage. Returns false when the write fails. */
+export function saveLocalCareers(saves: readonly LocalCareerSave[]): boolean {
   const store = storage();
-  if (!store) return;
+  if (!store) return false;
   try {
     store.setItem(LOCAL_CAREERS_STORAGE_KEY, JSON.stringify(saves));
+    return true;
   } catch (error) {
     console.warn("[serie-a] Could not save local careers:", error);
+    return false;
   }
+}
+
+/** JSON text of a save backup file. */
+export function serializeCareerExport(save: LocalCareerSave): string {
+  return JSON.stringify(
+    {
+      format: CAREER_EXPORT_FORMAT,
+      version: CAREER_EXPORT_VERSION,
+      exportedAt: new Date().toISOString(),
+      save,
+    },
+    null,
+    2,
+  );
+}
+
+/** Read one or more careers from an exported JSON file. */
+export function parseCareerImport(text: string): LocalCareerSave[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("Il file non è un JSON valido.");
+  }
+  const candidates: unknown[] = [];
+  if (Array.isArray(parsed)) {
+    candidates.push(...parsed);
+  } else if (isRecord(parsed) && isRecord(parsed.save)) {
+    candidates.push(parsed.save);
+  } else if (isRecord(parsed)) {
+    candidates.push(parsed);
+  }
+  const saves = candidates.filter(isLocalCareerSave).map(normalizeCareerSave);
+  if (saves.length === 0) {
+    throw new Error("Nessuna carriera valida trovata nel file.");
+  }
+  return saves;
 }
 
 export function createLocalId(): string {

@@ -5,9 +5,12 @@ import type {
   ShotSituation,
   TeamMatchStats,
 } from "../../engine";
-import type { SeasonReport } from "../../local/development";
+import { TRAINING_FOCUS_LABELS, type SeasonReport } from "../../local/development";
 import {
+  getAiFormation,
   getClub,
+  getPlayer,
+  getPlayerClubId,
   getPlayerName,
   getSquadForClub,
   SERIE_A_CLUB_IDS,
@@ -17,6 +20,11 @@ import {
   YELLOW_SUSPENSION_THRESHOLD,
 } from "../../local/discipline";
 import { getPlayerInjury } from "../../local/injuries";
+import {
+  createSeasonObjective,
+  evaluateSeasonObjective,
+  objectiveStatus,
+} from "../../local/objectives";
 import {
   computeStandings,
   fixturesForMatchday,
@@ -29,6 +37,7 @@ import type { LocalCareerSave } from "../../local/storage";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
 import PlayerRatings from "./PlayerRatings";
+import ShareMatchButton from "./ShareMatchButton";
 import { formatMinute } from "./helpers";
 
 interface MatchdayTabProps {
@@ -40,6 +49,7 @@ interface MatchdayTabProps {
   seasonReport?: SeasonReport | null;
   onDismissSeasonReport?: () => void;
   onSimulate: () => void;
+  onQuickSimulate: () => void;
   onStartNextSeason?: () => void;
   onExitToLanding: () => void;
 }
@@ -120,6 +130,7 @@ export default function MatchdayTab({
   seasonReport,
   onDismissSeasonReport,
   onSimulate,
+  onQuickSimulate,
   onStartNextSeason,
   onExitToLanding,
 }: MatchdayTabProps) {
@@ -133,6 +144,10 @@ export default function MatchdayTab({
     const expiredCount = save.transferLog.filter(
       (entry) => entry.type === "expire" && entry.matchday === save.matchday,
     ).length;
+    const objective =
+      save.objective ??
+      createSeasonObjective({ clubId: save.clubId, season: save.season ?? 1 });
+    const verdict = evaluateSeasonObjective(objective, position);
     return (
       <div className="space-y-2.5">
         {seasonReport && (
@@ -160,6 +175,16 @@ export default function MatchdayTab({
             <p style={{ margin: "8px 0 0", fontSize: 13 }}>
               {club?.documented.name ?? save.clubId}: <strong>{position}° posto</strong>{" "}
               con <strong>{row?.points ?? 0} punti</strong>.
+            </p>
+            <div
+              className={`cm-banner cm-banner-${verdict.severity}`}
+              role="status"
+              style={{ marginTop: 10, textAlign: "left" }}
+            >
+              <strong>{verdict.title}:</strong> {verdict.message}
+            </div>
+            <p className="cm-note" style={{ margin: "6px auto 0", maxWidth: 520 }}>
+              Obiettivo della stagione: {objective.label} ({objective.description})
             </p>
             {expiredCount > 0 && (
               <p style={{ margin: "8px 0 0", fontSize: 12, color: "#ffe36a" }}>
@@ -243,6 +268,19 @@ export default function MatchdayTab({
     lastSimulation && lastSimulation.matchday === lastMatchday
       ? lastSimulation.detail
       : null;
+  const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results);
+  const userPosition =
+    standings.findIndex((row) => row.clubId === save.clubId) + 1;
+  const objective =
+    save.objective ??
+    createSeasonObjective({ clubId: save.clubId, season: save.season ?? 1 });
+  const objectiveState = objectiveStatus(objective, userPosition);
+  const seasonStarted = standings.some((row) => row.played > 0);
+  const opponentId = userFixture
+    ? userFixture.homeId === save.clubId
+      ? userFixture.awayId
+      : userFixture.homeId
+    : null;
 
   return (
     <div className="space-y-2.5">
@@ -298,7 +336,7 @@ export default function MatchdayTab({
               {userFixture.homeId === save.clubId ? "In casa" : "In trasferta"} ·{" "}
               {userHomeClub.documented.stadium}
             </p>
-            <div className="mt-3 flex justify-center">
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 onClick={onSimulate}
@@ -308,14 +346,24 @@ export default function MatchdayTab({
               >
                 {isSimulating ? "Preparazione in corso…" : "Fischio d'inizio"}
               </button>
+              <button
+                type="button"
+                onClick={onQuickSimulate}
+                disabled={isSimulating}
+                className="cm-btn cm-kickoff-btn"
+                style={{ fontSize: 13, padding: "6px 16px" }}
+              >
+                Simula senza guardare
+              </button>
             </div>
             <p
               className="cm-note"
               style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
             >
-              Gioca il primo tempo con la telecronaca scritta e scegli la
-              velocità. All'intervallo e al 60' puoi cambiare tattica e
-              giocatori. Le altre 9 partite vengono simulate insieme alla tua.
+              Con «Fischio d'inizio» giochi la partita con la telecronaca
+              scritta: all'intervallo e al 60' puoi cambiare tattica e
+              giocatori. Con «Simula senza guardare» il risultato arriva subito.
+              Le altre 9 partite vengono simulate insieme alla tua.
             </p>
             {(suspendedPlayers.length > 0 || injuredPlayers.length > 0) && (
               <div
@@ -352,6 +400,40 @@ export default function MatchdayTab({
           </div>
         </section>
       )}
+
+      {opponentId && (
+        <ScoutReport
+          save={save}
+          opponentId={opponentId}
+          fixtures={fixtures}
+          standings={standings}
+        />
+      )}
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Obiettivo stagionale <small>Commissione tecnica</small>
+        </div>
+        <div className="cm-panel-body">
+          <p style={{ margin: 0, fontSize: 13 }}>
+            <strong>{objective.label}</strong> — {objective.description}
+          </p>
+          <div
+            className={`cm-banner cm-banner-${seasonStarted ? objectiveState.tone : "info"}`}
+            role="status"
+            style={{ marginTop: 8 }}
+          >
+            {seasonStarted
+              ? objectiveState.text
+              : `Campionato da iniziare: l'obiettivo è chiudere entro il ${objective.targetPosition}° posto.`}
+          </div>
+          <p className="cm-note" style={{ margin: "6px 0 0" }}>
+            Se chiudi entro il {objective.targetPosition}° posto l'obiettivo è
+            raggiunto. Fino a 3 posizioni oltre è mancato di poco, altrimenti
+            mancato.
+          </p>
+        </div>
+      </section>
 
       {hasLastMatchday && (
         <>
@@ -420,6 +502,8 @@ export default function MatchdayTab({
                 fixture={lastUserFixture}
                 result={lastUserResult}
                 detail={lastDetail}
+                matchday={lastMatchday}
+                totalMatchdays={totalMatchdays}
               />
               <UserMatchRatings
                 fixture={lastUserFixture}
@@ -484,6 +568,154 @@ export default function MatchdayTab({
         </>
       )}
     </div>
+  );
+}
+
+function ScoutReport({
+  save,
+  opponentId,
+  fixtures,
+  standings,
+}: {
+  save: LocalCareerSave;
+  opponentId: string;
+  fixtures: readonly LocalFixture[];
+  standings: ReturnType<typeof computeStandings>;
+}) {
+  const opponent = getClub(opponentId);
+  if (!opponent) return null;
+  const squad = getSquadForClub(
+    opponentId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
+  const formation = getAiFormation(opponentId);
+  const rankIndex = standings.findIndex((row) => row.clubId === opponentId);
+  const rankRow = rankIndex >= 0 ? standings[rankIndex] : undefined;
+  const form: ("V" | "N" | "P")[] = [];
+  const playedFixtures = [...fixtures]
+    .filter(
+      (fixture) =>
+        fixture.matchday < save.matchday &&
+        (fixture.homeId === opponentId || fixture.awayId === opponentId) &&
+        save.results[fixture.id],
+    )
+    .sort((a, b) => b.matchday - a.matchday);
+  for (const fixture of playedFixtures) {
+    if (form.length >= 5) break;
+    const result = save.results[fixture.id];
+    if (!result) continue;
+    const isHome = fixture.homeId === opponentId;
+    const goalsFor = isHome ? result.homeGoals : result.awayGoals;
+    const goalsAgainst = isHome ? result.awayGoals : result.homeGoals;
+    form.push(goalsFor > goalsAgainst ? "V" : goalsFor < goalsAgainst ? "P" : "N");
+  }
+  form.reverse();
+  const topScorer = Object.entries(save.seasonStats ?? {})
+    .flatMap(([playerId, stats]) => {
+      if (stats.goals <= 0) return [];
+      const player = getPlayer(playerId);
+      if (!player || getPlayerClubId(player, save.playerClubs) !== opponentId) return [];
+      return [{ name: getPlayerName(playerId) ?? playerId, goals: stats.goals }];
+    })
+    .sort((a, b) => b.goals - a.goals)[0];
+  const keyPlayer = squad.reduce<ReturnType<typeof getSquadForClub>[number] | null>(
+    (best, player) =>
+      !best || player.estimated.currentAbility > best.estimated.currentAbility
+        ? player
+        : best,
+    null,
+  );
+  const absent = squad.flatMap((player) => {
+    const reasons: string[] = [];
+    const entry = getPlayerDiscipline(save.discipline, player.id);
+    if (entry.suspendedMatches > 0) reasons.push("squalificato");
+    const injury = getPlayerInjury(save.injuries, player.id);
+    if (injury) reasons.push(injury.label.toLowerCase());
+    return reasons.length > 0
+      ? [{ name: player.documented.name, reason: reasons.join(", ") }]
+      : [];
+  });
+
+  return (
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        Report avversario <small>{opponent.documented.name}</small>
+      </div>
+      <div className="cm-panel-body">
+        <div className="cm-scout-grid">
+          <div className="cm-statcard">
+            <p className="cm-stat-label">Modulo probabile</p>
+            <p className="cm-stat-value">{formation}</p>
+            <p className="cm-stat-detail">Scelto dall'assistente</p>
+          </div>
+          <div className="cm-statcard">
+            <p className="cm-stat-label">Classifica</p>
+            <p className="cm-stat-value">
+              {rankIndex >= 0 ? `${rankIndex + 1}° posto` : "—"}
+            </p>
+            <p className="cm-stat-detail">
+              {rankRow
+                ? `${rankRow.points} punti in ${rankRow.played} ${rankRow.played === 1 ? "partita" : "partite"}`
+                : "Nessun dato"}
+            </p>
+          </div>
+          <div className="cm-statcard">
+            <p className="cm-stat-label">Miglior marcatore</p>
+            <p className="cm-stat-value" style={{ fontSize: 14 }}>
+              {topScorer ? topScorer.name : "—"}
+            </p>
+            <p className="cm-stat-detail">
+              {topScorer ? `${topScorer.goals} gol in campionato` : "Nessun gol finora"}
+            </p>
+          </div>
+          <div className="cm-statcard">
+            <p className="cm-stat-label">Giocatore più forte</p>
+            <p className="cm-stat-value" style={{ fontSize: 14 }}>
+              {keyPlayer ? keyPlayer.documented.name : "—"}
+            </p>
+            <p className="cm-stat-detail">
+              {keyPlayer ? `Abilità ${keyPlayer.estimated.currentAbility}/20` : "—"}
+            </p>
+          </div>
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <span className="cm-note" style={{ margin: 0, fontWeight: 700 }}>
+            Forma recente:{" "}
+          </span>
+          {form.length === 0 ? (
+            <span className="cm-note" style={{ margin: 0 }}>
+              nessuna partita giocata
+            </span>
+          ) : (
+            <span className="cm-form-chips" aria-label="Forma recente">
+              {form.map((result, index) => (
+                <span
+                  key={index}
+                  className={`cm-chip${result === "V" ? " cm-chip-gold" : result === "P" ? " cm-chip-red" : ""}`}
+                >
+                  {result}
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+        {absent.length > 0 && (
+          <div
+            className="cm-banner cm-banner-warning"
+            role="status"
+            style={{ marginTop: 8 }}
+          >
+            <strong>Assenti:</strong>{" "}
+            {absent.map((item) => `${item.name} (${item.reason})`).join(" · ")}
+          </div>
+        )}
+        <p className="cm-note" style={{ margin: "6px 0 0" }}>
+          Stime del motore locale. Forma: V = vittoria, N = pareggio, P =
+          sconfitta.
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -583,6 +815,16 @@ function SeasonReportPanel({
         <small>Sviluppo giocatori</small>
       </div>
       <div className="cm-panel-body">
+        {report.objectiveVerdict && (
+          <div
+            className={`cm-banner cm-banner-${report.objectiveVerdict.severity}`}
+            role="status"
+            style={{ marginBottom: 10 }}
+          >
+            <strong>{report.objectiveVerdict.title}:</strong>{" "}
+            {report.objectiveVerdict.message}
+          </div>
+        )}
         <p style={{ margin: 0, fontSize: 13 }}>
           Campione: <strong>{champion?.documented.name ?? report.championClubId}</strong>
           {" · "}Capocannoniere:{" "}
@@ -653,6 +895,12 @@ function SeasonReportPanel({
           In crescita: {improved.length} · In calo: {declined.length} · Stabili:{" "}
           {stable.length}.
         </p>
+        <p className="cm-note" style={{ margin: "4px 0 0" }}>
+          Prossimo obiettivo: <strong>{report.nextObjective.label}</strong>{" "}
+          ({report.nextObjective.description}) · Allenamento:{" "}
+          {TRAINING_FOCUS_LABELS[report.trainingFocus]} · Primavera:{" "}
+          {report.youthCount} ragazzi.
+        </p>
         {onDismiss && (
           <div style={{ marginTop: 10, textAlign: "right" }}>
             <button type="button" onClick={onDismiss} className="cm-btn cm-btn-sm">
@@ -670,9 +918,18 @@ interface UserMatchDetailProps {
   fixture: LocalFixture;
   result: StoredMatchResult;
   detail: MatchResult;
+  matchday: number;
+  totalMatchdays: number;
 }
 
-function UserMatchDetail({ save, fixture, result, detail }: UserMatchDetailProps) {
+function UserMatchDetail({
+  save,
+  fixture,
+  result,
+  detail,
+  matchday,
+  totalMatchdays,
+}: UserMatchDetailProps) {
   const homeClub = getClub(fixture.homeId);
   const awayClub = getClub(fixture.awayId);
   if (!homeClub || !awayClub) return null;
@@ -742,6 +999,30 @@ function UserMatchDetail({ save, fixture, result, detail }: UserMatchDetailProps
             ))}
           </div>
         )}
+
+        <div className="mt-2 flex justify-center">
+          <ShareMatchButton
+            data={{
+              seasonLabel: formatSeasonLabel(save.season ?? 1),
+              matchday,
+              totalMatchdays,
+              homeName: homeClub.documented.name,
+              awayName: awayClub.documented.name,
+              homeAbbr: homeClub.documented.abbreviation,
+              awayAbbr: awayClub.documented.abbreviation,
+              homeGoals: result.homeGoals,
+              awayGoals: result.awayGoals,
+              homeColor: homeClub.documented.primaryColor,
+              awayColor: awayClub.documented.primaryColor,
+              scorers: result.scorers.map((scorer) => ({
+                name: scorer.playerName,
+                minute: formatMinute(scorer.minute, scorer.extraMinute),
+                teamAbbr: getClub(scorer.teamId)?.documented.abbreviation ?? "",
+              })),
+              userSide: fixture.homeId === save.clubId ? "home" : "away",
+            }}
+          />
+        </div>
 
         {importantEvents.length > 0 && (
           <ul

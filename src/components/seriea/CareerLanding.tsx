@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { PlusCircle, Settings, Trash2 } from "lucide-react";
+import { Download, PlusCircle, Settings, Trash2, Upload } from "lucide-react";
 import { DATASET_MANIFEST, SERIE_A_CLUBS } from "../../local/dataset";
 import { formatSeasonLabel } from "../../local/fixtures";
-import type { LocalCareerSave } from "../../local/storage";
+import {
+  parseCareerImport,
+  serializeCareerExport,
+  type LocalCareerSave,
+} from "../../local/storage";
 import ClubBadge from "./ClubBadge";
+import TextSizeControl from "./TextSizeControl";
 import { formatUpdatedAt } from "./helpers";
 
 interface CareerLandingProps {
@@ -13,6 +18,7 @@ interface CareerLandingProps {
   onStart: (managerName: string, clubId: string) => void;
   onLoad: (saveId: string) => void;
   onDelete: (saveId: string) => void;
+  onImport: (saves: LocalCareerSave[]) => void;
 }
 
 export default function CareerLanding({
@@ -21,11 +27,57 @@ export default function CareerLanding({
   onStart,
   onLoad,
   onDelete,
+  onImport,
 }: CareerLandingProps) {
   const navigate = useNavigate();
   const [managerName, setManagerName] = useState("");
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [importMessage, setImportMessage] = useState<{
+    tone: "success" | "danger";
+    text: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleExport = (save: LocalCareerSave) => {
+    try {
+      const blob = new Blob([serializeCareerExport(save)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `android-calcio-${save.clubId}-${formatSeasonLabel(
+        save.season ?? 1,
+      ).replace("/", "-")}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setImportMessage({
+        tone: "success",
+        text: `File esportato: ${save.name}.`,
+      });
+    } catch {
+      setImportMessage({ tone: "danger", text: "Esportazione non riuscita." });
+    }
+  };
+
+  const handleImportFile = async (file: File) => {
+    try {
+      const imported = parseCareerImport(await file.text());
+      onImport(imported);
+      setImportMessage({
+        tone: "success",
+        text: `Importate ${imported.length} ${imported.length === 1 ? "carriera" : "carriere"}.`,
+      });
+    } catch (error) {
+      setImportMessage({
+        tone: "danger",
+        text: error instanceof Error ? error.message : "Importazione non riuscita.",
+      });
+    }
+  };
 
   const clubNameOf = (clubId: string) =>
     SERIE_A_CLUBS.find((club) => club.id === clubId)?.documented.name ?? clubId;
@@ -53,15 +105,17 @@ export default function CareerLanding({
           </div>
           <div className="cm-top-meta right">
             <strong>Android Calcio</strong>
-            <button
-              type="button"
-              onClick={() => navigate("/settings", { state: { from: "/" } })}
-              aria-label="Impostazioni"
-              className="cm-icon-btn"
-              style={{ marginTop: 3 }}
-            >
-              <Settings className="h-4 w-4" />
-            </button>
+            <div className="cm-top-actions">
+              <TextSizeControl compact />
+              <button
+                type="button"
+                onClick={() => navigate("/settings", { state: { from: "/" } })}
+                aria-label="Impostazioni"
+                className="cm-icon-btn"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -137,6 +191,7 @@ export default function CareerLanding({
                                 save={save}
                                 confirming={confirmDeleteId === save.id}
                                 onLoad={() => onLoad(save.id)}
+                                onExport={() => handleExport(save)}
                                 onDelete={() => {
                                   onDelete(save.id);
                                   setConfirmDeleteId(null);
@@ -182,6 +237,7 @@ export default function CareerLanding({
                           save={save}
                           confirming={confirmDeleteId === save.id}
                           onLoad={() => onLoad(save.id)}
+                          onExport={() => handleExport(save)}
                           onDelete={() => {
                             onDelete(save.id);
                             setConfirmDeleteId(null);
@@ -196,6 +252,55 @@ export default function CareerLanding({
               </div>
             </section>
           )}
+
+          <section className="cm-panel">
+            <div className="cm-panel-head">
+              Backup salvataggi <small>Esporta o importa un file</small>
+            </div>
+            <div className="cm-panel-body">
+              <p className="cm-note" style={{ margin: 0 }}>
+                Salva una carriera in un file JSON e ripristinala su un altro
+                dispositivo o dopo aver cambiato browser. Il file resta sul tuo
+                dispositivo.
+              </p>
+              <div
+                className="flex flex-wrap items-center gap-2"
+                style={{ marginTop: 8 }}
+              >
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="cm-btn cm-btn-gold"
+                >
+                  <Upload className="h-4 w-4" /> Importa da file
+                </button>
+                <span className="cm-note" style={{ margin: 0 }}>
+                  Per salvare una carriera, usa «Esporta» nella sua scheda.
+                </span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  aria-label="Scegli file di backup"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void handleImportFile(file);
+                  }}
+                />
+              </div>
+              {importMessage && (
+                <div
+                  className={`cm-banner cm-banner-${importMessage.tone}`}
+                  role="status"
+                  style={{ marginTop: 8 }}
+                >
+                  {importMessage.text}
+                </div>
+              )}
+            </div>
+          </section>
 
           <section className="cm-panel">
             <div className="cm-panel-head">
@@ -353,6 +458,7 @@ function SaveActions({
   save,
   confirming,
   onLoad,
+  onExport,
   onDelete,
   onAskDelete,
   onCancelDelete,
@@ -360,6 +466,7 @@ function SaveActions({
   save: LocalCareerSave;
   confirming: boolean;
   onLoad: () => void;
+  onExport: () => void;
   onDelete: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
@@ -372,6 +479,14 @@ function SaveActions({
         className="cm-btn cm-btn-gold cm-btn-sm"
       >
         Carica
+      </button>
+      <button
+        type="button"
+        onClick={onExport}
+        aria-label={`Esporta ${save.name}`}
+        className="cm-btn cm-btn-sm"
+      >
+        <Download className="h-3 w-3" /> Esporta
       </button>
       {confirming ? (
         <>

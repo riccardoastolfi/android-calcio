@@ -34,6 +34,7 @@ import MatchdayTab from "../components/seriea/MatchdayTab";
 import SquadTab from "../components/seriea/SquadTab";
 import StandingsTab from "../components/seriea/StandingsTab";
 import TacticsTab from "../components/seriea/TacticsTab";
+import TextSizeControl from "../components/seriea/TextSizeControl";
 import {
   buildAutoLineup,
   createUserMatchSession,
@@ -42,6 +43,7 @@ import {
   getSquadForClub,
   sanitizeLineupForClub,
   SERIE_A_CLUB_IDS,
+  simulateLocalMatchday,
   simulateOtherMatchdayFixtures,
   storedResultFromMatch,
 } from "../local/dataset";
@@ -61,9 +63,13 @@ import {
 } from "../local/injuries";
 import {
   accumulateMatchdayStats,
+  normalizeTrainingFocus,
   startNextSeason,
   type SeasonReport,
+  type TrainingFocus,
 } from "../local/development";
+import { createSeasonObjective } from "../local/objectives";
+import { createInitialYouth, promoteYouthProspect } from "../local/youth";
 import {
   buildRoundRobinFixtures,
   computeStandings,
@@ -106,6 +112,61 @@ interface LiveMatchState {
   playerRatings: StoredPlayerRating[];
 }
 
+function formatSaveTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Apply the outcome of one matchday (results, injuries, cups, contracts). */
+function finalizeMatchdaySave(
+  save: LocalCareerSave,
+  input: {
+    matchday: number;
+    results: Record<string, StoredMatchResult>;
+    matches: readonly MatchResult[];
+    totalMatchdays: number;
+  },
+): LocalCareerSave {
+  let updated: LocalCareerSave = {
+    ...save,
+    matchday: input.matchday + 1,
+    results: {
+      ...save.results,
+      ...input.results,
+    },
+    discipline: applyMatchdayDiscipline(save.discipline, input.matches),
+    injuries: applyMatchdayInjuries({
+      state: save.injuries,
+      matches: input.matches,
+      careerSeed: save.careerSeed,
+      season: save.season ?? 1,
+      matchday: input.matchday,
+    }).injuries,
+    seasonStats: accumulateMatchdayStats(save.seasonStats, input.matches),
+    updatedAt: new Date().toISOString(),
+  };
+  if (updated.matchday > input.totalMatchdays) {
+    updated = expireUserContracts(updated);
+  } else {
+    updated = generateIncomingOffers(updated);
+  }
+  updated = playCupRoundsForMatchday(updated, input.matchday);
+  updated = {
+    ...updated,
+    lineup: sanitizeLineupForClub({
+      clubId: updated.clubId,
+      formation: updated.tactics.formation,
+      lineup: updated.lineup,
+      playerClubs: updated.playerClubs,
+      discipline: updated.discipline,
+      playerDevelopment: updated.playerDevelopment,
+      injuries: updated.injuries,
+    }),
+  };
+  return updated;
+}
+
 const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
   { id: "matchday", label: "Partita", icon: Play },
   { id: "squad", label: "Squadra", icon: Users },
@@ -126,13 +187,29 @@ export default function SerieASeason() {
     detail: MatchResult | null;
   } | null>(null);
   const [seasonReport, setSeasonReport] = useState<SeasonReport | null>(null);
+  const [saveStatus, setSaveStatus] = useState(() => ({
+    ok: true,
+    at: new Date().toISOString(),
+  }));
+  const [exitConfirm, setExitConfirm] = useState(false);
 
   const fixtures = useMemo(() => buildRoundRobinFixtures(SERIE_A_CLUB_IDS), []);
   const totalMatchdays = useMemo(() => totalMatchdaysOf(fixtures), [fixtures]);
 
   useEffect(() => {
-    saveLocalCareers(saves);
+    const ok = saveLocalCareers(saves);
+    setSaveStatus({ ok, at: new Date().toISOString() });
   }, [saves]);
+
+  useEffect(() => {
+    if (!liveMatch || liveMatch.phase === "full-time") return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [liveMatch]);
 
   const activeSave = activeSaveId
     ? saves.find((save) => save.id === activeSaveId) ?? null
@@ -170,6 +247,9 @@ export default function SerieASeason() {
       seasonStats: {},
       playerDevelopment: {},
       seasonHistory: [],
+      objective: createSeasonObjective({ clubId, season: 1 }),
+      trainingFocus: "balanced",
+      youth: createInitialYouth({ clubId, season: 1, careerSeed }),
       ...transferState,
     };
     setSaves((previous) => [newSave, ...previous]);
@@ -195,6 +275,31 @@ export default function SerieASeason() {
     setSaves((previous) =>
       previous.map((save) => (save.id === next.id ? updated : save)),
     );
+  };
+
+  const handleImportSaves = (imported: LocalCareerSave[]) => {
+    setSaves((previous) => {
+      const usedIds = new Set(previous.map((save) => save.id));
+      const now = new Date().toISOString();
+      const added = imported.map((save) => {
+        let id = save.id;
+        if (usedIds.has(id)) id = createLocalId();
+        usedIds.add(id);
+        return { ...save, id, updatedAt: now };
+      });
+      return [...added, ...previous];
+    });
+  };
+
+  const handleTrainingFocusChange = (focus: TrainingFocus) => {
+    updateActiveSave({ trainingFocus: normalizeTrainingFocus(focus) });
+  };
+
+  const handlePromoteYouth = (prospectId: string): string | null => {
+    if (!activeSave) return null;
+    const result = promoteYouthProspect(activeSave, prospectId);
+    if (result.promoted) replaceActiveSave(result.save);
+    return result.message;
   };
 
   const handleDelete = (saveId: string) => {
@@ -281,6 +386,66 @@ export default function SerieASeason() {
     }
   };
 
+  const handleQuickSimulate = () => {
+    const current = activeSave;
+    if (!current || isSimulating || liveMatch || current.matchday > totalMatchdays) return;
+    setIsSimulating(true);
+    try {
+      const usableLineup = sanitizeLineupForClub({
+        clubId: current.clubId,
+        formation: current.tactics.formation,
+        lineup: current.lineup,
+        playerClubs: current.playerClubs,
+        discipline: current.discipline,
+        playerDevelopment: current.playerDevelopment,
+        injuries: current.injuries,
+      });
+      const lineupChanged =
+        Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
+        Object.keys(usableLineup).some(
+          (slotId) => usableLineup[slotId] !== current.lineup[slotId],
+        );
+      if (lineupChanged) {
+        updateActiveSave({ lineup: usableLineup });
+      }
+      const matches: MatchResult[] = [];
+      const simulation = simulateLocalMatchday({
+        fixtures,
+        matchday: current.matchday,
+        userClubId: current.clubId,
+        userTactics: current.tactics,
+        userLineup: usableLineup,
+        seed: `${current.careerSeed}:s${current.season ?? 1}`,
+        playerClubs: current.playerClubs,
+        discipline: current.discipline,
+        injuries: current.injuries,
+        playerDevelopment: current.playerDevelopment,
+        onMatchDetail: (match: MatchResult) => {
+          matches.push(match);
+        },
+      });
+      const matchday = current.matchday;
+      setSaves((previous) =>
+        previous.map((save) =>
+          save.id === activeSaveId
+            ? finalizeMatchdaySave(save, {
+                matchday,
+                results: simulation.results,
+                matches,
+                totalMatchdays,
+              })
+            : save,
+        ),
+      );
+      setLastSimulation({ matchday, detail: simulation.userDetail });
+    } catch (error) {
+      console.error("[serie-a] Quick simulation failed:", error);
+      alert("Simulazione non riuscita. Riprova.");
+    } finally {
+      setIsSimulating(false);
+    }
+  };
+
   const handleSubstitute = (playerOutId: string, playerInId: string) => {
     const current = liveMatch;
     if (!current || current.phase === "full-time") return;
@@ -358,53 +523,19 @@ export default function SerieASeason() {
     );
     const matchday = current.matchday;
     setSaves((previous) =>
-      previous.map((save) => {
-        if (save.id !== activeSaveId) return save;
-        let updated: LocalCareerSave = {
-          ...save,
-          matchday: matchday + 1,
-          results: {
-            ...save.results,
-            ...current.otherResults,
-            [current.fixture.id]: userStored,
-          },
-          discipline: applyMatchdayDiscipline(save.discipline, [
-            ...current.otherMatches,
-            fullResult,
-          ]),
-          injuries: applyMatchdayInjuries({
-            state: save.injuries,
-            matches: [...current.otherMatches, fullResult],
-            careerSeed: save.careerSeed,
-            season: save.season ?? 1,
-            matchday,
-          }).injuries,
-          seasonStats: accumulateMatchdayStats(save.seasonStats, [
-            ...current.otherMatches,
-            fullResult,
-          ]),
-          updatedAt: new Date().toISOString(),
-        };
-        if (updated.matchday > totalMatchdays) {
-          updated = expireUserContracts(updated);
-        } else {
-          updated = generateIncomingOffers(updated);
-        }
-        updated = playCupRoundsForMatchday(updated, matchday);
-        updated = {
-          ...updated,
-          lineup: sanitizeLineupForClub({
-            clubId: updated.clubId,
-            formation: updated.tactics.formation,
-            lineup: updated.lineup,
-            playerClubs: updated.playerClubs,
-            discipline: updated.discipline,
-            playerDevelopment: updated.playerDevelopment,
-            injuries: updated.injuries,
-          }),
-        };
-        return updated;
-      }),
+      previous.map((save) =>
+        save.id === activeSaveId
+          ? finalizeMatchdaySave(save, {
+              matchday,
+              results: {
+                ...current.otherResults,
+                [current.fixture.id]: userStored,
+              },
+              matches: [...current.otherMatches, fullResult],
+              totalMatchdays,
+            })
+          : save,
+      ),
     );
     setLastSimulation({ matchday, detail: fullResult });
     setLiveMatch({
@@ -446,6 +577,7 @@ export default function SerieASeason() {
           setTab("matchday");
         }}
         onDelete={handleDelete}
+        onImport={handleImportSaves}
       />
     );
   }
@@ -455,6 +587,15 @@ export default function SerieASeason() {
     setLastSimulation(null);
     setLiveMatch(null);
     setSeasonReport(null);
+    setExitConfirm(false);
+  };
+
+  const requestBackToCareers = () => {
+    if (liveMatch && liveMatch.phase !== "full-time") {
+      setExitConfirm(true);
+      return;
+    }
+    backToCareers();
   };
 
   const positionRowIndex = standings.findIndex(
@@ -516,7 +657,7 @@ export default function SerieASeason() {
           <div className="cm-top-meta">
             <button
               type="button"
-              onClick={backToCareers}
+              onClick={requestBackToCareers}
               className="cm-btn cm-btn-sm cm-mobile-back"
               aria-label="Torna alle carriere"
             >
@@ -536,7 +677,18 @@ export default function SerieASeason() {
           </div>
           <div className="cm-top-meta right">
             <strong>Mister {activeSave.managerName}</strong>
-            Salvataggio automatico
+            <span
+              className={`cm-save-status${saveStatus.ok ? "" : " is-error"}`}
+              role="status"
+              title="Salvataggio automatico locale"
+            >
+              {saveStatus.ok
+                ? `Salvato ✓ ${formatSaveTime(saveStatus.at)}`
+                : "Salvataggio non riuscito"}
+            </span>
+            <div className="cm-top-actions">
+              <TextSizeControl compact />
+            </div>
           </div>
         </div>
       </header>
@@ -545,7 +697,7 @@ export default function SerieASeason() {
         <div className="cm-menubar-inner">
           <button
             type="button"
-            onClick={backToCareers}
+            onClick={requestBackToCareers}
             className="cm-menubar-btn"
             aria-label="Torna alle carriere"
           >
@@ -622,6 +774,10 @@ export default function SerieASeason() {
               discipline={activeSave.discipline}
               injuries={activeSave.injuries}
               contracts={activeSave.contracts}
+              trainingFocus={activeSave.trainingFocus ?? "balanced"}
+              onTrainingFocusChange={handleTrainingFocusChange}
+              youth={activeSave.youth}
+              onPromoteYouth={handlePromoteYouth}
             />
           )}
 
@@ -650,6 +806,7 @@ export default function SerieASeason() {
                 fixture={liveMatch.fixture}
                 matchday={liveMatch.matchday}
                 totalMatchdays={totalMatchdays}
+                seasonLabel={seasonLabel}
                 phase={liveMatch.phase}
                 snapshot={liveMatch.snapshot}
                 userClubId={liveMatch.userClubId}
@@ -674,8 +831,9 @@ export default function SerieASeason() {
                 seasonReport={seasonReport}
                 onDismissSeasonReport={() => setSeasonReport(null)}
                 onSimulate={handleSimulate}
+                onQuickSimulate={handleQuickSimulate}
                 onStartNextSeason={handleStartNextSeason}
-                onExitToLanding={backToCareers}
+                onExitToLanding={requestBackToCareers}
               />
             ))}
 
@@ -694,6 +852,7 @@ export default function SerieASeason() {
               userClubId={activeSave.clubId}
               season={activeSave.season ?? 1}
               history={activeSave.seasonHistory}
+              seasonStats={activeSave.seasonStats}
             />
           )}
         </main>
@@ -717,6 +876,42 @@ export default function SerieASeason() {
           );
         })}
       </nav>
+
+      {exitConfirm && (
+        <div
+          className="cm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Partita in corso"
+        >
+          <div className="cm-modal">
+            <h2>Partita in corso</h2>
+            <p>
+              Se esci ora, questa giornata non viene salvata. La carriera resta
+              alla giornata {activeSave.matchday}.
+            </p>
+            <div className="cm-modal-actions">
+              <button
+                type="button"
+                className="cm-btn cm-btn-gold"
+                onClick={() => setExitConfirm(false)}
+              >
+                Continua la partita
+              </button>
+              <button
+                type="button"
+                className="cm-btn"
+                onClick={() => {
+                  setExitConfirm(false);
+                  backToCareers();
+                }}
+              >
+                Esci senza salvare
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer className="cm-bottombar">
         <div className="cm-bottombar-inner">

@@ -107,6 +107,18 @@ export function getPlayer(playerId: string): PlayerRecord | undefined {
   return playersById.get(playerId);
 }
 
+/**
+ * Register extra player records (for example generated youth prospects) in the
+ * global lookups. They are not added to the base squads of the dataset.
+ */
+export function registerExtraPlayers(players: readonly PlayerRecord[]): void {
+  for (const player of players) {
+    if (playersById.has(player.id)) continue;
+    playersById.set(player.id, player);
+    playerNamesById.set(player.id, player.documented.name);
+  }
+}
+
 /** Base squad from the dataset, without career overrides. */
 export function getSquad(clubId: string): readonly PlayerRecord[] {
   return playersByClub.get(clubId) ?? [];
@@ -237,7 +249,8 @@ export function getSortedSquad(
   return sortSquadPlayers(getSquadForClub(clubId, playerClubs, development));
 }
 
-function aiFormationFor(clubId: string): FormationName {
+/** Formation chosen by the assistant for an AI-controlled club. */
+export function getAiFormation(clubId: string): FormationName {
   let hash = 0;
   for (let index = 0; index < clubId.length; index += 1) {
     hash = (hash * 31 + clubId.charCodeAt(index)) >>> 0;
@@ -371,7 +384,7 @@ export function buildTeamForMatch(params: BuildTeamParams): SimTeamInput {
   if (!club) {
     throw new Error(`Club not found in dataset: ${params.clubId}`);
   }
-  const tactics = params.tactics ?? createTactics(aiFormationFor(club.id));
+  const tactics = params.tactics ?? createTactics(getAiFormation(club.id));
   const allSquad = getSquadForClub(
     club.id,
     params.playerClubs,

@@ -13,6 +13,7 @@ import type {
 import ClubBadge from "./ClubBadge";
 import InMatchTactics from "./InMatchTactics";
 import PlayerRatings from "./PlayerRatings";
+import ShareMatchButton from "./ShareMatchButton";
 import { describeMatchEvent, MATCH_STAT_ROWS } from "./matchCommentary";
 import {
   formatMinute,
@@ -24,6 +25,7 @@ interface LiveMatchViewProps {
   fixture: LocalFixture;
   matchday: number;
   totalMatchdays: number;
+  seasonLabel?: string;
   phase: "half-time" | "second-half" | "full-time";
   snapshot: MatchSnapshot;
   userClubId: string;
@@ -219,6 +221,7 @@ export default function LiveMatchView({
   fixture,
   matchday,
   totalMatchdays,
+  seasonLabel = "",
   phase,
   snapshot,
   userClubId,
@@ -941,6 +944,32 @@ export default function LiveMatchView({
               </div>
             </section>
           )}
+
+          <div className="flex justify-center">
+            <ShareMatchButton
+              data={{
+                seasonLabel,
+                matchday,
+                totalMatchdays,
+                homeName: homeClub?.documented.name ?? fixture.homeId,
+                awayName: awayClub?.documented.name ?? fixture.awayId,
+                homeAbbr,
+                awayAbbr,
+                homeGoals: snapshot.homeGoals,
+                awayGoals: snapshot.awayGoals,
+                homeColor: homeClub?.documented.primaryColor ?? "#2f5525",
+                awayColor: awayClub?.documented.primaryColor ?? "#2f5525",
+                scorers: snapshot.events
+                  .filter((event) => event.type === "goal")
+                  .map((goal) => ({
+                    name: getPlayerName(goal.playerId) ?? "Sconosciuto",
+                    minute: formatMinute(goal.minute, goal.extraMinute),
+                    teamAbbr: getClub(goal.teamId)?.documented.abbreviation ?? "",
+                  })),
+                userSide: userIsHome ? "home" : "away",
+              }}
+            />
+          </div>
 
           <div className="flex justify-center">
             <button type="button" className="cm-btn cm-btn-gold" onClick={onClose}>
