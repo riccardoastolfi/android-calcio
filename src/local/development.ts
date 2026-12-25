@@ -10,6 +10,7 @@ import { calculateAge } from "../data/simAdapter";
 import {
   createCupsForSeason,
   cupWinnersOf,
+  playCupRoundsForMatchday,
   type CupCompetition,
 } from "./cups";
 import {
@@ -384,7 +385,12 @@ export function startNextSeason(
 ): SeasonCompletion {
   const season = normalizeSeason(save.season);
   const nextSeason = season + 1;
-  const seasonStats = save.seasonStats ?? {};
+  // Close cup rounds still waiting for the user's match before archiving them.
+  const seasonBase = playCupRoundsForMatchday(
+    save,
+    Number.MAX_SAFE_INTEGER,
+  );
+  const seasonStats = seasonBase.seasonStats ?? {};
   const developmentBefore = save.playerDevelopment ?? {};
   const trainingFocus = normalizeTrainingFocus(save.trainingFocus);
 
@@ -500,7 +506,7 @@ export function startNextSeason(
     topScorerName,
     topScorerGoals: topScorer?.goals ?? 0,
     finalStandings: standings.map((row) => row.clubId),
-    cupWinners: cupWinnersOf(save.cups),
+    cupWinners: cupWinnersOf(seasonBase.cups),
     objective: {
       label: objective.label,
       targetPosition: objective.targetPosition,

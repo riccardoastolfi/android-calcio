@@ -2,8 +2,10 @@ import {
   CUP_LABELS,
   CUP_ORDER,
   CUP_SCHEDULE,
+  type CupCompetition,
   type CupFixture,
   type CupState,
+  type PendingCupMatch,
 } from "../../local/cups";
 import { getClub } from "../../local/dataset";
 import { formatSeasonLabel } from "../../local/fixtures";
@@ -13,40 +15,43 @@ interface CupsTabProps {
   cups?: readonly CupState[];
   userClubId: string;
   season?: number;
+  pendingCup?: PendingCupMatch | null;
+  isSimulating?: boolean;
+  onStartCupMatch?: (competition: CupCompetition) => void;
+  onQuickSimulateCup?: (competition: CupCompetition) => void;
 }
 
 export default function CupsTab({
   cups = [],
   userClubId,
   season = 1,
+  pendingCup = null,
+  isSimulating = false,
+  onStartCupMatch,
+  onQuickSimulateCup,
 }: CupsTabProps) {
   const seasonLabel = formatSeasonLabel(season);
   const ordered = CUP_ORDER.flatMap((competition) => {
     const cup = cups.find((item) => item.competition === competition);
     return cup ? [cup] : [];
   });
-  const qualifiedInEurope = ordered.some(
-    (cup) => cup.competition !== "coppa-italia" && cup.entrants.includes(userClubId),
-  );
 
   return (
     <div className="space-y-2.5">
       <section className="cm-panel">
         <div className="cm-panel-head">
           Coppe {seasonLabel}
-          <small>
-            {qualifiedInEurope
-              ? "Coppa Italia e coppe europee"
-              : "Coppa Italia"}
-          </small>
+          <small>Coppa Italia e coppe europee</small>
         </div>
         <div className="cm-panel-body">
           <p className="cm-note" style={{ margin: 0 }}>
             Turni a partita secca, giocati dopo la giornata di campionato
             indicata. In caso di parità si va ai rigori. Le qualificazioni
-            europee dipendono dalla classifica della stagione precedente: 1°-4°
-            Champions League, 5°-6° Europa League, 7° Conference League. I
-            risultati sono simulati dal motore locale.
+            europee seguono la classifica della stagione precedente (nella prima
+            stagione, quella documentata del 2025/26): 1°-4° Champions League,
+            5°-6° Europa League, 7° Conference League. I tuoi turni si giocano
+            con la telecronaca dalla schermata Partita o da questa scheda; gli
+            altri risultati sono simulati dal motore locale.
           </p>
         </div>
       </section>
@@ -55,21 +60,46 @@ export default function CupsTab({
         <section className="cm-panel">
           <div className="cm-panel-body">
             <p className="cm-note" style={{ margin: 0 }}>
-              Nessuna coppa in questa stagione. Le coppe europee partono dalla
-              seconda stagione, in base alla classifica finale.
+              Nessuna coppa in questa stagione.
             </p>
           </div>
         </section>
       )}
 
       {ordered.map((cup) => (
-        <CupPanel key={cup.competition} cup={cup} userClubId={userClubId} />
+        <CupPanel
+          key={cup.competition}
+          cup={cup}
+          userClubId={userClubId}
+          pendingCup={
+            pendingCup && pendingCup.competition === cup.competition
+              ? pendingCup
+              : null
+          }
+          isSimulating={isSimulating}
+          onStartCupMatch={onStartCupMatch}
+          onQuickSimulateCup={onQuickSimulateCup}
+        />
       ))}
     </div>
   );
 }
 
-function CupPanel({ cup, userClubId }: { cup: CupState; userClubId: string }) {
+function CupPanel({
+  cup,
+  userClubId,
+  pendingCup,
+  isSimulating,
+  onStartCupMatch,
+  onQuickSimulateCup,
+}: {
+  cup: CupState;
+  userClubId: string;
+  pendingCup: PendingCupMatch | null;
+  isSimulating: boolean;
+  onStartCupMatch?: (competition: CupCompetition) => void;
+  onQuickSimulateCup?: (competition: CupCompetition) => void;
+}) {
   const qualified = cup.entrants.includes(userClubId);
   const winner = cup.winnerId ? getClub(cup.winnerId) : undefined;
   const runnerUp = cup.runnerUpId ? getClub(cup.runnerUpId) : undefined;
@@ -78,17 +108,21 @@ function CupPanel({ cup, userClubId }: { cup: CupState; userClubId: string }) {
       ? cup.rounds[cup.nextRound].label
       : null;
   const schedule = CUP_SCHEDULE[cup.competition];
+  const pendingHome = pendingCup ? getClub(pendingCup.fixture.homeId) : undefined;
+  const pendingAway = pendingCup ? getClub(pendingCup.fixture.awayId) : undefined;
 
   return (
     <section className="cm-panel">
       <div className="cm-panel-head">
         {CUP_LABELS[cup.competition]}{" "}
         <small>
-          {winner
-            ? `Vincitore: ${winner.documented.name}`
-            : currentRound
-              ? `Prossimo turno: ${currentRound}`
-              : "Conclusa"}
+          {pendingCup
+            ? `Da giocare: ${pendingCup.roundLabel}`
+            : winner
+              ? `Vincitore: ${winner.documented.name}`
+              : currentRound
+                ? `Prossimo turno: ${currentRound}`
+                : "Conclusa"}
         </small>
       </div>
       <div className="cm-panel-body space-y-2.5">
@@ -98,6 +132,41 @@ function CupPanel({ cup, userClubId }: { cup: CupState; userClubId: string }) {
               ? "La tua squadra non è in questa competizione."
               : "La tua squadra non è qualificata a questa coppa europea."}
           </p>
+        )}
+
+        {pendingCup && (
+          <div className="cm-banner cm-banner-warning" role="status">
+            <strong>
+              {pendingCup.roundLabel}:{" "}
+              {pendingHome?.documented.name ?? pendingCup.fixture.homeId} -{" "}
+              {pendingAway?.documented.name ?? pendingCup.fixture.awayId} da
+              giocare.
+            </strong>
+            <div
+              className="flex flex-wrap items-center gap-2"
+              style={{ marginTop: 6 }}
+            >
+              <button
+                type="button"
+                className="cm-btn cm-btn-gold cm-btn-sm"
+                disabled={isSimulating}
+                onClick={() => onStartCupMatch?.(cup.competition)}
+              >
+                Fischio d'inizio
+              </button>
+              <button
+                type="button"
+                className="cm-btn cm-btn-sm"
+                disabled={isSimulating}
+                onClick={() => onQuickSimulateCup?.(cup.competition)}
+              >
+                Simula senza guardare
+              </button>
+              <span className="cm-note" style={{ margin: 0 }}>
+                La partita si gioca con la telecronaca scritta.
+              </span>
+            </div>
+          </div>
         )}
 
         {cup.rounds.map((round, roundIndex) => (

@@ -5,6 +5,8 @@
 
 export interface MatchShareData {
   seasonLabel: string;
+  /** Replaces the league matchday line for cup matches (for example "Coppa Italia · Ottavi di finale"). */
+  stageLabel?: string;
   matchday: number;
   totalMatchdays: number;
   homeName: string;
@@ -108,7 +110,8 @@ function drawMatchCard(data: MatchShareData): HTMLCanvasElement {
   ctx.fillStyle = "#ffe36a";
   ctx.font = `bold 34px ${FONT_FAMILY}`;
   ctx.fillText(
-    `Serie A ${data.seasonLabel} · Giornata ${data.matchday} di ${data.totalMatchdays}`,
+    data.stageLabel ??
+      `Serie A ${data.seasonLabel} · Giornata ${data.matchday} di ${data.totalMatchdays}`,
     CARD_WIDTH / 2,
     188,
   );
@@ -226,7 +229,7 @@ export async function shareMatchCard(data: MatchShareData): Promise<ShareCardOut
       canvas.toBlob((result) => resolve(result), "image/png"),
     );
     if (!blob) return "error";
-    const fileName = `android-calcio-${data.homeAbbr}-${data.awayAbbr}-g${data.matchday}.png`
+    const fileName = `android-calcio-${data.homeAbbr}-${data.awayAbbr}-${data.stageLabel ? "coppa" : `g${data.matchday}`}.png`
       .replace(/\s+/g, "-")
       .toLowerCase();
     const file = new File([blob], fileName, { type: "image/png" });

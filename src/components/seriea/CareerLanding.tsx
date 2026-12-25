@@ -1,8 +1,20 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Download, PlusCircle, Settings, Trash2, Upload } from "lucide-react";
-import { DATASET_MANIFEST, SERIE_A_CLUBS } from "../../local/dataset";
-import { formatSeasonLabel } from "../../local/fixtures";
+import {
+  DATASET_MANIFEST,
+  getClub,
+  SERIE_A_CLUB_IDS,
+  SERIE_A_CLUBS,
+} from "../../local/dataset";
+import {
+  buildRoundRobinFixtures,
+  computeStandings,
+  fixturesForMatchday,
+  formatSeasonLabel,
+  type LocalFixture,
+} from "../../local/fixtures";
+import { CUP_LABELS, getNextUserCupMatch } from "../../local/cups";
 import {
   parseCareerImport,
   serializeCareerExport,
@@ -38,6 +50,7 @@ export default function CareerLanding({
     text: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fixtures = useMemo(() => buildRoundRobinFixtures(SERIE_A_CLUB_IDS), []);
 
   const handleExport = (save: LocalCareerSave) => {
     try {
@@ -156,6 +169,7 @@ export default function CareerLanding({
                       <th>Club</th>
                       <th>Mister</th>
                       <th>Stato</th>
+                      <th>Quadro</th>
                       <th>Ultimo salvataggio</th>
                       <th className="cm-num">Azioni</th>
                     </tr>
@@ -167,6 +181,7 @@ export default function CareerLanding({
                       );
                       const seasonOver = save.matchday > totalMatchdays;
                       const seasonLabel = formatSeasonLabel(save.season ?? 1);
+                      const summary = careerSummary(save, fixtures, totalMatchdays);
                       return (
                         <tr key={save.id} className="cm-club-row">
                           <td>
@@ -183,6 +198,42 @@ export default function CareerLanding({
                             {seasonOver
                               ? "Stagione conclusa"
                               : `Giornata ${save.matchday} di ${totalMatchdays}`}
+                          </td>
+                          <td>
+                            <span style={{ display: "block", fontSize: 11 }}>
+                              {summary.positionLine}
+                            </span>
+                            <span
+                              style={{
+                                display: "block",
+                                fontSize: 11,
+                                color: "var(--cm-muted)",
+                              }}
+                            >
+                              {summary.nextLine}
+                            </span>
+                            {summary.cupLine && (
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 11,
+                                  color: "var(--cm-muted)",
+                                }}
+                              >
+                                {summary.cupLine}
+                              </span>
+                            )}
+                            {summary.objectiveLine && (
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 11,
+                                  color: "#ffe36a",
+                                }}
+                              >
+                                Obiettivo: {summary.objectiveLine}
+                              </span>
+                            )}
                           </td>
                           <td>{formatUpdatedAt(save.updatedAt)}</td>
                           <td>
@@ -214,6 +265,7 @@ export default function CareerLanding({
                   );
                   const seasonOver = save.matchday > totalMatchdays;
                   const seasonLabel = formatSeasonLabel(save.season ?? 1);
+                  const summary = careerSummary(save, fixtures, totalMatchdays);
                   return (
                     <div key={save.id} className="cm-mobile-card">
                       <div className="cm-mobile-card-head">
@@ -229,6 +281,18 @@ export default function CareerLanding({
                           ? "Stagione conclusa"
                           : `Giornata ${save.matchday} di ${totalMatchdays}`}
                       </p>
+                      <p className="cm-mobile-card-line">
+                        <strong>{summary.positionLine}</strong>
+                      </p>
+                      <p className="cm-mobile-card-line">{summary.nextLine}</p>
+                      {summary.cupLine && (
+                        <p className="cm-mobile-card-line">{summary.cupLine}</p>
+                      )}
+                      {summary.objectiveLine && (
+                        <p className="cm-mobile-card-line">
+                          Obiettivo: {summary.objectiveLine}
+                        </p>
+                      )}
                       <p className="cm-mobile-card-line">
                         Salvato: {formatUpdatedAt(save.updatedAt)}
                       </p>
@@ -452,6 +516,66 @@ export default function CareerLanding({
       </footer>
     </div>
   );
+}
+
+interface CareerSummary {
+  positionLine: string;
+  nextLine: string;
+  cupLine: string | null;
+  objectiveLine: string | null;
+}
+
+/** Short overview of a saved career shown in the career list. */
+function careerSummary(
+  save: LocalCareerSave,
+  fixtures: readonly LocalFixture[],
+  totalMatchdays: number,
+): CareerSummary {
+  const seasonOver = save.matchday > totalMatchdays;
+  const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results);
+  const index = standings.findIndex((row) => row.clubId === save.clubId);
+  const row = index >= 0 ? standings[index] : undefined;
+  const played = row?.played ?? 0;
+  const nextFixture = seasonOver
+    ? undefined
+    : fixturesForMatchday(fixtures, save.matchday).find(
+        (fixture) =>
+          fixture.homeId === save.clubId || fixture.awayId === save.clubId,
+      );
+  const opponent = nextFixture
+    ? getClub(
+        nextFixture.homeId === save.clubId
+          ? nextFixture.awayId
+          : nextFixture.homeId,
+      )
+    : undefined;
+  const nextLine = seasonOver
+    ? "Stagione conclusa"
+    : nextFixture && opponent
+      ? `Prossima: ${
+          nextFixture.homeId === save.clubId ? "in casa" : "in trasferta"
+        } con ${opponent.documented.name}`
+      : "Prossima partita non disponibile";
+  const nextCup = getNextUserCupMatch(save);
+  const cupLine = nextCup
+    ? `${CUP_LABELS[nextCup.competition]} · ${nextCup.roundLabel}${
+        nextCup.pending
+          ? " · da giocare"
+          : ` · dopo la giornata ${nextCup.scheduledAfter}`
+      }`
+    : null;
+  const objective = save.objective;
+  return {
+    positionLine:
+      played > 0 && index >= 0
+        ? `${index + 1}° posto in Serie A · ${row?.points ?? 0} punti`
+        : "Campionato da iniziare",
+    nextLine,
+    cupLine,
+    objectiveLine: objective
+      ? `${objective.label} (entro il ${objective.targetPosition}°)`
+      : null,
+  };
 }
 
 function SaveActions({

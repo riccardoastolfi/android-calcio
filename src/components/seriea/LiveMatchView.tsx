@@ -26,6 +26,10 @@ interface LiveMatchViewProps {
   matchday: number;
   totalMatchdays: number;
   seasonLabel?: string;
+  /** Cup label shown instead of the league matchday (for example "Coppa Italia · Ottavi di finale"). */
+  competitionLabel?: string;
+  /** Extra line shown at full time (for example the penalty shootout result). */
+  resultNote?: string | null;
   phase: "half-time" | "second-half" | "full-time";
   snapshot: MatchSnapshot;
   userClubId: string;
@@ -222,6 +226,8 @@ export default function LiveMatchView({
   matchday,
   totalMatchdays,
   seasonLabel = "",
+  competitionLabel,
+  resultNote = null,
   phase,
   snapshot,
   userClubId,
@@ -401,7 +407,7 @@ export default function LiveMatchView({
                 ? "Secondo tempo · 46'-60'"
                 : "Secondo tempo · 60'-90'"}
             <small>
-              Giornata {matchday} di {totalMatchdays}
+              {competitionLabel ?? `Giornata ${matchday} di ${totalMatchdays}`}
             </small>
           </div>
           <div className="cm-panel-body space-y-2.5">
@@ -561,7 +567,7 @@ export default function LiveMatchView({
               ? "Pausa tattica · 60'"
               : "Fischio finale"}
           <small>
-            Giornata {matchday} di {totalMatchdays}
+            {competitionLabel ?? `Giornata ${matchday} di ${totalMatchdays}`}
           </small>
         </div>
         <div className="cm-panel-body">
@@ -611,6 +617,20 @@ export default function LiveMatchView({
                 ? "Minuto 60: cambia tattica o giocatori, poi continua il secondo tempo."
                 : `${resultText} ${userGoals} - ${opponentGoals}`}
           </p>
+          {phase === "full-time" && resultNote && (
+            <p
+              role="status"
+              style={{
+                textAlign: "center",
+                margin: "4px 0 0",
+                fontSize: 12,
+                fontWeight: 700,
+                color: "var(--cm-yellow)",
+              }}
+            >
+              {resultNote}
+            </p>
+          )}
           <ScorersList events={snapshot.events} />
           {phase === "full-time" &&
             unavailableNext &&
@@ -949,6 +969,7 @@ export default function LiveMatchView({
             <ShareMatchButton
               data={{
                 seasonLabel,
+                stageLabel: competitionLabel,
                 matchday,
                 totalMatchdays,
                 homeName: homeClub?.documented.name ?? fixture.homeId,

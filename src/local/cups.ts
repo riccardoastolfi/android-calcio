@@ -224,8 +224,34 @@ function createCup(
 }
 
 /**
- * Build the cups of a season. European cups need the final standings of the
- * previous season, stored in the season history.
+ * Serie A clubs in the order of the documented previous season (2025/26).
+ * The career uses it in the first season, when there are no career standings
+ * yet, to decide the European qualifications.
+ */
+function serieAOrderFromDataset(): string[] {
+  const clubs = getAllClubs().filter(
+    (club) => club.documented.leagueId === "serie-a",
+  );
+  const rank = (club: (typeof clubs)[number]): number => {
+    const previous = club.documented.previousSeason;
+    if (!previous) return 100;
+    // Clubs promoted from Serie B come after the clubs already in Serie A.
+    return previous.competitionId === "serie-a"
+      ? previous.position
+      : 20 + previous.position;
+  };
+  const ordered = [...clubs]
+    .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))
+    .map((club) => club.id);
+  return ordered.length >= 20 ? ordered.slice(0, 20) : [...SERIE_A_CLUB_IDS];
+}
+
+/**
+ * Build the cups of a season.
+ *
+ * The Italian clubs of the European cups come from the final standings of the
+ * previous season, stored in the season history. In the first season the
+ * documented 2025/26 standings are used instead.
  */
 export function createCupsForSeason(params: {
   season: number;
@@ -239,13 +265,11 @@ export function createCupsForSeason(params: {
         Array.isArray(entry.finalStandings) && entry.finalStandings.length >= 20,
     )
     .sort((a, b) => b.season - a.season)[0];
-  const serieAOrder = completed?.finalStandings?.slice(0, 20) ?? [...SERIE_A_CLUB_IDS];
+  const table = completed?.finalStandings?.slice(0, 20) ?? serieAOrderFromDataset();
   const cups: CupState[] = [
-    createCup("coppa-italia", season, params.careerSeed, serieAOrder),
+    createCup("coppa-italia", season, params.careerSeed, table),
   ];
 
-  const table = completed?.finalStandings;
-  if (!table) return cups;
   const foreign = foreignClubPool();
   const european: {
     competition: CupCompetition;
@@ -300,6 +324,129 @@ function shootout(fixture: string, seed: string): CupPenalties {
   return { home, away };
 }
 
+export interface PlayCupRoundsOptions {
+  /**
+   * When true, a round with a fixture of the user's club waits for the user's
+   * match: only the other fixtures of the round are simulated.
+   */
+  holdUserRound?: boolean;
+}
+
+/** Base seed of every simulation of a cup round. */
+export function cupRoundSeed(
+  save: Pick<LocalCareerSave, "careerSeed" | "season">,
+  competition: CupCompetition,
+  roundIndex: number,
+): string {
+  const season = normalizeSeason(save.season);
+  return `${save.careerSeed}:cup:s${season}:${competition}:r${roundIndex}`;
+}
+
+/** Deterministic penalty shootout of a drawn cup fixture. */
+export function cupShootout(fixtureId: string, seed: string): CupPenalties {
+  return shootout(fixtureId, seed);
+}
+
+function userLineupForCups(save: LocalCareerSave): Record<string, string> {
+  return sanitizeLineupForClub({
+    clubId: save.clubId,
+    formation: save.tactics.formation,
+    lineup: save.lineup,
+    playerClubs: save.playerClubs,
+    discipline: save.discipline,
+    playerDevelopment: save.playerDevelopment,
+    injuries: save.injuries,
+  });
+}
+
+function attachCupWinner(
+  fixture: CupFixture,
+  result: StoredMatchResult,
+  seed: string,
+): CupMatchResult {
+  if (result.homeGoals !== result.awayGoals) {
+    return {
+      ...result,
+      winnerId:
+        result.homeGoals > result.awayGoals ? fixture.homeId : fixture.awayId,
+    };
+  }
+  const penalties = shootout(fixture.id, seed);
+  return {
+    ...result,
+    winnerId: penalties.home > penalties.away ? fixture.homeId : fixture.awayId,
+    penalties,
+  };
+}
+
+/** Simulate one cup fixture (not the user's live match) and collect its detail. */
+function simulateCupFixture(params: {
+  save: LocalCareerSave;
+  fixture: CupFixture;
+  matchday: number;
+  seed: string;
+  userLineup: Readonly<Record<string, string>>;
+  matchDetails: MatchResult[];
+}): CupMatchResult {
+  const { save, fixture, seed, userLineup, matchDetails } = params;
+  const localFixture: LocalFixture = {
+    id: fixture.id,
+    matchday: params.matchday,
+    homeId: fixture.homeId,
+    awayId: fixture.awayId,
+  };
+  const simulation = simulateLocalFixture({
+    fixture: localFixture,
+    userClubId: save.clubId,
+    userTactics: save.tactics,
+    userLineup,
+    seed,
+    playerClubs: save.playerClubs,
+    playerDevelopment: save.playerDevelopment,
+    injuries: save.injuries,
+    onMatchDetail: (match) => {
+      matchDetails.push(match);
+    },
+  });
+  return attachCupWinner(fixture, simulation.result, seed);
+}
+
+/** Record the results of a complete round and draw the next one. */
+function advanceCup(
+  cup: CupState,
+  roundIndex: number,
+  results: Record<string, CupMatchResult>,
+  careerSeed: string,
+): CupState {
+  const round = cup.rounds[roundIndex];
+  const winners = round.fixtures.map((fixture) => results[fixture.id].winnerId);
+  const totalRounds = ROUND_LABELS[cup.competition].length;
+  if (roundIndex === totalRounds - 1) {
+    const finalFixture = round.fixtures[0];
+    const winnerId = results[finalFixture.id].winnerId;
+    return {
+      ...cup,
+      results,
+      nextRound: totalRounds,
+      winnerId,
+      runnerUpId:
+        winnerId === finalFixture.homeId ? finalFixture.awayId : finalFixture.homeId,
+    };
+  }
+  const nextRound: CupRound = buildNextRound(
+    cup,
+    careerSeed,
+    roundIndex,
+    winners,
+  );
+  return {
+    ...cup,
+    results,
+    nextRound: roundIndex + 1,
+    rounds: [...cup.rounds, nextRound],
+  };
+}
+
 /**
  * Play the cup rounds scheduled on or before this league matchday.
  * Returns the save unchanged when no round is due.
@@ -307,12 +454,14 @@ function shootout(fixture: string, seed: string): CupPenalties {
 export function playCupRoundsForMatchday(
   save: LocalCareerSave,
   matchday: number,
+  options?: PlayCupRoundsOptions,
 ): LocalCareerSave {
   const cups = save.cups ?? [];
   if (cups.length === 0) return save;
-  const season = normalizeSeason(save.season);
+  const holdUserRound = options?.holdUserRound ?? false;
   let changed = false;
   let seasonStats = save.seasonStats;
+  const userLineup = userLineupForCups(save);
   const nextCups: CupState[] = [];
 
   for (const original of cups) {
@@ -325,84 +474,34 @@ export function playCupRoundsForMatchday(
     ) {
       const roundIndex = cup.nextRound;
       const round = cup.rounds[roundIndex];
-      const seed = `${save.careerSeed}:cup:s${season}:${cup.competition}:r${roundIndex}`;
+      const seed = cupRoundSeed(save, cup.competition, roundIndex);
       const results: Record<string, CupMatchResult> = { ...cup.results };
-      const userLineup = sanitizeLineupForClub({
-        clubId: save.clubId,
-        formation: save.tactics.formation,
-        lineup: save.lineup,
-        playerClubs: save.playerClubs,
-        discipline: save.discipline,
-        playerDevelopment: save.playerDevelopment,
-        injuries: save.injuries,
-      });
       const matchDetails: MatchResult[] = [];
+      let waitingForUser = false;
       for (const fixture of round.fixtures) {
-        const localFixture: LocalFixture = {
-          id: fixture.id,
-          matchday,
-          homeId: fixture.homeId,
-          awayId: fixture.awayId,
-        };
-        const simulation = simulateLocalFixture({
-          fixture: localFixture,
-          userClubId: save.clubId,
-          userTactics: save.tactics,
-          userLineup,
-          seed,
-          playerClubs: save.playerClubs,
-          playerDevelopment: save.playerDevelopment,
-          injuries: save.injuries,
-          onMatchDetail: (match) => {
-            matchDetails.push(match);
-          },
-        });
-        const homeGoals = simulation.result.homeGoals;
-        const awayGoals = simulation.result.awayGoals;
-        let winnerId: string;
-        let penalties: CupPenalties | undefined;
-        if (homeGoals !== awayGoals) {
-          winnerId = homeGoals > awayGoals ? fixture.homeId : fixture.awayId;
-        } else {
-          penalties = shootout(fixture.id, seed);
-          winnerId =
-            penalties.home > penalties.away ? fixture.homeId : fixture.awayId;
+        if (results[fixture.id]) continue;
+        const isUserFixture =
+          fixture.homeId === save.clubId || fixture.awayId === save.clubId;
+        if (isUserFixture && holdUserRound) {
+          waitingForUser = true;
+          continue;
         }
-        results[fixture.id] = {
-          ...simulation.result,
-          winnerId,
-          ...(penalties ? { penalties } : {}),
-        };
+        results[fixture.id] = simulateCupFixture({
+          save,
+          fixture,
+          matchday,
+          seed,
+          userLineup,
+          matchDetails,
+        });
+        changed = true;
       }
       seasonStats = accumulateMatchdayStats(seasonStats, matchDetails);
-      const winners = round.fixtures.map((fixture) => results[fixture.id].winnerId);
-      const totalRounds = ROUND_LABELS[cup.competition].length;
-      const isFinal = roundIndex === totalRounds - 1;
-      if (isFinal) {
-        const finalFixture = round.fixtures[0];
-        const winnerId = results[finalFixture.id].winnerId;
-        cup = {
-          ...cup,
-          results,
-          nextRound: totalRounds,
-          winnerId,
-          runnerUpId:
-            winnerId === finalFixture.homeId ? finalFixture.awayId : finalFixture.homeId,
-        };
-      } else {
-        const nextRound: CupRound = buildNextRound(
-          cup,
-          save.careerSeed,
-          roundIndex,
-          winners,
-        );
-        cup = {
-          ...cup,
-          results,
-          nextRound: roundIndex + 1,
-          rounds: [...cup.rounds, nextRound],
-        };
+      if (waitingForUser) {
+        cup = { ...cup, results };
+        break;
       }
+      cup = advanceCup(cup, roundIndex, results, save.careerSeed);
       changed = true;
     }
     nextCups.push(cup);
@@ -410,6 +509,188 @@ export function playCupRoundsForMatchday(
 
   if (!changed) return save;
   return { ...save, cups: nextCups, seasonStats };
+}
+
+export interface PendingCupMatch {
+  competition: CupCompetition;
+  cup: CupState;
+  roundIndex: number;
+  roundLabel: string;
+  fixture: CupFixture;
+  /** League matchday after which the round is played. */
+  scheduledAfter: number;
+}
+
+export interface UpcomingCupMatch extends PendingCupMatch {
+  /** True when the round is due and waits for the user's match. */
+  pending: boolean;
+}
+
+function cupOfSeason(
+  save: LocalCareerSave,
+  competition: CupCompetition,
+): CupState | undefined {
+  const season = normalizeSeason(save.season);
+  return (save.cups ?? []).find(
+    (cup) =>
+      cup.competition === competition && normalizeSeason(cup.season) === season,
+  );
+}
+
+function userFixtureOfRound(
+  cup: CupState,
+  roundIndex: number,
+  userClubId: string,
+): CupFixture | null {
+  const round = cup.rounds[roundIndex];
+  if (!round) return null;
+  const fixture = round.fixtures.find(
+    (item) =>
+      (item.homeId === userClubId || item.awayId === userClubId) &&
+      !cup.results[item.id],
+  );
+  return fixture ?? null;
+}
+
+function isRoundDue(
+  save: LocalCareerSave,
+  cup: CupState,
+  roundIndex: number,
+): boolean {
+  const scheduledAfter = CUP_SCHEDULE[cup.competition][roundIndex];
+  if (scheduledAfter === undefined) return false;
+  return save.matchday - 1 >= scheduledAfter;
+}
+
+/**
+ * User cup match whose round is due (the league matchday is already played)
+ * but that is still waiting to be played.
+ */
+export function getPendingUserCupMatch(
+  save: LocalCareerSave,
+  competition?: CupCompetition,
+): PendingCupMatch | null {
+  for (const competitionId of CUP_ORDER) {
+    if (competition && competitionId !== competition) continue;
+    const cup = cupOfSeason(save, competitionId);
+    if (!cup || cup.winnerId !== null) continue;
+    const roundIndex = cup.nextRound;
+    if (roundIndex >= cup.rounds.length) continue;
+    const fixture = userFixtureOfRound(cup, roundIndex, save.clubId);
+    if (!fixture || !isRoundDue(save, cup, roundIndex)) continue;
+    return {
+      competition: cup.competition,
+      cup,
+      roundIndex,
+      roundLabel: cup.rounds[roundIndex].label,
+      fixture,
+      scheduledAfter: CUP_SCHEDULE[cup.competition][roundIndex],
+    };
+  }
+  return null;
+}
+
+/** Next cup match of the user: the one to play now, or the next scheduled one. */
+export function getNextUserCupMatch(
+  save: LocalCareerSave,
+): UpcomingCupMatch | null {
+  const pending = getPendingUserCupMatch(save);
+  if (pending) return { ...pending, pending: true };
+  let best: UpcomingCupMatch | null = null;
+  for (const competition of CUP_ORDER) {
+    const cup = cupOfSeason(save, competition);
+    if (!cup || cup.winnerId !== null) continue;
+    const roundIndex = cup.nextRound;
+    if (roundIndex >= cup.rounds.length) continue;
+    const fixture = userFixtureOfRound(cup, roundIndex, save.clubId);
+    if (!fixture) continue;
+    const scheduledAfter = CUP_SCHEDULE[cup.competition][roundIndex];
+    if (scheduledAfter === undefined) continue;
+    const entry: UpcomingCupMatch = {
+      competition,
+      cup,
+      roundIndex,
+      roundLabel: cup.rounds[roundIndex].label,
+      fixture,
+      scheduledAfter,
+      pending: false,
+    };
+    if (!best || entry.scheduledAfter < best.scheduledAfter) best = entry;
+  }
+  return best;
+}
+
+function finishPendingCupRound(
+  save: LocalCareerSave,
+  competition: CupCompetition,
+  provided?: {
+    fixtureId: string;
+    userResult: StoredMatchResult;
+    matchDetail?: MatchResult | null;
+  },
+): LocalCareerSave {
+  const pending = getPendingUserCupMatch(save, competition);
+  if (!pending) return save;
+  const round = pending.cup.rounds[pending.roundIndex];
+  const seed = cupRoundSeed(save, pending.competition, pending.roundIndex);
+  const results: Record<string, CupMatchResult> = { ...pending.cup.results };
+  const matchDetails: MatchResult[] = [];
+  const userLineup = userLineupForCups(save);
+  for (const fixture of round.fixtures) {
+    if (results[fixture.id]) continue;
+    if (provided && fixture.id === provided.fixtureId) {
+      results[fixture.id] = attachCupWinner(fixture, provided.userResult, seed);
+      if (provided.matchDetail) matchDetails.push(provided.matchDetail);
+      continue;
+    }
+    results[fixture.id] = simulateCupFixture({
+      save,
+      fixture,
+      matchday: Math.max(1, save.matchday - 1),
+      seed,
+      userLineup,
+      matchDetails,
+    });
+  }
+  const cup = advanceCup(
+    pending.cup,
+    pending.roundIndex,
+    results,
+    save.careerSeed,
+  );
+  const seasonStats = accumulateMatchdayStats(save.seasonStats, matchDetails);
+  const season = normalizeSeason(save.season);
+  return {
+    ...save,
+    cups: (save.cups ?? []).map((item) =>
+      item.competition === cup.competition &&
+      normalizeSeason(item.season) === season
+        ? cup
+        : item,
+    ),
+    seasonStats,
+  };
+}
+
+/** Play the user's pending cup match without watching it. */
+export function playPendingUserCupMatch(
+  save: LocalCareerSave,
+  competition: CupCompetition,
+): LocalCareerSave {
+  return finishPendingCupRound(save, competition);
+}
+
+/** Record the result of the user's live cup match and close its round. */
+export function recordUserCupResult(
+  save: LocalCareerSave,
+  input: {
+    competition: CupCompetition;
+    fixtureId: string;
+    userResult: StoredMatchResult;
+    matchDetail?: MatchResult | null;
+  },
+): LocalCareerSave {
+  return finishPendingCupRound(save, input.competition, input);
 }
 
 function isCupState(value: unknown): value is CupState {
@@ -427,13 +708,25 @@ function isCupState(value: unknown): value is CupState {
 
 /**
  * Fill the cups field for older saves. When the field is missing, the cups of
- * the current season are created and the rounds already due are played.
+ * the current season are created and the rounds already due are played. Cups
+ * introduced later (for example the European cups in the first season) are
+ * added to existing saves and caught up.
  */
 export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
   const raw = (save as Partial<LocalCareerSave>).cups;
+  const season = normalizeSeason(save.season);
+  const catchUp = (base: LocalCareerSave): LocalCareerSave => {
+    let next = base;
+    const lastPlayed = Math.max(0, save.matchday - 1);
+    for (let matchday = 1; matchday <= lastPlayed; matchday += 1) {
+      next = playCupRoundsForMatchday(next, matchday);
+    }
+    return next;
+  };
   if (Array.isArray(raw)) {
     const cups = raw.filter(isCupState).map((cup) => ({
       ...cup,
+      season: normalizeSeason(cup.season ?? season),
       nextRound: Math.min(
         cup.rounds.length,
         Math.max(0, Math.floor(cup.nextRound)),
@@ -441,22 +734,30 @@ export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
       winnerId: typeof cup.winnerId === "string" ? cup.winnerId : null,
       runnerUpId: typeof cup.runnerUpId === "string" ? cup.runnerUpId : null,
     }));
-    return { ...save, cups };
+    const expected = createCupsForSeason({
+      season,
+      careerSeed: save.careerSeed,
+      history: save.seasonHistory,
+    });
+    const missing = expected.filter(
+      (cup) =>
+        !cups.some(
+          (existing) =>
+            existing.competition === cup.competition &&
+            existing.season === cup.season,
+        ),
+    );
+    if (missing.length === 0) return { ...save, cups };
+    return catchUp({ ...save, cups: [...cups, ...missing] });
   }
-  const season = normalizeSeason(save.season);
-  let next: LocalCareerSave = {
+  return catchUp({
     ...save,
     cups: createCupsForSeason({
       season,
       careerSeed: save.careerSeed,
       history: save.seasonHistory,
     }),
-  };
-  const lastPlayed = Math.max(0, save.matchday - 1);
-  for (let matchday = 1; matchday <= lastPlayed; matchday += 1) {
-    next = playCupRoundsForMatchday(next, matchday);
-  }
-  return next;
+  });
 }
 
 /** Winners of the cups of a season, in display order. */

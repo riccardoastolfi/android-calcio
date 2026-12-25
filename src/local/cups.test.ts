@@ -8,7 +8,10 @@ import {
   createCupsForSeason,
   CUP_SCHEDULE,
   ensureCupState,
+  getPendingUserCupMatch,
   playCupRoundsForMatchday,
+  playPendingUserCupMatch,
+  recordUserCupResult,
 } from "./cups";
 import {
   buildAutoLineup,
@@ -65,18 +68,33 @@ function matchWithPlayers(
 }
 
 describe("local cups", () => {
-  it("creates the Coppa Italia with a preliminary round of four ties", () => {
+  it("creates the Coppa Italia and the European cups in the first season", () => {
     const cups = createCupsForSeason({
       season: 1,
       careerSeed: "seed",
       history: [],
     });
-    expect(cups).toHaveLength(1);
+    expect(cups.map((cup) => cup.competition)).toEqual([
+      "coppa-italia",
+      "champions",
+      "europa",
+      "conference",
+    ]);
     const cup = cups[0];
     expect(cup.competition).toBe("coppa-italia");
     expect(cup.entrants).toHaveLength(20);
     expect(cup.rounds[0].fixtures).toHaveLength(4);
     expect(cup.nextRound).toBe(0);
+    // European qualifications follow the documented 2025/26 Serie A table.
+    const champions = cups.find((item) => item.competition === "champions")!;
+    const europa = cups.find((item) => item.competition === "europa")!;
+    const conference = cups.find((item) => item.competition === "conference")!;
+    for (const clubId of ["inter", "napoli", "roma", "como"]) {
+      expect(champions.entrants).toContain(clubId);
+    }
+    expect(europa.entrants).toContain("milan");
+    expect(europa.entrants).toContain("juventus");
+    expect(conference.entrants).toContain("atalanta");
   });
 
   it("plays every Coppa Italia round and crowns a winner", () => {
@@ -162,6 +180,86 @@ describe("local cups", () => {
     expect(cup).toBeDefined();
     expect(cup!.competition).toBe("coppa-italia");
     expect(cup!.nextRound).toBe(1);
+    expect(migrated.cups?.map((item) => item.competition)).toEqual([
+      "coppa-italia",
+      "champions",
+      "europa",
+      "conference",
+    ]);
+  });
+
+  it("adds the European cups to an older first-season save", () => {
+    const legacy = makeCareer("inter");
+    legacy.cups = legacy.cups?.filter((cup) => cup.competition === "coppa-italia");
+    legacy.matchday = 10;
+    const migrated = ensureCupState(legacy);
+    expect(migrated.cups?.map((cup) => cup.competition)).toEqual([
+      "coppa-italia",
+      "champions",
+      "europa",
+      "conference",
+    ]);
+  });
+
+  it("holds the user's cup match and completes the round after it is played", () => {
+    let save = makeCareer("inter");
+    // Preliminary round (matchday 8) does not involve Inter (seed 1).
+    save = playCupRoundsForMatchday(save, 8, { holdUserRound: true });
+    // Round of 16 (matchday 13) has Inter: the other fixtures are simulated.
+    save = playCupRoundsForMatchday(save, 13, { holdUserRound: true });
+    save = { ...save, matchday: 14 };
+    const pending = getPendingUserCupMatch(save, "coppa-italia");
+    expect(pending).not.toBeNull();
+    expect(pending!.roundIndex).toBe(1);
+    expect(
+      pending!.fixture.homeId === "inter" || pending!.fixture.awayId === "inter",
+    ).toBe(true);
+    const cupBefore = save.cups!.find((cup) => cup.competition === "coppa-italia")!;
+    expect(cupBefore.results[pending!.fixture.id]).toBeUndefined();
+    expect(Object.keys(cupBefore.results)).toHaveLength(4 + 7);
+    expect(cupBefore.nextRound).toBe(1);
+
+    const quick = playPendingUserCupMatch(save, "coppa-italia");
+    const cupAfter = quick.cups!.find((cup) => cup.competition === "coppa-italia")!;
+    expect(cupAfter.results[pending!.fixture.id]).toBeDefined();
+    expect(cupAfter.nextRound).toBe(2);
+    expect(getPendingUserCupMatch(quick, "coppa-italia")).toBeNull();
+  });
+
+  it("records a live cup result and decides draws on penalties", () => {
+    let save = makeCareer("inter");
+    save = playCupRoundsForMatchday(save, 8, { holdUserRound: true });
+    save = playCupRoundsForMatchday(save, 13, { holdUserRound: true });
+    save = { ...save, matchday: 14 };
+    const pending = getPendingUserCupMatch(save, "coppa-italia")!;
+    const done = recordUserCupResult(save, {
+      competition: "coppa-italia",
+      fixtureId: pending.fixture.id,
+      userResult: { homeGoals: 1, awayGoals: 1, scorers: [] },
+    });
+    const cup = done.cups!.find((item) => item.competition === "coppa-italia")!;
+    const result = cup.results[pending.fixture.id];
+    expect([pending.fixture.homeId, pending.fixture.awayId]).toContain(
+      result.winnerId,
+    );
+    expect(result.penalties).toBeDefined();
+    expect(cup.nextRound).toBe(2);
+  });
+
+  it("closes the pending cup rounds at the end of the season", () => {
+    let save = makeCareer("inter");
+    save = playCupRoundsForMatchday(save, 8, { holdUserRound: true });
+    save = playCupRoundsForMatchday(save, 13, { holdUserRound: true });
+    save = { ...save, matchday: 14 };
+    expect(getPendingUserCupMatch(save)).not.toBeNull();
+    const completed = playCupRoundsForMatchday(
+      save,
+      Number.MAX_SAFE_INTEGER,
+    );
+    expect(getPendingUserCupMatch(completed)).toBeNull();
+    const cup = completed.cups!.find((item) => item.competition === "coppa-italia")!;
+    expect(cup.winnerId).toBeTruthy();
+    expect(cup.nextRound).toBe(5);
   });
 });
 

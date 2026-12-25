@@ -7,6 +7,13 @@ import type {
 } from "../../engine";
 import { TRAINING_FOCUS_LABELS, type SeasonReport } from "../../local/development";
 import {
+  CUP_LABELS,
+  CUP_ORDER,
+  getNextUserCupMatch,
+  type CupCompetition,
+  type PendingCupMatch,
+} from "../../local/cups";
+import {
   getAiFormation,
   getClub,
   getPlayer,
@@ -52,6 +59,10 @@ interface MatchdayTabProps {
   onQuickSimulate: () => void;
   onStartNextSeason?: () => void;
   onExitToLanding: () => void;
+  /** Cup match of the user waiting to be played (live or quick). */
+  pendingCup?: PendingCupMatch | null;
+  onStartCupMatch?: (competition: CupCompetition) => void;
+  onQuickSimulateCup?: (competition: CupCompetition) => void;
 }
 
 const SITUATION_LABELS: Record<ShotSituation, string> = {
@@ -133,6 +144,9 @@ export default function MatchdayTab({
   onQuickSimulate,
   onStartNextSeason,
   onExitToLanding,
+  pendingCup = null,
+  onStartCupMatch,
+  onQuickSimulateCup,
 }: MatchdayTabProps) {
   if (save.matchday > totalMatchdays) {
     const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results);
@@ -148,12 +162,27 @@ export default function MatchdayTab({
       save.objective ??
       createSeasonObjective({ clubId: save.clubId, season: save.season ?? 1 });
     const verdict = evaluateSeasonObjective(objective, position);
+    const cupWinners = (save.cups ?? [])
+      .filter((cup) => cup.winnerId !== null)
+      .sort(
+        (a, b) =>
+          CUP_ORDER.indexOf(a.competition) - CUP_ORDER.indexOf(b.competition),
+      );
     return (
       <div className="space-y-2.5">
         {seasonReport && (
           <SeasonReportPanel
             report={seasonReport}
             onDismiss={onDismissSeasonReport}
+          />
+        )}
+        {pendingCup && (
+          <PendingCupPanel
+            pendingCup={pendingCup}
+            userClubId={save.clubId}
+            isSimulating={isSimulating}
+            onStartCupMatch={onStartCupMatch}
+            onQuickSimulateCup={onQuickSimulateCup}
           />
         )}
         <section className="cm-panel">
@@ -194,6 +223,17 @@ export default function MatchdayTab({
                   : "contratti sono scaduti"}
                 : ora i giocatori sono svincolati. Puoi tesserarli dalla sezione
                 Mercato della nuova stagione.
+              </p>
+            )}
+            {cupWinners.length > 0 && (
+              <p className="cm-note" style={{ margin: "8px auto 0", maxWidth: 520 }}>
+                Coppe:{" "}
+                {cupWinners
+                  .map(
+                    (cup) =>
+                      `${CUP_LABELS[cup.competition]} ${getClub(cup.winnerId ?? "")?.documented.name ?? cup.winnerId}`,
+                  )
+                  .join(" · ")}
               </p>
             )}
             <p className="cm-note" style={{ margin: "8px auto 0", maxWidth: 520 }}>
@@ -282,6 +322,51 @@ export default function MatchdayTab({
       : userFixture.homeId
     : null;
 
+  const seasonLabel = formatSeasonLabel(save.season ?? 1);
+  const userRow = userPosition > 0 ? standings[userPosition - 1] : undefined;
+  const userForm: ("V" | "N" | "P")[] = [];
+  for (const fixture of [...fixtures]
+    .filter(
+      (item) =>
+        item.matchday < save.matchday &&
+        (item.homeId === save.clubId || item.awayId === save.clubId) &&
+        save.results[item.id],
+    )
+    .sort((a, b) => a.matchday - b.matchday)
+    .slice(-5)) {
+    const result = save.results[fixture.id];
+    if (!result) continue;
+    const isHome = fixture.homeId === save.clubId;
+    const goalsFor = isHome ? result.homeGoals : result.awayGoals;
+    const goalsAgainst = isHome ? result.awayGoals : result.homeGoals;
+    userForm.push(
+      goalsFor > goalsAgainst ? "V" : goalsFor < goalsAgainst ? "P" : "N",
+    );
+  }
+  const topScorer = Object.entries(save.seasonStats ?? {})
+    .flatMap(([playerId, stats]) => {
+      if (stats.goals <= 0) return [];
+      const player = getPlayer(playerId);
+      if (!player || getPlayerClubId(player, save.playerClubs) !== save.clubId) {
+        return [];
+      }
+      return [{ name: getPlayerName(playerId) ?? playerId, goals: stats.goals }];
+    })
+    .sort((a, b) => b.goals - a.goals)[0];
+  const nextCup = getNextUserCupMatch(save);
+  const nextCupHome = nextCup ? getClub(nextCup.fixture.homeId) : undefined;
+  const nextCupAway = nextCup ? getClub(nextCup.fixture.awayId) : undefined;
+  const nextCupOpponent = nextCup
+    ? nextCup.fixture.homeId === save.clubId
+      ? nextCupAway
+      : nextCupHome
+    : undefined;
+  const trainingFocus = save.trainingFocus ?? "balanced";
+  const youthCount = save.youth?.length ?? 0;
+  const unavailableCount = suspendedPlayers.length + injuredPlayers.length;
+  const lastHomeClub = lastUserFixture ? getClub(lastUserFixture.homeId) : undefined;
+  const lastAwayClub = lastUserFixture ? getClub(lastUserFixture.awayId) : undefined;
+
   return (
     <div className="space-y-2.5">
       {seasonReport && (
@@ -290,6 +375,135 @@ export default function MatchdayTab({
           onDismiss={onDismissSeasonReport}
         />
       )}
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Quadro stagione{" "}
+          <small>
+            {getClub(save.clubId)?.documented.name ?? save.clubId} · Serie A{" "}
+            {seasonLabel}
+          </small>
+        </div>
+        <div className="cm-panel-body">
+          <div className="cm-scout-grid">
+            <HomeStat
+              label="Classifica"
+              value={seasonStarted && userRow ? `${userPosition}° posto` : "—"}
+              detail={
+                seasonStarted && userRow
+                  ? `${userRow.points} punti in ${userRow.played} ${
+                      userRow.played === 1 ? "partita" : "partite"
+                    }`
+                  : "Campionato da iniziare"
+              }
+            />
+            <HomeStat
+              label="Obiettivo"
+              value={`${objective.targetPosition}° posto`}
+              detail={objective.label}
+            />
+            <div className="cm-statcard">
+              <p className="cm-stat-label">Forma recente</p>
+              {userForm.length === 0 ? (
+                <p className="cm-stat-detail" style={{ marginTop: 3 }}>
+                  Nessuna partita giocata
+                </p>
+              ) : (
+                <span
+                  className="cm-form-chips"
+                  style={{ marginTop: 4 }}
+                  aria-label="Forma recente"
+                >
+                  {userForm.map((result, index) => (
+                    <span
+                      key={index}
+                      className={`cm-chip${
+                        result === "V"
+                          ? " cm-chip-gold"
+                          : result === "P"
+                            ? " cm-chip-red"
+                            : ""
+                      }`}
+                    >
+                      {result}
+                    </span>
+                  ))}
+                </span>
+              )}
+              <p className="cm-stat-detail">Ultime 5 di campionato</p>
+            </div>
+            <HomeStat
+              label="Ultima partita"
+              value={
+                lastUserFixture &&
+                lastUserResult &&
+                lastHomeClub &&
+                lastAwayClub
+                  ? `${lastHomeClub.documented.abbreviation} ${lastUserResult.homeGoals} - ${lastUserResult.awayGoals} ${lastAwayClub.documented.abbreviation}`
+                  : "—"
+              }
+              detail={
+                lastUserFixture && lastUserResult
+                  ? `Giornata ${lastMatchday} · ${
+                      lastUserFixture.homeId === save.clubId
+                        ? "in casa"
+                        : "in trasferta"
+                    }`
+                  : "Nessun risultato"
+              }
+              compact
+            />
+            <HomeStat
+              label="Prossimo turno di coppa"
+              value={nextCup ? nextCup.roundLabel : "—"}
+              detail={
+                nextCup && nextCupOpponent
+                  ? `${CUP_LABELS[nextCup.competition]} · ${
+                      nextCupOpponent.documented.name
+                    } (${
+                      nextCup.fixture.homeId === save.clubId
+                        ? "in casa"
+                        : "in trasferta"
+                    })${
+                      nextCup.pending
+                        ? " · da giocare"
+                        : ` · dopo la giornata ${nextCup.scheduledAfter}`
+                    }`
+                  : "Nessun turno in programma"
+              }
+              compact
+            />
+            <HomeStat
+              label="Capocannoniere"
+              value={topScorer?.name ?? "—"}
+              detail={
+                topScorer
+                  ? `${topScorer.goals} gol in stagione`
+                  : "Nessun gol finora"
+              }
+              compact
+            />
+            <HomeStat
+              label="Allenamento"
+              value={TRAINING_FOCUS_LABELS[trainingFocus]}
+              detail={`Primavera: ${youthCount} ragazzi`}
+              compact
+            />
+            <HomeStat
+              label="Indisponibili"
+              value={String(unavailableCount)}
+              detail={`${suspendedPlayers.length} squalificati · ${injuredPlayers.length} infortunati · ${warningPlayers.length} in diffida`}
+            />
+            <HomeStat
+              label="Budget trasferimenti"
+              value={formatEuro(save.transferBudget)}
+              detail="Disponibile sul mercato"
+              compact
+            />
+          </div>
+        </div>
+      </section>
+
       {userFixture && userHomeClub && userAwayClub && (
         <section className="cm-panel">
           <div className="cm-panel-head">
@@ -399,6 +613,16 @@ export default function MatchdayTab({
             )}
           </div>
         </section>
+      )}
+
+      {pendingCup && (
+        <PendingCupPanel
+          pendingCup={pendingCup}
+          userClubId={save.clubId}
+          isSimulating={isSimulating}
+          onStartCupMatch={onStartCupMatch}
+          onQuickSimulateCup={onQuickSimulateCup}
+        />
       )}
 
       {opponentId && (
@@ -1112,6 +1336,128 @@ function UserMatchRatings({
           homeId={fixture.homeId}
           awayId={fixture.awayId}
         />
+      </div>
+    </section>
+  );
+}
+
+function HomeStat({
+  label,
+  value,
+  detail,
+  compact = false,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  compact?: boolean;
+}) {
+  return (
+    <div className="cm-statcard">
+      <p className="cm-stat-label">{label}</p>
+      <p
+        className="cm-stat-value"
+        style={compact ? { fontSize: 13, overflowWrap: "anywhere" } : undefined}
+      >
+        {value}
+      </p>
+      <p className="cm-stat-detail">{detail}</p>
+    </div>
+  );
+}
+
+function PendingCupPanel({
+  pendingCup,
+  userClubId,
+  isSimulating,
+  onStartCupMatch,
+  onQuickSimulateCup,
+}: {
+  pendingCup: PendingCupMatch;
+  userClubId: string;
+  isSimulating: boolean;
+  onStartCupMatch?: (competition: CupCompetition) => void;
+  onQuickSimulateCup?: (competition: CupCompetition) => void;
+}) {
+  const home = getClub(pendingCup.fixture.homeId);
+  const away = getClub(pendingCup.fixture.awayId);
+  const userIsHome = pendingCup.fixture.homeId === userClubId;
+  return (
+    <section className="cm-panel">
+      <div className="cm-panel-head">
+        {CUP_LABELS[pendingCup.competition]} · {pendingCup.roundLabel}{" "}
+        <small>
+          Turno da giocare · dopo la giornata {pendingCup.scheduledAfter}
+        </small>
+      </div>
+      <div className="cm-panel-body">
+        <div className="flex items-center justify-center gap-3 sm:gap-6">
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+            {home && <ClubBadge club={home} size="lg" />}
+            <span
+              className="w-full truncate"
+              style={{ fontWeight: 700, fontSize: 14 }}
+            >
+              {home?.documented.name ?? pendingCup.fixture.homeId}
+            </span>
+          </div>
+          <span
+            style={{
+              fontSize: 20,
+              fontWeight: 800,
+              color: "var(--cm-yellow)",
+              textShadow: "0 1px 2px #000",
+            }}
+          >
+            VS
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+            {away && <ClubBadge club={away} size="lg" />}
+            <span
+              className="w-full truncate"
+              style={{ fontWeight: 700, fontSize: 14 }}
+            >
+              {away?.documented.name ?? pendingCup.fixture.awayId}
+            </span>
+          </div>
+        </div>
+        <p
+          className="cm-note"
+          style={{ textAlign: "center", margin: "8px 0 0" }}
+        >
+          {userIsHome ? "In casa" : "In trasferta"}
+          {home ? ` · ${home.documented.stadium}` : ""} · Partita secca: in
+          caso di parità si va ai rigori.
+        </p>
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => onStartCupMatch?.(pendingCup.competition)}
+            disabled={isSimulating}
+            className="cm-btn cm-btn-gold cm-kickoff-btn"
+            style={{ fontSize: 13, padding: "6px 16px" }}
+          >
+            {isSimulating ? "Preparazione in corso…" : "Fischio d'inizio"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onQuickSimulateCup?.(pendingCup.competition)}
+            disabled={isSimulating}
+            className="cm-btn cm-kickoff-btn"
+            style={{ fontSize: 13, padding: "6px 16px" }}
+          >
+            Simula senza guardare
+          </button>
+        </div>
+        <p
+          className="cm-note"
+          style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
+        >
+          Con «Fischio d'inizio» giochi il turno di{" "}
+          {CUP_LABELS[pendingCup.competition]} con la telecronaca scritta:
+          all'intervallo e al 60' puoi cambiare tattica e giocatori. Con
+          «Simula senza guardare» il risultato arriva subito.
+        </p>
       </div>
     </section>
   );
