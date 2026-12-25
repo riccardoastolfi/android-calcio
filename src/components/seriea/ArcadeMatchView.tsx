@@ -11,6 +11,7 @@ import {
   GOAL_Y_MIN,
   PITCH_LENGTH,
   PITCH_WIDTH,
+  SHOOT_FULL_CHARGE_SECONDS,
   arcadeDirectionLabel,
   buildArcadeMatchResult,
   startSecondHalf,
@@ -70,7 +71,9 @@ function snapshotHud(game: ArcadeGameState): HudState {
     goalKey: goal
       ? `${goal.minute}-${goal.team}-${goal.scorerName}-${goal.assistName ?? ""}`
       : null,
-    charge: Math.round(Math.min(1, game.shootCharge / 0.9) * 20),
+    charge: Math.round(
+      Math.min(1, game.shootCharge / SHOOT_FULL_CHARGE_SECONDS) * 20,
+    ),
   };
 }
 
@@ -690,8 +693,8 @@ export default function ArcadeMatchView({
 
       <p className="cm-arcade-help">
         Tastiera: frecce o WASD per muoverti, Maiusc per lo scatto, Z per il
-        passaggio, X (tieni premuto e rilascia) per il tiro, C per la scivolata,
-        P per la pausa. Con il pallone tra i piedi, muovi la levetta o le frecce
+        passaggio, X (tocca per un tiro rapido, tieni premuto e rilascia per
+        un tiro potente) per il tiro, C per la scivolata, P per la pausa. Con il pallone tra i piedi, muovi la levetta o le frecce
         mentre il pallone è in aria per curvarne la traiettoria.
       </p>
     </div>

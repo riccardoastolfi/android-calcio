@@ -35,6 +35,8 @@ export const GOAL_Y_MAX = PITCH_WIDTH / 2 + GOAL_HALF_WIDTH;
 export const ARENA_MARGIN = 4;
 /** Real seconds for one half. 45 match minutes are played in this time. */
 export const ARCADE_HALF_REAL_SECONDS = 90;
+/** Seconds of holding the shoot button for full power. */
+export const SHOOT_FULL_CHARGE_SECONDS = 0.6;
 
 export type ArcadeTeamIndex = 0 | 1;
 
@@ -455,6 +457,7 @@ function setupKickoff(game: ArcadeGameState, kickoffTeam: ArcadeTeamIndex): void
     taker.x = PITCH_LENGTH / 2 - attackDirection(game, kickoffTeam) * 1.5;
     taker.y = PITCH_WIDTH / 2 + (taker.slotX < 0.5 ? -1.5 : 1.5);
     giveBall(game, taker);
+    taker.aiCooldown = 0.45;
     game.controlledId =
       kickoffTeam === game.userTeam ? taker.id : null;
   }
@@ -553,7 +556,7 @@ function updateControlled(game: ArcadeGameState): void {
     return;
   }
   const currentDistance = dist(ball.x, ball.y, current.x, current.y);
-  if (desired.id !== current.id && bestDistance + 1.6 < currentDistance) {
+  if (desired.id !== current.id && bestDistance + 1.2 < currentDistance) {
     game.controlledId = desired.id;
   }
 }
@@ -674,14 +677,14 @@ function performPass(
       passer,
       passer.x + direction * 20,
       passer.y + (nextRandom(game) - 0.5) * 10,
-      18,
+      21,
     );
     return false;
   }
   const dx = target.x - passer.x;
   const dy = target.y - passer.y;
   const distance = Math.hypot(dx, dy);
-  const speed = clamp(16 + distance * 0.9, 18, 31);
+  const speed = clamp(18 + distance * 1.0, 21, 36);
   const flight = distance / Math.max(8, speed);
   const targetX = target.x + target.vx * flight * 0.75;
   const targetY = target.y + target.vy * flight * 0.75;
@@ -736,7 +739,7 @@ function performShot(
   const length = Math.hypot(dx, dy) || 1;
   dx /= length;
   dy /= length;
-  const speed = clamp(25 + 11 * clamp(power, 0, 1), 24, 37);
+  const speed = clamp(29 + 13 * clamp(power, 0, 1), 28, 44);
   releaseBall(game);
   ball.vx = dx * speed;
   ball.vy = dy * speed;
@@ -766,21 +769,21 @@ function aiCarrier(
   direction: 1 | -1,
 ): { vx: number; vy: number } {
   if (player.aiCooldown <= 0) {
-    player.aiCooldown = 0.28 + nextRandom(game) * 0.22;
+    player.aiCooldown = 0.22 + nextRandom(game) * 0.18;
     const goalX = direction > 0 ? PITCH_LENGTH : 0;
     const goalCenterY = PITCH_WIDTH / 2;
     const distanceToGoal = Math.hypot(goalX - player.x, goalCenterY - player.y);
     const nearestOpponent = nearestOpponentDistance(game, player);
     if (
-      distanceToGoal < 29 &&
-      Math.abs(player.y - goalCenterY) < 26 &&
-      nextRandom(game) < 0.3 + player.shot * 0.02
+      distanceToGoal < 32 &&
+      Math.abs(player.y - goalCenterY) < 30 &&
+      nextRandom(game) < 0.45 + player.shot * 0.02
     ) {
       const aimY = (player.y < goalCenterY ? 1 : -1) * (0.25 + nextRandom(game) * 0.5);
       performShot(game, player, aimY, 0.55 + nextRandom(game) * 0.45);
       return { vx: 0, vy: 0 };
     }
-    const passChance = nearestOpponent < 5.5 ? 0.82 : 0.3;
+    const passChance = nearestOpponent < 5.5 ? 0.82 : 0.36;
     if (nextRandom(game) < passChance) {
       const before = game.ball.ownerId;
       aiPass(game, player, false);
@@ -806,7 +809,7 @@ function aiCarrier(
   if (player.y < 8) targetY += 3;
   if (player.y > PITCH_WIDTH - 8) targetY -= 3;
   const length = Math.hypot(targetX, targetY) || 1;
-  const speed = player.speed * 1.24 * (0.88 + 0.12 * (player.stamina / 100));
+  const speed = player.speed * 1.34 * (0.88 + 0.12 * (player.stamina / 100));
   return {
     vx: (targetX / length) * speed,
     vy: (targetY / length) * speed,
@@ -831,7 +834,7 @@ function aiOutfield(
     const d = Math.hypot(dx, dy);
     if (d > 0.3) {
       const speed =
-        player.speed * 1.3 * (0.88 + 0.12 * (player.stamina / 100));
+        player.speed * 1.42 * (0.88 + 0.12 * (player.stamina / 100));
       return { vx: (dx / d) * speed, vy: (dy / d) * speed };
     }
   }
@@ -841,24 +844,24 @@ function aiOutfield(
   const loose = owner === null;
 
   const offsetX = clamp(
-    (ball.x - PITCH_LENGTH / 2) * (teamHasBall ? 0.42 : 0.46),
-    -24,
-    24,
+    (ball.x - PITCH_LENGTH / 2) * (teamHasBall ? 0.5 : 0.46),
+    -30,
+    28,
   );
   const offsetY = clamp((ball.y - PITCH_WIDTH / 2) * 0.32, -10, 10);
   let targetX = home.x + offsetX;
   let targetY = home.y + offsetY;
 
   if (teamHasBall) {
-    if (player.slotY > 0.55) targetX += direction * 7;
-    else if (player.slotY > 0.3) targetX += direction * 3;
+    if (player.slotY > 0.55) targetX += direction * 11;
+    else if (player.slotY > 0.3) targetX += direction * 5;
     targetY += (home.y - targetY) * 0.25;
   } else if (opponentHasBall) {
     targetX -= direction * (player.slotY > 0.6 ? 2 : 4);
   }
 
   if (isChaser && (opponentHasBall || loose)) {
-    const lead = loose ? 0.28 : 0.2;
+    const lead = loose ? 0.34 : 0.24;
     targetX = ball.x + ball.vx * lead;
     targetY = ball.y + ball.vy * lead;
   }
@@ -871,7 +874,7 @@ function aiOutfield(
   if (d < 0.4) return { vx: 0, vy: 0 };
   const sprint = d > 9 || (isChaser && (opponentHasBall || loose));
   const speed =
-    player.speed * (sprint ? 1.28 : 1) * (0.88 + 0.12 * (player.stamina / 100));
+    player.speed * (sprint ? 1.38 : 1) * (0.88 + 0.12 * (player.stamina / 100));
   return { vx: (dx / d) * speed, vy: (dy / d) * speed };
 }
 
@@ -897,7 +900,7 @@ function aiGoalkeeper(
   const dy = targetY - player.y;
   const d = Math.hypot(dx, dy);
   if (d < 0.2) return { vx: 0, vy: 0 };
-  const speed = Math.min(9, 6.2 + player.reflexes * 0.1);
+  const speed = Math.min(10, 6.8 + player.reflexes * 0.11);
   return { vx: (dx / d) * speed, vy: (dy / d) * speed };
 }
 
@@ -909,10 +912,10 @@ function startSlideTowards(
   const dx = targetX - player.x;
   const dy = targetY - player.y;
   const length = Math.hypot(dx, dy) || 1;
-  player.slideTimer = 0.42;
+  player.slideTimer = 0.36;
   player.slideDx = dx / length;
   player.slideDy = dy / length;
-  player.tackleCooldown = 0.95;
+  player.tackleCooldown = 0.7;
   player.slideAttempted = false;
 }
 
@@ -936,10 +939,10 @@ function startSlide(
     }
   }
   const length = Math.hypot(sx, sy) || 1;
-  player.slideTimer = 0.42;
+  player.slideTimer = 0.36;
   player.slideDx = sx / length;
   player.slideDy = sy / length;
-  player.tackleCooldown = 0.95;
+  player.tackleCooldown = 0.7;
   player.slideAttempted = false;
 }
 
@@ -1110,7 +1113,7 @@ function scoreGoal(game: ArcadeGameState, xLine: number): void {
     minute,
   };
   game.phase = "goal";
-  game.phaseTimer = 1.9;
+  game.phaseTimer = 1.3;
   game.kickoffTeam = scoringIndex === 0 ? 1 : 0;
   game.controlledId = null;
   game.shootCharge = 0;
@@ -1284,7 +1287,10 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
       } else if (input.shoot) {
         game.shootCharge = Math.min(1.25, game.shootCharge + dt);
       } else if (game.prevShootHeld && game.shootCharge > 0) {
-        const power = Math.min(1, 0.4 + (game.shootCharge / 0.9) * 0.6);
+        const power = Math.min(
+          1,
+          0.55 + (game.shootCharge / SHOOT_FULL_CHARGE_SECONDS) * 0.45,
+        );
         performShot(game, controlled, input.dy, power);
         game.shootCharge = 0;
       }
@@ -1336,7 +1342,7 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
           const sprint = input.sprint && player.stamina > 2;
           const speed =
             player.speed *
-            (sprint ? 1.36 : 1) *
+            (sprint ? 1.48 : 1.04) *
             (0.88 + 0.12 * (player.stamina / 100));
           wantX = move.x * speed;
           wantY = move.y * speed;
@@ -1359,7 +1365,7 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
         const sprint = input.sprint && player.stamina > 2;
         const speed =
           player.speed *
-          (sprint ? 1.36 : 1) *
+          (sprint ? 1.48 : 1.04) *
           (0.88 + 0.12 * (player.stamina / 100));
         wantX = move.x * speed;
         wantY = move.y * speed;
@@ -1370,11 +1376,11 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
       }
 
       if (player.slideTimer > 0 && !isControlled) {
-        wantX = player.slideDx * 15;
-        wantY = player.slideDy * 15;
+        wantX = player.slideDx * 17;
+        wantY = player.slideDy * 17;
       }
 
-      const acceleration = 46;
+      const acceleration = 72;
       const diffX = wantX - player.vx;
       const diffY = wantY - player.vy;
       const diffLength = Math.hypot(diffX, diffY);
@@ -1395,9 +1401,9 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
 
       const currentSpeed = Math.hypot(player.vx, player.vy);
       if (player.slideTimer > 0 || currentSpeed > player.speed * 1.15) {
-        player.stamina = Math.max(0, player.stamina - 2.4 * dt);
+        player.stamina = Math.max(0, player.stamina - 1.7 * dt);
       } else {
-        player.stamina = Math.min(100, player.stamina + 0.9 * dt);
+        player.stamina = Math.min(100, player.stamina + 1.5 * dt);
       }
     }
   }
@@ -1438,8 +1444,8 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
       }
       if (controlled !== null && defender.id === controlled.id) continue;
       if (dist(defender.x, defender.y, ballOwner.x, ballOwner.y) > 2.9) continue;
-      defender.tackleCooldown = 1.2 + nextRandom(game) * 1.0;
-      if (nextRandom(game) < 0.5) {
+      defender.tackleCooldown = 0.9 + nextRandom(game) * 0.7;
+      if (nextRandom(game) < 0.6) {
         startSlideTowards(defender, ballOwner.x, ballOwner.y);
         defender.slideAttempted = true;
         attemptTackle(game, defender, ballOwner);
@@ -1460,7 +1466,7 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
     const offset = 1.7 + Math.min(0.9, Math.hypot(owner.vx, owner.vy) * 0.04);
     const targetX = owner.x + (facingX / facingLength) * offset;
     const targetY = owner.y + (facingY / facingLength) * offset;
-    const k = Math.min(1, 22 * dt);
+    const k = Math.min(1, 28 * dt);
     game.ball.x += (targetX - game.ball.x) * k;
     game.ball.y += (targetY - game.ball.y) * k;
     game.ball.vx = owner.vx;
@@ -1468,22 +1474,22 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
     game.ball.timeSinceKick = 0;
   } else {
     if (game.ball.ownerId) releaseBall(game);
-    const friction = Math.exp(-0.8 * dt);
+    const friction = Math.exp(-0.55 * dt);
     game.ball.vx *= friction;
     game.ball.vy *= friction;
     const speed = Math.hypot(game.ball.vx, game.ball.vy);
     if (
       speed > 2 &&
       game.ball.lastTouchTeam === game.userTeam &&
-      game.ball.timeSinceKick < 0.6
+      game.ball.timeSinceKick < 0.65
     ) {
       // Aftertouch: steer the ball in flight with the movement stick.
       const move = normalizeInput(input.dx, input.dy);
       const perpX = -game.ball.vy / speed;
       const perpY = game.ball.vx / speed;
       const lateral = move.x * perpX + move.y * perpY;
-      game.ball.vx += perpX * lateral * 26 * dt;
-      game.ball.vy += perpY * lateral * 26 * dt;
+      game.ball.vx += perpX * lateral * 34 * dt;
+      game.ball.vy += perpY * lateral * 34 * dt;
     }
     game.ball.x += game.ball.vx * dt;
     game.ball.y += game.ball.vy * dt;
@@ -1531,7 +1537,7 @@ function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
             continue;
           }
           const d = dist(game.ball.x, game.ball.y, player.x, player.y);
-          if (d > 1.9 || d >= receiverDistance) continue;
+          if (d > 2.1 || d >= receiverDistance) continue;
           const shot = game.ball.shot;
           if (shot && shot.team === player.team && ballSpeed > 14) continue;
           if (shot && shot.team !== player.team && ballSpeed > 16) {

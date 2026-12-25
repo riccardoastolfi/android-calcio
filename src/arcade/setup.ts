@@ -28,7 +28,7 @@ function toArcadePlayer(
 ): ArcadePlayerSetup {
   const attributes = player.attributes;
   const pace = (attributes.pace + attributes.acceleration) / 2 / 20;
-  const baseSpeed = 7.0 + pace * 3.8 + (attributes.stamina - 10) * 0.03;
+  const baseSpeed = 8.0 + pace * 4.0 + (attributes.stamina - 10) * 0.03;
   const isGK = slot.role === "GK" || player.role === "GK";
   return {
     id: player.id,
@@ -37,7 +37,7 @@ function toArcadePlayer(
     isGK,
     slotX: slot.x,
     slotY: slot.y,
-    speed: clamp(baseSpeed, 6.6, 11.6),
+    speed: clamp(baseSpeed, 7.6, 13.0),
     shot: attributes.finishing,
     pass: attributes.passing,
     tackle: attributes.tackling,

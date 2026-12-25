@@ -159,7 +159,7 @@ describe("arcade engine", () => {
     expect(goal?.minute).toBe(1);
 
     // After the goal pause the conceding team kicks off again.
-    run(game, EMPTY_ARCADE_INPUT, 2.2);
+    run(game, EMPTY_ARCADE_INPUT, 1.4);
     expect(game.phase).toBe("playing");
     expect(game.kickoffTeam).toBe(1);
     expect(game.ball.ownerTeam).toBe(1);
