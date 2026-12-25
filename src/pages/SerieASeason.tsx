@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -25,6 +25,13 @@ import {
   type SimTeamInput,
   type Tactics,
 } from "../engine";
+import {
+  createArcadeGame,
+  type ArcadeGameState,
+  type ArcadeMatchSetup,
+} from "../arcade/arcadeEngine";
+import { createArcadeSetup } from "../arcade/setup";
+import ArcadeMatchView from "../components/seriea/ArcadeMatchView";
 import CareerLanding from "../components/seriea/CareerLanding";
 import ClubBadge from "../components/seriea/ClubBadge";
 import CupsTab from "../components/seriea/CupsTab";
@@ -37,6 +44,7 @@ import TacticsTab from "../components/seriea/TacticsTab";
 import TextSizeControl from "../components/seriea/TextSizeControl";
 import {
   buildAutoLineup,
+  buildTeamForMatch,
   createUserMatchSession,
   DATASET_MANIFEST,
   getClub,
@@ -125,6 +133,20 @@ interface LiveMatchState {
   resultNote?: string | null;
 }
 
+interface ArcadeMatchState {
+  setup: ArcadeMatchSetup;
+  fixture: LocalFixture;
+  kind: "league" | "cup";
+  matchday: number;
+  cupCompetition?: CupCompetition;
+  otherResults: Record<string, StoredMatchResult>;
+  otherMatches: MatchResult[];
+  homeInput: SimTeamInput;
+  awayInput: SimTeamInput;
+  userClubId: string;
+  finished: boolean;
+}
+
 function formatSaveTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
@@ -207,6 +229,15 @@ export default function SerieASeason() {
     at: new Date().toISOString(),
   }));
   const [exitConfirm, setExitConfirm] = useState(false);
+  const [arcadeMatch, setArcadeMatch] = useState<ArcadeMatchState | null>(null);
+  const arcadeGameRef = useRef<ArcadeGameState | null>(null);
+  const arcadeFinishedRef = useRef(false);
+
+  const clearArcade = () => {
+    arcadeGameRef.current = null;
+    arcadeFinishedRef.current = false;
+    setArcadeMatch(null);
+  };
 
   const fixtures = useMemo(() => buildRoundRobinFixtures(SERIE_A_CLUB_IDS), []);
   const totalMatchdays = useMemo(() => totalMatchdaysOf(fixtures), [fixtures]);
@@ -217,14 +248,16 @@ export default function SerieASeason() {
   }, [saves]);
 
   useEffect(() => {
-    if (!liveMatch || liveMatch.phase === "full-time") return;
+    const liveActive = liveMatch !== null && liveMatch.phase !== "full-time";
+    const arcadeActive = arcadeMatch !== null && !arcadeMatch.finished;
+    if (!liveActive && !arcadeActive) return;
     const handler = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [liveMatch]);
+  }, [liveMatch, arcadeMatch]);
 
   const activeSave = activeSaveId
     ? saves.find((save) => save.id === activeSaveId) ?? null
@@ -270,6 +303,7 @@ export default function SerieASeason() {
     setSaves((previous) => [newSave, ...previous]);
     setLastSimulation(null);
     setLiveMatch(null);
+    clearArcade();
     setSeasonReport(null);
     setActiveSaveId(newSave.id);
     setTab("squad");
@@ -323,13 +357,259 @@ export default function SerieASeason() {
       setActiveSaveId(null);
       setLastSimulation(null);
       setLiveMatch(null);
+      clearArcade();
       setSeasonReport(null);
     }
   };
 
+  const lineupsMatch = (
+    lineup: Record<string, string>,
+    current: LocalCareerSave,
+  ) =>
+    Object.keys(lineup).length === Object.keys(current.lineup).length &&
+    Object.keys(lineup).every((slotId) => lineup[slotId] === current.lineup[slotId]);
+
+  const ensureUsableLineup = (current: LocalCareerSave): Record<string, string> => {
+    const usableLineup = sanitizeLineupForClub({
+      clubId: current.clubId,
+      formation: current.tactics.formation,
+      lineup: current.lineup,
+      playerClubs: current.playerClubs,
+      discipline: current.discipline,
+      playerDevelopment: current.playerDevelopment,
+      injuries: current.injuries,
+    });
+    if (!lineupsMatch(usableLineup, current)) {
+      updateActiveSave({ lineup: usableLineup });
+    }
+    return usableLineup;
+  };
+
+  const startArcadeSession = (params: {
+    current: LocalCareerSave;
+    fixture: LocalFixture;
+    usableLineup: Record<string, string>;
+    kind: "league" | "cup";
+    matchday: number;
+    seed: string;
+    otherResults: Record<string, StoredMatchResult>;
+    otherMatches: MatchResult[];
+    cupCompetition?: CupCompetition;
+    cupRoundLabel?: string;
+  }) => {
+    const { current, fixture } = params;
+    const homeIsUser = fixture.homeId === current.clubId;
+    const homeInput = buildTeamForMatch({
+      clubId: fixture.homeId,
+      playerClubs: current.playerClubs,
+      discipline: current.discipline,
+      injuries: current.injuries,
+      playerDevelopment: current.playerDevelopment,
+      ...(homeIsUser
+        ? { tactics: current.tactics, lineup: params.usableLineup }
+        : {}),
+    });
+    const awayInput = buildTeamForMatch({
+      clubId: fixture.awayId,
+      playerClubs: current.playerClubs,
+      discipline: current.discipline,
+      injuries: current.injuries,
+      playerDevelopment: current.playerDevelopment,
+      ...(!homeIsUser
+        ? { tactics: current.tactics, lineup: params.usableLineup }
+        : {}),
+    });
+    const homeClub = getClub(fixture.homeId);
+    const awayClub = getClub(fixture.awayId);
+    if (!homeClub || !awayClub) {
+      throw new Error("Club della partita non trovato");
+    }
+    const setup = createArcadeSetup({
+      fixtureId: fixture.id,
+      homeInput,
+      awayInput,
+      homeClub,
+      awayClub,
+      userTeamId: current.clubId,
+      seed: params.seed,
+      seasonLabel: formatSeasonLabel(current.season ?? 1),
+      ...(params.cupRoundLabel ? { stageLabel: params.cupRoundLabel } : {}),
+      matchday: params.matchday,
+      totalMatchdays,
+    });
+    arcadeGameRef.current = createArcadeGame(setup);
+    arcadeFinishedRef.current = false;
+    setArcadeMatch({
+      setup,
+      fixture,
+      kind: params.kind,
+      matchday: params.matchday,
+      ...(params.cupCompetition
+        ? { cupCompetition: params.cupCompetition }
+        : {}),
+      otherResults: params.otherResults,
+      otherMatches: params.otherMatches,
+      homeInput,
+      awayInput,
+      userClubId: current.clubId,
+      finished: false,
+    });
+    setTab("matchday");
+  };
+
+  const handlePlayArcadeMatch = () => {
+    const current = activeSave;
+    if (
+      !current ||
+      isSimulating ||
+      liveMatch ||
+      arcadeMatch ||
+      current.matchday > totalMatchdays
+    ) {
+      return;
+    }
+    setIsSimulating(true);
+    try {
+      const userFixture = fixturesForMatchday(fixtures, current.matchday).find(
+        (fixture) =>
+          fixture.homeId === current.clubId || fixture.awayId === current.clubId,
+      );
+      if (!userFixture) {
+        throw new Error("Fixture della squadra non trovata");
+      }
+      const usableLineup = ensureUsableLineup(current);
+      const otherMatches: MatchResult[] = [];
+      const seed = `${current.careerSeed}:s${current.season ?? 1}`;
+      const otherResults = simulateOtherMatchdayFixtures({
+        fixtures,
+        matchday: current.matchday,
+        userClubId: current.clubId,
+        userTactics: current.tactics,
+        userLineup: usableLineup,
+        seed,
+        playerClubs: current.playerClubs,
+        discipline: current.discipline,
+        injuries: current.injuries,
+        playerDevelopment: current.playerDevelopment,
+        onMatchDetail: (match: MatchResult) => {
+          otherMatches.push(match);
+        },
+        excludeFixtureId: userFixture.id,
+      });
+      startArcadeSession({
+        current,
+        fixture: userFixture,
+        usableLineup,
+        kind: "league",
+        matchday: current.matchday,
+        seed,
+        otherResults,
+        otherMatches,
+      });
+    } catch (error) {
+      console.error("[serie-a] Arcade match start failed:", error);
+      alert("Impossibile avviare la partita. Riprova.");
+    } finally {
+      setIsSimulating(false);
+    }
+  };
+
+  const handlePlayArcadeCup = (competition: CupCompetition) => {
+    const current = activeSave;
+    if (!current || isSimulating || liveMatch || arcadeMatch) return;
+    const pending = getPendingUserCupMatch(current, competition);
+    if (!pending) return;
+    setIsSimulating(true);
+    try {
+      const usableLineup = ensureUsableLineup(current);
+      const matchday = Math.max(1, current.matchday - 1);
+      const fixture: LocalFixture = {
+        id: pending.fixture.id,
+        matchday,
+        homeId: pending.fixture.homeId,
+        awayId: pending.fixture.awayId,
+      };
+      const seed = cupRoundSeed(
+        { careerSeed: current.careerSeed, season: current.season ?? 1 },
+        competition,
+        pending.roundIndex,
+      );
+      startArcadeSession({
+        current,
+        fixture,
+        usableLineup,
+        kind: "cup",
+        matchday,
+        seed,
+        otherResults: {},
+        otherMatches: [],
+        cupCompetition: competition,
+        cupRoundLabel: `${CUP_LABELS[competition]} · ${pending.roundLabel}`,
+      });
+    } catch (error) {
+      console.error("[serie-a] Arcade cup start failed:", error);
+      alert("Impossibile avviare la partita. Riprova.");
+    } finally {
+      setIsSimulating(false);
+    }
+  };
+
+  const handleArcadeFinish = (result: MatchResult) => {
+    const current = arcadeMatch;
+    if (!current || arcadeFinishedRef.current || !activeSaveId) return;
+    arcadeFinishedRef.current = true;
+    const userStored = storedResultFromMatch(
+      result,
+      current.homeInput,
+      current.awayInput,
+      true,
+    );
+    if (current.kind === "cup" && current.cupCompetition) {
+      const competition = current.cupCompetition;
+      const fixtureId = current.fixture.id;
+      setSaves((previous) =>
+        previous.map((save) =>
+          save.id === activeSaveId
+            ? recordUserCupResult(save, {
+                competition,
+                fixtureId,
+                userResult: userStored,
+                matchDetail: result,
+              })
+            : save,
+        ),
+      );
+    } else {
+      const { matchday, fixture, otherResults, otherMatches } = current;
+      setSaves((previous) =>
+        previous.map((save) =>
+          save.id === activeSaveId
+            ? finalizeMatchdaySave(save, {
+                matchday,
+                results: {
+                  ...otherResults,
+                  [fixture.id]: userStored,
+                },
+                matches: [...otherMatches, result],
+                totalMatchdays,
+              })
+            : save,
+        ),
+      );
+      setLastSimulation({ matchday, detail: result });
+    }
+    setArcadeMatch((previous) =>
+      previous ? { ...previous, finished: true } : previous,
+    );
+  };
+
+  const handleArcadeClose = () => {
+    clearArcade();
+  };
+
   const handleSimulate = () => {
     const current = activeSave;
-    if (!current || isSimulating || liveMatch || current.matchday > totalMatchdays) return;
+    if (!current || isSimulating || liveMatch || arcadeMatch || current.matchday > totalMatchdays) return;
     setIsSimulating(true);
     try {
       const userFixture = fixturesForMatchday(fixtures, current.matchday).find(
@@ -404,7 +684,7 @@ export default function SerieASeason() {
 
   const handleStartCupMatch = (competition: CupCompetition) => {
     const current = activeSave;
-    if (!current || isSimulating || liveMatch) return;
+    if (!current || isSimulating || liveMatch || arcadeMatch) return;
     const pending = getPendingUserCupMatch(current, competition);
     if (!pending) return;
     setIsSimulating(true);
@@ -481,7 +761,7 @@ export default function SerieASeason() {
 
   const handleQuickSimulateCup = (competition: CupCompetition) => {
     const current = activeSave;
-    if (!current || isSimulating || liveMatch) return;
+    if (!current || isSimulating || liveMatch || arcadeMatch) return;
     if (!getPendingUserCupMatch(current, competition)) return;
     setIsSimulating(true);
     try {
@@ -516,7 +796,7 @@ export default function SerieASeason() {
 
   const handleQuickSimulate = () => {
     const current = activeSave;
-    if (!current || isSimulating || liveMatch || current.matchday > totalMatchdays) return;
+    if (!current || isSimulating || liveMatch || arcadeMatch || current.matchday > totalMatchdays) return;
     setIsSimulating(true);
     try {
       const usableLineup = sanitizeLineupForClub({
@@ -723,6 +1003,7 @@ export default function SerieASeason() {
     replaceActiveSave(next);
     setLastSimulation(null);
     setLiveMatch(null);
+    clearArcade();
     setSeasonReport(report);
     setTab("matchday");
   };
@@ -737,6 +1018,7 @@ export default function SerieASeason() {
           setActiveSaveId(saveId);
           setLastSimulation(null);
           setLiveMatch(null);
+          clearArcade();
           setSeasonReport(null);
           setTab("matchday");
         }}
@@ -750,12 +1032,15 @@ export default function SerieASeason() {
     setActiveSaveId(null);
     setLastSimulation(null);
     setLiveMatch(null);
+    clearArcade();
     setSeasonReport(null);
     setExitConfirm(false);
   };
 
   const requestBackToCareers = () => {
-    if (liveMatch && liveMatch.phase !== "full-time") {
+    const liveActive = liveMatch !== null && liveMatch.phase !== "full-time";
+    const arcadeActive = arcadeMatch !== null && !arcadeMatch.finished;
+    if (liveActive || arcadeActive) {
       setExitConfirm(true);
       return;
     }
@@ -884,7 +1169,10 @@ export default function SerieASeason() {
               <button
                 key={tabItem.id}
                 type="button"
-                onClick={() => setTab(tabItem.id)}
+                onClick={() => {
+                  if (arcadeMatch && !arcadeMatch.finished) return;
+                  setTab(tabItem.id);
+                }}
                 aria-current={active ? "page" : undefined}
                 className={`cm-menubar-btn${active ? " is-active" : ""}`}
               >
@@ -905,7 +1193,10 @@ export default function SerieASeason() {
               <button
                 key={tabItem.id}
                 type="button"
-                onClick={() => setTab(tabItem.id)}
+                onClick={() => {
+                  if (arcadeMatch && !arcadeMatch.finished) return;
+                  setTab(tabItem.id);
+                }}
                 aria-current={active ? "page" : undefined}
                 className={`cm-sidebar-item${active ? " is-active" : ""}`}
               >
@@ -964,7 +1255,16 @@ export default function SerieASeason() {
           )}
 
           {tab === "matchday" &&
-            (liveMatch ? (
+            (arcadeMatch && arcadeGameRef.current ? (
+              <ArcadeMatchView
+                key={`arcade-${arcadeMatch.fixture.id}`}
+                game={arcadeGameRef.current}
+                setup={arcadeMatch.setup}
+                finished={arcadeMatch.finished}
+                onFinish={handleArcadeFinish}
+                onClose={handleArcadeClose}
+              />
+            ) : liveMatch ? (
               <LiveMatchView
                 key={`${liveMatch.kind}-${liveMatch.matchday}-${liveMatch.phase}`}
                 matchKey={liveMatch.session}
@@ -1004,6 +1304,8 @@ export default function SerieASeason() {
                 onStartNextSeason={handleStartNextSeason}
                 onExitToLanding={requestBackToCareers}
                 pendingCup={pendingCup}
+                onPlayArcadeMatch={handlePlayArcadeMatch}
+                onPlayArcadeCup={handlePlayArcadeCup}
                 onStartCupMatch={handleStartCupMatch}
                 onQuickSimulateCup={handleQuickSimulateCup}
               />
@@ -1016,6 +1318,7 @@ export default function SerieASeason() {
               season={activeSave.season ?? 1}
               pendingCup={pendingCup}
               isSimulating={isSimulating}
+              onPlayArcadeCup={handlePlayArcadeCup}
               onStartCupMatch={handleStartCupMatch}
               onQuickSimulateCup={handleQuickSimulateCup}
             />

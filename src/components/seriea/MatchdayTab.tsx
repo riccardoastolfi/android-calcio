@@ -59,8 +59,12 @@ interface MatchdayTabProps {
   onQuickSimulate: () => void;
   onStartNextSeason?: () => void;
   onExitToLanding: () => void;
-  /** Cup match of the user waiting to be played (live or quick). */
+  /** Cup match of the user waiting to be played (arcade, live or quick). */
   pendingCup?: PendingCupMatch | null;
+  /** Play the league match in the top-down arcade view. */
+  onPlayArcadeMatch?: () => void;
+  /** Play a cup tie in the top-down arcade view. */
+  onPlayArcadeCup?: (competition: CupCompetition) => void;
   onStartCupMatch?: (competition: CupCompetition) => void;
   onQuickSimulateCup?: (competition: CupCompetition) => void;
 }
@@ -145,6 +149,8 @@ export default function MatchdayTab({
   onStartNextSeason,
   onExitToLanding,
   pendingCup = null,
+  onPlayArcadeMatch,
+  onPlayArcadeCup,
   onStartCupMatch,
   onQuickSimulateCup,
 }: MatchdayTabProps) {
@@ -183,6 +189,7 @@ export default function MatchdayTab({
             isSimulating={isSimulating}
             onStartCupMatch={onStartCupMatch}
             onQuickSimulateCup={onQuickSimulateCup}
+            onPlayArcadeCup={onPlayArcadeCup}
           />
         )}
         <section className="cm-panel">
@@ -553,12 +560,21 @@ export default function MatchdayTab({
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
-                onClick={onSimulate}
+                onClick={() => onPlayArcadeMatch?.()}
                 disabled={isSimulating}
                 className="cm-btn cm-btn-gold cm-kickoff-btn"
                 style={{ fontSize: 13, padding: "6px 16px" }}
               >
-                {isSimulating ? "Preparazione in corso…" : "Fischio d'inizio"}
+                {isSimulating ? "Preparazione in corso…" : "Gioca la partita"}
+              </button>
+              <button
+                type="button"
+                onClick={onSimulate}
+                disabled={isSimulating}
+                className="cm-btn cm-kickoff-btn"
+                style={{ fontSize: 13, padding: "6px 16px" }}
+              >
+                Telecronaca
               </button>
               <button
                 type="button"
@@ -574,10 +590,13 @@ export default function MatchdayTab({
               className="cm-note"
               style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
             >
-              Con «Fischio d'inizio» giochi la partita con la telecronaca
-              scritta: all'intervallo e al 60' puoi cambiare tattica e
-              giocatori. Con «Simula senza guardare» il risultato arriva subito.
-              Le altre 9 partite vengono simulate insieme alla tua.
+              Con «Gioca la partita» controlli tu i giocatori in campo, vista
+              dall'alto: frecce o levetta per muoverti, Z per il passaggio, X
+              per il tiro, C per la scivolata. Con «Telecronaca» giochi la
+              partita con la telecronaca scritta: all'intervallo e al 60' puoi
+              cambiare tattica e giocatori. Con «Simula senza guardare» il
+              risultato arriva subito. Le altre 9 partite vengono simulate
+              insieme alla tua.
             </p>
             {(suspendedPlayers.length > 0 || injuredPlayers.length > 0) && (
               <div
@@ -622,6 +641,7 @@ export default function MatchdayTab({
           isSimulating={isSimulating}
           onStartCupMatch={onStartCupMatch}
           onQuickSimulateCup={onQuickSimulateCup}
+          onPlayArcadeCup={onPlayArcadeCup}
         />
       )}
 
@@ -1372,12 +1392,14 @@ function PendingCupPanel({
   isSimulating,
   onStartCupMatch,
   onQuickSimulateCup,
+  onPlayArcadeCup,
 }: {
   pendingCup: PendingCupMatch;
   userClubId: string;
   isSimulating: boolean;
   onStartCupMatch?: (competition: CupCompetition) => void;
   onQuickSimulateCup?: (competition: CupCompetition) => void;
+  onPlayArcadeCup?: (competition: CupCompetition) => void;
 }) {
   const home = getClub(pendingCup.fixture.homeId);
   const away = getClub(pendingCup.fixture.awayId);
@@ -1432,12 +1454,21 @@ function PendingCupPanel({
         <div className="mt-3 flex flex-wrap justify-center gap-2">
           <button
             type="button"
-            onClick={() => onStartCupMatch?.(pendingCup.competition)}
+            onClick={() => onPlayArcadeCup?.(pendingCup.competition)}
             disabled={isSimulating}
             className="cm-btn cm-btn-gold cm-kickoff-btn"
             style={{ fontSize: 13, padding: "6px 16px" }}
           >
-            {isSimulating ? "Preparazione in corso…" : "Fischio d'inizio"}
+            {isSimulating ? "Preparazione in corso…" : "Gioca la partita"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onStartCupMatch?.(pendingCup.competition)}
+            disabled={isSimulating}
+            className="cm-btn cm-kickoff-btn"
+            style={{ fontSize: 13, padding: "6px 16px" }}
+          >
+            Telecronaca
           </button>
           <button
             type="button"
@@ -1453,10 +1484,11 @@ function PendingCupPanel({
           className="cm-note"
           style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
         >
-          Con «Fischio d'inizio» giochi il turno di{" "}
-          {CUP_LABELS[pendingCup.competition]} con la telecronaca scritta:
-          all'intervallo e al 60' puoi cambiare tattica e giocatori. Con
-          «Simula senza guardare» il risultato arriva subito.
+          Con «Gioca la partita» giochi il turno di{" "}
+          {CUP_LABELS[pendingCup.competition]} in campo, vista dall'alto. Con
+          «Telecronaca» lo segui con la telecronaca scritta: all'intervallo e al
+          60' puoi cambiare tattica e giocatori. Con «Simula senza guardare» il
+          risultato arriva subito.
         </p>
       </div>
     </section>

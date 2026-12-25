@@ -17,6 +17,7 @@ interface CupsTabProps {
   season?: number;
   pendingCup?: PendingCupMatch | null;
   isSimulating?: boolean;
+  onPlayArcadeCup?: (competition: CupCompetition) => void;
   onStartCupMatch?: (competition: CupCompetition) => void;
   onQuickSimulateCup?: (competition: CupCompetition) => void;
 }
@@ -27,6 +28,7 @@ export default function CupsTab({
   season = 1,
   pendingCup = null,
   isSimulating = false,
+  onPlayArcadeCup,
   onStartCupMatch,
   onQuickSimulateCup,
 }: CupsTabProps) {
@@ -77,6 +79,7 @@ export default function CupsTab({
               : null
           }
           isSimulating={isSimulating}
+          onPlayArcadeCup={onPlayArcadeCup}
           onStartCupMatch={onStartCupMatch}
           onQuickSimulateCup={onQuickSimulateCup}
         />
@@ -90,6 +93,7 @@ function CupPanel({
   userClubId,
   pendingCup,
   isSimulating,
+  onPlayArcadeCup,
   onStartCupMatch,
   onQuickSimulateCup,
 }: {
@@ -97,6 +101,7 @@ function CupPanel({
   userClubId: string;
   pendingCup: PendingCupMatch | null;
   isSimulating: boolean;
+  onPlayArcadeCup?: (competition: CupCompetition) => void;
   onStartCupMatch?: (competition: CupCompetition) => void;
   onQuickSimulateCup?: (competition: CupCompetition) => void;
 }) {
@@ -150,9 +155,17 @@ function CupPanel({
                 type="button"
                 className="cm-btn cm-btn-gold cm-btn-sm"
                 disabled={isSimulating}
+                onClick={() => onPlayArcadeCup?.(cup.competition)}
+              >
+                Gioca la partita
+              </button>
+              <button
+                type="button"
+                className="cm-btn cm-btn-sm"
+                disabled={isSimulating}
                 onClick={() => onStartCupMatch?.(cup.competition)}
               >
-                Fischio d'inizio
+                Telecronaca
               </button>
               <button
                 type="button"
@@ -163,7 +176,8 @@ function CupPanel({
                 Simula senza guardare
               </button>
               <span className="cm-note" style={{ margin: 0 }}>
-                La partita si gioca con la telecronaca scritta.
+                «Gioca la partita»: vista dall'alto, controlli tu. «Telecronaca»:
+                partita scritta. «Simula»: risultato subito.
               </span>
             </div>
           </div>
