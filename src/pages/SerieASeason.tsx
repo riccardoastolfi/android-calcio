@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Award,
+  Briefcase,
   ClipboardList,
   Play,
   Trophy,
@@ -33,6 +34,7 @@ import {
 import { createArcadeSetup } from "../arcade/setup";
 import ArcadeMatchView from "../components/seriea/ArcadeMatchView";
 import CareerLanding from "../components/seriea/CareerLanding";
+import CareerTab from "../components/seriea/CareerTab";
 import ClubBadge from "../components/seriea/ClubBadge";
 import CupsTab from "../components/seriea/CupsTab";
 import LiveMatchView from "../components/seriea/LiveMatchView";
@@ -100,7 +102,18 @@ import {
   loadLocalCareers,
   saveLocalCareers,
   type LocalCareerSave,
+  type PressAnswer,
+  type TrainingIntensity,
 } from "../local/storage";
+import {
+  acceptManagerOffer,
+  applyMoraleResult,
+  applyPressAnswer,
+  applyWeeklyTraining,
+  declineManagerOffers,
+  moraleOf,
+  normalizeTrainingIntensity,
+} from "../local/careerExtras";
 import {
   createTransferStateForCareer,
   expireUserContracts,
@@ -109,7 +122,14 @@ import {
 } from "../local/transfers";
 import "../seriea-cm.css";
 
-type CareerTab = "matchday" | "squad" | "tactics" | "market" | "cups" | "standings";
+type CareerTab =
+  | "matchday"
+  | "squad"
+  | "tactics"
+  | "market"
+  | "cups"
+  | "standings"
+  | "career";
 
 interface LiveMatchState {
   session: MatchSession;
@@ -181,6 +201,19 @@ function finalizeMatchdaySave(
     seasonStats: accumulateMatchdayStats(save.seasonStats, input.matches),
     updatedAt: new Date().toISOString(),
   };
+  const userMatch = input.matches.find(
+    (match) => match.homeTeamId === save.clubId || match.awayTeamId === save.clubId,
+  );
+  if (userMatch) {
+    const isHome = userMatch.homeTeamId === save.clubId;
+    const goalsFor = isHome ? userMatch.homeGoals : userMatch.awayGoals;
+    const goalsAgainst = isHome ? userMatch.awayGoals : userMatch.homeGoals;
+    updated = applyMoraleResult(
+      updated,
+      goalsFor > goalsAgainst ? "win" : goalsFor < goalsAgainst ? "loss" : "draw",
+    );
+  }
+  updated = applyWeeklyTraining(updated, input.matchday);
   if (updated.matchday > input.totalMatchdays) {
     updated = expireUserContracts(updated);
   } else {
@@ -211,6 +244,7 @@ const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
   { id: "market", label: "Mercato", icon: ArrowLeftRight },
   { id: "cups", label: "Coppe", icon: Award },
   { id: "standings", label: "Classifica", icon: Trophy },
+  { id: "career", label: "Carriera", icon: Briefcase },
 ];
 
 export default function SerieASeason() {
@@ -297,6 +331,12 @@ export default function SerieASeason() {
       seasonHistory: [],
       objective: createSeasonObjective({ clubId, season: 1 }),
       trainingFocus: "balanced",
+      trainingIntensity: "medium",
+      teamMorale: 70,
+      scouted: {},
+      abilityHistory: {},
+      managerOffers: [],
+      loans: [],
       youth: createInitialYouth({ clubId, season: 1, careerSeed }),
       ...transferState,
     };
@@ -342,6 +382,27 @@ export default function SerieASeason() {
 
   const handleTrainingFocusChange = (focus: TrainingFocus) => {
     updateActiveSave({ trainingFocus: normalizeTrainingFocus(focus) });
+  };
+
+  const handleTrainingIntensityChange = (intensity: TrainingIntensity) => {
+    updateActiveSave({
+      trainingIntensity: normalizeTrainingIntensity(intensity),
+    });
+  };
+
+  const handlePressAnswer = (answer: PressAnswer) => {
+    if (!activeSave) return;
+    replaceActiveSave(applyPressAnswer(activeSave, answer));
+  };
+
+  const handleAcceptOffer = (clubId: string) => {
+    if (!activeSave) return;
+    replaceActiveSave(acceptManagerOffer(activeSave, clubId));
+  };
+
+  const handleDeclineOffers = () => {
+    if (!activeSave) return;
+    replaceActiveSave(declineManagerOffers(activeSave));
   };
 
   const handlePromoteYouth = (prospectId: string): string | null => {
@@ -406,7 +467,11 @@ export default function SerieASeason() {
       injuries: current.injuries,
       playerDevelopment: current.playerDevelopment,
       ...(homeIsUser
-        ? { tactics: current.tactics, lineup: params.usableLineup }
+        ? {
+            tactics: current.tactics,
+            lineup: params.usableLineup,
+            morale: moraleOf(current),
+          }
         : {}),
     });
     const awayInput = buildTeamForMatch({
@@ -416,7 +481,11 @@ export default function SerieASeason() {
       injuries: current.injuries,
       playerDevelopment: current.playerDevelopment,
       ...(!homeIsUser
-        ? { tactics: current.tactics, lineup: params.usableLineup }
+        ? {
+            tactics: current.tactics,
+            lineup: params.usableLineup,
+            morale: moraleOf(current),
+          }
         : {}),
     });
     const homeClub = getClub(fixture.homeId);
@@ -487,6 +556,7 @@ export default function SerieASeason() {
         userTactics: current.tactics,
         userLineup: usableLineup,
         seed,
+        userMorale: moraleOf(current),
         playerClubs: current.playerClubs,
         discipline: current.discipline,
         injuries: current.injuries,
@@ -644,6 +714,7 @@ export default function SerieASeason() {
         userTactics: current.tactics,
         userLineup: usableLineup,
         seed: `${current.careerSeed}:s${current.season ?? 1}`,
+        userMorale: moraleOf(current),
         playerClubs: current.playerClubs,
         discipline: current.discipline,
         injuries: current.injuries,
@@ -724,6 +795,7 @@ export default function SerieASeason() {
         userTactics: current.tactics,
         userLineup: usableLineup,
         seed,
+        userMorale: moraleOf(current),
         playerClubs: current.playerClubs,
         discipline: current.discipline,
         injuries: current.injuries,
@@ -824,6 +896,7 @@ export default function SerieASeason() {
         userTactics: current.tactics,
         userLineup: usableLineup,
         seed: `${current.careerSeed}:s${current.season ?? 1}`,
+        userMorale: moraleOf(current),
         playerClubs: current.playerClubs,
         discipline: current.discipline,
         injuries: current.injuries,
@@ -1232,6 +1305,11 @@ export default function SerieASeason() {
               contracts={activeSave.contracts}
               trainingFocus={activeSave.trainingFocus ?? "balanced"}
               onTrainingFocusChange={handleTrainingFocusChange}
+              trainingIntensity={activeSave.trainingIntensity ?? "medium"}
+              onTrainingIntensityChange={handleTrainingIntensityChange}
+              trainingReport={activeSave.trainingReport}
+              seasonStats={activeSave.seasonStats}
+              abilityHistory={activeSave.abilityHistory}
               youth={activeSave.youth}
               onPromoteYouth={handlePromoteYouth}
             />
@@ -1308,6 +1386,7 @@ export default function SerieASeason() {
                 onPlayArcadeCup={handlePlayArcadeCup}
                 onStartCupMatch={handleStartCupMatch}
                 onQuickSimulateCup={handleQuickSimulateCup}
+                onPressAnswer={handlePressAnswer}
               />
             ))}
 
@@ -1332,6 +1411,15 @@ export default function SerieASeason() {
               season={activeSave.season ?? 1}
               history={activeSave.seasonHistory}
               seasonStats={activeSave.seasonStats}
+              discipline={activeSave.discipline}
+            />
+          )}
+
+          {tab === "career" && (
+            <CareerTab
+              save={activeSave}
+              onAcceptOffer={handleAcceptOffer}
+              onDeclineOffers={handleDeclineOffers}
             />
           )}
         </main>

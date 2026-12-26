@@ -15,6 +15,7 @@
  * y 0 (top touchline) to 80 (bottom touchline). The home team attacks +x in
  * the first half and -x in the second half.
  */
+import { getFormationSlots } from "../engine";
 import type {
   FormationName,
   MatchEvent,
@@ -506,6 +507,36 @@ export function createArcadeGame(setup: ArcadeMatchSetup): ArcadeGameState {
   return game;
 }
 
+/** Change formation and/or mentality of a team during the match. */
+export function applyArcadeTeamTactics(
+  game: ArcadeGameState,
+  teamIndex: ArcadeTeamIndex,
+  tactics: { formation?: FormationName; mentality?: Mentality },
+): void {
+  const team = game.teams[teamIndex];
+  if (tactics.mentality) team.mentality = tactics.mentality;
+  if (tactics.formation && tactics.formation !== team.formation) {
+    const slots = getFormationSlots(tactics.formation)
+      .map((slot) => ({ x: slot.x, y: slot.y, isGK: slot.role === "GK" }))
+      .sort(
+        (a, b) => Number(b.isGK) - Number(a.isGK) || a.y - b.y || a.x - b.x,
+      );
+    const players = team.players
+      .filter((player) => !player.sentOff)
+      .sort(
+        (a, b) =>
+          Number(b.isGK) - Number(a.isGK) || a.slotY - b.slotY || a.slotX - b.slotX,
+      );
+    players.forEach((player, index) => {
+      const slot = slots[index];
+      if (!slot) return;
+      player.slotX = slot.x;
+      player.slotY = slot.y;
+    });
+    team.formation = tactics.formation;
+  }
+}
+
 /** Start the second half: teams swap ends and the away team kicks off. */
 export function startSecondHalf(game: ArcadeGameState): void {
   if (game.phase !== "halftime") return;
@@ -852,12 +883,26 @@ function aiOutfield(
   let targetX = home.x + offsetX;
   let targetY = home.y + offsetY;
 
+  const mentalityPush =
+    team.mentality === "veryAttacking"
+      ? 10
+      : team.mentality === "attacking"
+        ? 6
+        : team.mentality === "defensive"
+          ? -5
+          : team.mentality === "veryDefensive"
+            ? -9
+            : 0;
+
   if (teamHasBall) {
+    targetX += mentalityPush;
     if (player.slotY > 0.55) targetX += direction * 11;
     else if (player.slotY > 0.3) targetX += direction * 5;
     targetY += (home.y - targetY) * 0.25;
   } else if (opponentHasBall) {
-    targetX -= direction * (player.slotY > 0.6 ? 2 : 4);
+    const pull =
+      team.mentality === "defensive" || team.mentality === "veryDefensive" ? 3 : 0;
+    targetX -= direction * ((player.slotY > 0.6 ? 2 : 4) + pull);
   }
 
   if (isChaser && (opponentHasBall || loose)) {

@@ -376,6 +376,8 @@ export interface BuildTeamParams {
   injuries?: InjuryState;
   /** Career development overrides (playerId -> current ability). */
   playerDevelopment?: PlayerDevelopment;
+  /** Squad morale (0-100) applied to every player for the match. */
+  morale?: number;
 }
 
 /** Build an engine team input for a club from the real dataset. */
@@ -412,6 +414,10 @@ export function buildTeamForMatch(params: BuildTeamParams): SimTeamInput {
       input.lineup = usable;
     }
   }
+  if (typeof params.morale === "number" && Number.isFinite(params.morale)) {
+    const morale = Math.max(0, Math.min(100, params.morale));
+    input.players = input.players.map((player) => ({ ...player, morale }));
+  }
   return input;
 }
 
@@ -433,6 +439,8 @@ export interface SimulateFixtureParams {
   discipline?: DisciplineState;
   injuries?: InjuryState;
   playerDevelopment?: PlayerDevelopment;
+  /** Morale (0-100) applied to the user's team in this match. */
+  userMorale?: number;
   /** Called with the full engine result of every simulated match. */
   onMatchDetail?: (match: MatchResult) => void;
 }
@@ -454,6 +462,7 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         discipline: params.discipline,
         injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
+        ...(params.userMorale !== undefined ? { morale: params.userMorale } : {}),
       })
     : buildTeamForMatch({
         clubId: fixture.homeId,
@@ -471,6 +480,7 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         discipline: params.discipline,
         injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
+        ...(params.userMorale !== undefined ? { morale: params.userMorale } : {}),
       })
     : buildTeamForMatch({
         clubId: fixture.awayId,
@@ -582,6 +592,7 @@ export function simulateOtherMatchdayFixtures(
       discipline: params.discipline,
       injuries: params.injuries,
       playerDevelopment: params.playerDevelopment,
+      ...(params.userMorale !== undefined ? { userMorale: params.userMorale } : {}),
       onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;
@@ -600,6 +611,7 @@ export interface SimulateMatchdayParams {
   discipline?: DisciplineState;
   injuries?: InjuryState;
   playerDevelopment?: PlayerDevelopment;
+  userMorale?: number;
   onMatchDetail?: (match: MatchResult) => void;
 }
 
@@ -625,6 +637,7 @@ export function simulateLocalMatchday(params: SimulateMatchdayParams): MatchdayS
       discipline: params.discipline,
       injuries: params.injuries,
       playerDevelopment: params.playerDevelopment,
+      ...(params.userMorale !== undefined ? { userMorale: params.userMorale } : {}),
       onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;

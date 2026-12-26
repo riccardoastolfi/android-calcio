@@ -40,7 +40,13 @@ import {
   type StoredMatchResult,
   type StoredPlayerRating,
 } from "../../local/fixtures";
-import type { LocalCareerSave } from "../../local/storage";
+import type { LocalCareerSave, PressAnswer } from "../../local/storage";
+import {
+  hasPressThisMatchday,
+  moraleLabel,
+  moraleOf,
+  PRESS_OPTIONS,
+} from "../../local/careerExtras";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
 import PlayerRatings from "./PlayerRatings";
@@ -67,6 +73,8 @@ interface MatchdayTabProps {
   onPlayArcadeCup?: (competition: CupCompetition) => void;
   onStartCupMatch?: (competition: CupCompetition) => void;
   onQuickSimulateCup?: (competition: CupCompetition) => void;
+  /** Answer of the pre-match press conference. */
+  onPressAnswer?: (answer: PressAnswer) => void;
 }
 
 const SITUATION_LABELS: Record<ShotSituation, string> = {
@@ -153,6 +161,7 @@ export default function MatchdayTab({
   onPlayArcadeCup,
   onStartCupMatch,
   onQuickSimulateCup,
+  onPressAnswer,
 }: MatchdayTabProps) {
   if (save.matchday > totalMatchdays) {
     const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results);
@@ -369,6 +378,8 @@ export default function MatchdayTab({
       : nextCupHome
     : undefined;
   const trainingFocus = save.trainingFocus ?? "balanced";
+  const morale = moraleOf(save);
+  const pressNeeded = !hasPressThisMatchday(save) && save.matchday <= totalMatchdays;
   const youthCount = save.youth?.length ?? 0;
   const unavailableCount = suspendedPlayers.length + injuredPlayers.length;
   const lastHomeClub = lastUserFixture ? getClub(lastUserFixture.homeId) : undefined;
@@ -408,6 +419,12 @@ export default function MatchdayTab({
               label="Obiettivo"
               value={`${objective.targetPosition}° posto`}
               detail={objective.label}
+            />
+            <HomeStat
+              label="Morale"
+              value={`${morale}/100`}
+              detail={moraleLabel(morale)}
+              compact
             />
             <div className="cm-statcard">
               <p className="cm-stat-label">Forma recente</p>
@@ -643,6 +660,33 @@ export default function MatchdayTab({
           onQuickSimulateCup={onQuickSimulateCup}
           onPlayArcadeCup={onPlayArcadeCup}
         />
+      )}
+
+      {pressNeeded && onPressAnswer && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Conferenza stampa <small>Morale squadra: {moraleLabel(morale)} ({morale}/100)</small>
+          </div>
+          <div className="cm-panel-body">
+            <p style={{ margin: "0 0 8px", fontSize: 13 }}>
+              I giornalisti ti chiedono come affronti la partita. La risposta
+              cambia il morale della squadra, che pesa sul rendimento in campo.
+            </p>
+            <div className="flex flex-col gap-2">
+              {PRESS_OPTIONS.map((option) => (
+                <button
+                  key={option.answer}
+                  type="button"
+                  className="cm-btn cm-btn-sm"
+                  style={{ textAlign: "left", whiteSpace: "normal" }}
+                  onClick={() => onPressAnswer(option.answer)}
+                >
+                  <strong>{option.label}</strong> · {option.text}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
       )}
 
       {opponentId && (
@@ -1145,6 +1189,22 @@ function SeasonReportPanel({
           {TRAINING_FOCUS_LABELS[report.trainingFocus]} · Primavera:{" "}
           {report.youthCount} ragazzi.
         </p>
+        {report.managerOffers && report.managerOffers.length > 0 && (
+          <div
+            className="cm-banner cm-banner-success"
+            role="status"
+            style={{ marginTop: 8 }}
+          >
+            <strong>Offerte di lavoro:</strong>{" "}
+            {report.managerOffers
+              .map(
+                (offer) =>
+                  `${getClub(offer.clubId)?.documented.name ?? offer.clubId} (obiettivo ${offer.targetPosition}° posto)`,
+              )
+              .join(" · ")}
+            . Le trovi nella sezione Carriera.
+          </div>
+        )}
         {onDismiss && (
           <div style={{ marginTop: 10, textAlign: "right" }}>
             <button type="button" onClick={onDismiss} className="cm-btn cm-btn-sm">

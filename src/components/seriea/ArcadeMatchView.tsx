@@ -12,6 +12,7 @@ import {
   PITCH_LENGTH,
   PITCH_WIDTH,
   SHOOT_FULL_CHARGE_SECONDS,
+  applyArcadeTeamTactics,
   arcadeDirectionLabel,
   buildArcadeMatchResult,
   startSecondHalf,
@@ -21,7 +22,7 @@ import {
   type ArcadeMatchSetup,
   type ArcadePlayerState,
 } from "../../arcade/arcadeEngine";
-import type { MatchResult } from "../../engine";
+import { FORMATION_NAMES, type FormationName, type MatchResult, type Mentality } from "../../engine";
 import ShareMatchButton from "./ShareMatchButton";
 import type { MatchShareData } from "./shareCard";
 import "../../seriea-arcade.css";
@@ -33,6 +34,14 @@ interface ArcadeMatchViewProps {
   onFinish: (result: MatchResult) => void;
   onClose: () => void;
 }
+
+const MENTALITY_OPTIONS: readonly { id: Mentality; label: string }[] = [
+  { id: "veryDefensive", label: "Ultra difensiva" },
+  { id: "defensive", label: "Difensiva" },
+  { id: "balanced", label: "Equilibrata" },
+  { id: "attacking", label: "Offensiva" },
+  { id: "veryAttacking", label: "Ultra offensiva" },
+];
 
 interface HudState {
   clockMinute: number;
@@ -264,6 +273,12 @@ export default function ArcadeMatchView({
   const [paused, setPaused] = useState(false);
   const [shootHeld, setShootHeld] = useState(false);
   const [stickVisual, setStickVisual] = useState({ x: 0, y: 0 });
+  const [userFormation, setUserFormation] = useState<FormationName>(
+    () => game.teams[setup.userTeamIndex].formation,
+  );
+  const [userMentality, setUserMentality] = useState<Mentality>(
+    () => game.teams[setup.userTeamIndex].mentality,
+  );
 
   // Canvas size follows its container.
   useEffect(() => {
@@ -429,6 +444,12 @@ export default function ArcadeMatchView({
     setHud(snapshotHud(game));
   };
 
+  const changeTactics = (patch: { formation?: FormationName; mentality?: Mentality }) => {
+    applyArcadeTeamTactics(game, setup.userTeamIndex, patch);
+    if (patch.formation) setUserFormation(patch.formation);
+    if (patch.mentality) setUserMentality(patch.mentality);
+  };
+
   const scoreLine = `${hud.homeScore} - ${hud.awayScore}`;
   const clockLabel =
     hud.phase === "halftime"
@@ -444,6 +465,19 @@ export default function ArcadeMatchView({
   const lastGoal = game.lastGoal;
   const showPause = paused && (hud.phase === "playing" || hud.phase === "goal");
   const fullTime = hud.phase === "fulltime";
+  const fullTimeResult = fullTime ? buildArcadeMatchResult(game) : null;
+  const possessionTotal =
+    game.teams[0].possessionSeconds + game.teams[1].possessionSeconds;
+  const possessionPct = (teamIndex: 0 | 1) =>
+    possessionTotal > 0
+      ? Math.round((game.teams[teamIndex].possessionSeconds / possessionTotal) * 100)
+      : 50;
+  const bestPlayers = fullTimeResult
+    ? Object.values(fullTimeResult.players)
+        .filter((entry) => entry.minutes > 0)
+        .sort((a, b) => b.rating - a.rating)
+        .slice(0, 5)
+    : [];
 
   const shareData: MatchShareData = {
     seasonLabel: setup.seasonLabel,
@@ -572,6 +606,47 @@ export default function ArcadeMatchView({
             <p className="cm-note" style={{ margin: "4px 0 10px" }}>
               {arcadeDirectionLabel(game)}
             </p>
+            <div style={{ textAlign: "left", marginBottom: 10 }}>
+              <p className="cm-note" style={{ margin: "0 0 4px" }}>
+                Cambi tattici per il secondo tempo
+              </p>
+              <div
+                className="cm-subtabs"
+                role="group"
+                aria-label="Modulo"
+                style={{ flexWrap: "wrap", overflowX: "visible", marginBottom: 6 }}
+              >
+                {FORMATION_NAMES.map((formation) => (
+                  <button
+                    key={formation}
+                    type="button"
+                    aria-pressed={userFormation === formation}
+                    className={`cm-subtab${userFormation === formation ? " is-active" : ""}`}
+                    onClick={() => changeTactics({ formation })}
+                  >
+                    {formation}
+                  </button>
+                ))}
+              </div>
+              <div
+                className="cm-subtabs"
+                role="group"
+                aria-label="Mentalità"
+                style={{ flexWrap: "wrap", overflowX: "visible" }}
+              >
+                {MENTALITY_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={userMentality === option.id}
+                    className={`cm-subtab${userMentality === option.id ? " is-active" : ""}`}
+                    onClick={() => changeTactics({ mentality: option.id })}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <button
               type="button"
               className="cm-btn cm-btn-gold"
@@ -613,6 +688,79 @@ export default function ArcadeMatchView({
               <p className="cm-note" style={{ textAlign: "center", margin: "4px 0" }}>
                 Nessun gol.
               </p>
+            )}
+            <div className="cm-table-wrap" style={{ marginTop: 8 }}>
+              <table className="cm-table cm-mini-table">
+                <thead>
+                  <tr>
+                    <th>Statistica</th>
+                    <th className="cm-center">{setup.home.abbreviation}</th>
+                    <th className="cm-center">{setup.away.abbreviation}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Possesso palla</td>
+                    <td className="cm-center">{possessionPct(0)}%</td>
+                    <td className="cm-center">{possessionPct(1)}%</td>
+                  </tr>
+                  <tr>
+                    <td>Tiri</td>
+                    <td className="cm-center">{game.teams[0].shots}</td>
+                    <td className="cm-center">{game.teams[1].shots}</td>
+                  </tr>
+                  <tr>
+                    <td>Tiri in porta</td>
+                    <td className="cm-center">{game.teams[0].shotsOnTarget}</td>
+                    <td className="cm-center">{game.teams[1].shotsOnTarget}</td>
+                  </tr>
+                  <tr>
+                    <td>xG attesi</td>
+                    <td className="cm-center">{game.teams[0].xg.toFixed(2)}</td>
+                    <td className="cm-center">{game.teams[1].xg.toFixed(2)}</td>
+                  </tr>
+                  <tr>
+                    <td>Passaggi riusciti</td>
+                    <td className="cm-center">
+                      {game.teams[0].passesCompleted}/{game.teams[0].passesAttempted}
+                    </td>
+                    <td className="cm-center">
+                      {game.teams[1].passesCompleted}/{game.teams[1].passesAttempted}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Ammonizioni</td>
+                    <td className="cm-center">{game.teams[0].yellowCards}</td>
+                    <td className="cm-center">{game.teams[1].yellowCards}</td>
+                  </tr>
+                  <tr>
+                    <td>Espulsioni</td>
+                    <td className="cm-center">{game.teams[0].redCards}</td>
+                    <td className="cm-center">{game.teams[1].redCards}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {bestPlayers.length > 0 && (
+              <div style={{ marginTop: 8 }}>
+                <p className="cm-note" style={{ margin: "0 0 4px" }}>
+                  Migliori in campo
+                </p>
+                <ul className="cm-arcade-scorers">
+                  {bestPlayers.map((entry) => (
+                    <li key={entry.playerId}>
+                      <span>{entry.rating.toFixed(1)}</span>{" "}
+                      {namesById.get(entry.playerId) ?? "Sconosciuto"} (
+                      {entry.teamId === setup.home.clubId
+                        ? setup.home.abbreviation
+                        : setup.away.abbreviation}
+                      )
+                      {entry.goals > 0 ? ` · ${entry.goals} gol` : ""}
+                      {entry.assists > 0 ? ` · ${entry.assists} assist` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <div className="cm-arcade-result-actions">
               <ShareMatchButton data={shareData} className="cm-btn cm-btn-sm" />

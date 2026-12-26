@@ -24,6 +24,45 @@ import { ensureYouthState, type YouthProspect } from "./youth";
 /** localStorage key for the local-first Serie A careers. */
 export const LOCAL_CAREERS_STORAGE_KEY = "ofm.serieA202627.careers.v1";
 
+export type PressAnswer = "carico" | "equilibrio" | "prudente";
+
+export type TrainingIntensity = "light" | "medium" | "heavy";
+
+export interface ScoutReport {
+  season: number;
+  /** Matchday from which the scout report is ready. */
+  readyMatchday: number;
+}
+
+export interface TrainingReportGain {
+  playerId: string;
+  name: string;
+  from: number;
+  to: number;
+}
+
+export interface TrainingReport {
+  season: number;
+  matchday: number;
+  focus: TrainingFocus;
+  intensity: TrainingIntensity;
+  gains: TrainingReportGain[];
+  injury: { playerId: string; name: string; label: string; matchesOut: number } | null;
+}
+
+export interface ManagerOffer {
+  clubId: string;
+  reason: string;
+  targetPosition: number;
+}
+
+export interface ActiveLoan {
+  playerId: string;
+  fromClubId: string;
+  /** Season in which the loan ends and the player goes back. */
+  season: number;
+}
+
 export interface LocalCareerSave extends TransferSaveState {
   name: string;
   createdAt: string;
@@ -55,6 +94,22 @@ export interface LocalCareerSave extends TransferSaveState {
   youth?: YouthProspect[];
   /** Youth prospects promoted to the first team (kept to reload their records). */
   youthAlumni?: YouthProspect[];
+  /** Squad morale, 0-100. Defaults to 70. */
+  teamMorale?: number;
+  /** Last press conference answer of the current season. */
+  press?: { season: number; matchday: number; answer: PressAnswer };
+  /** Scout reports requested on other clubs' players. */
+  scouted?: Record<string, ScoutReport>;
+  /** Weekly training intensity chosen by the manager. */
+  trainingIntensity?: TrainingIntensity;
+  /** Report of the last weekly training session. */
+  trainingReport?: TrainingReport;
+  /** Season-by-season ability history for the players of the squad. */
+  abilityHistory?: Record<string, { season: number; ability: number }[]>;
+  /** Job offers received on the bench after the last season. */
+  managerOffers?: ManagerOffer[];
+  /** Players on loan at the user's club in the current season. */
+  loans?: ActiveLoan[];
 }
 
 /** Format marker of the save export file. */

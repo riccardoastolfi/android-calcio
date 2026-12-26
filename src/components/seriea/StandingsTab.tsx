@@ -1,5 +1,6 @@
 import { CUP_SHORT_LABELS } from "../../local/cups";
-import { getClub, SERIE_A_CLUB_IDS } from "../../local/dataset";
+import { getClub, getPlayerName, SERIE_A_CLUB_IDS } from "../../local/dataset";
+import type { DisciplineState } from "../../local/discipline";
 import type { SeasonHistoryEntry, SeasonStatsState } from "../../local/development";
 import {
   computeCareerRecords,
@@ -21,6 +22,7 @@ interface StandingsTabProps {
   season?: number;
   history?: readonly SeasonHistoryEntry[];
   seasonStats?: SeasonStatsState;
+  discipline?: DisciplineState;
 }
 
 export default function StandingsTab({
@@ -30,10 +32,48 @@ export default function StandingsTab({
   season = 1,
   history = [],
   seasonStats,
+  discipline,
 }: StandingsTabProps) {
   const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, results);
   const seasonLabel = formatSeasonLabel(season);
   const topScorers = currentSeasonTopScorers(seasonStats, 10);
+  const topAssists = Object.entries(seasonStats ?? {})
+    .flatMap(([playerId, stats]) => {
+      if (stats.assists <= 0) return [];
+      const name = getPlayerName(playerId);
+      if (!name) return [];
+      return [{ playerId, name, assists: stats.assists, goals: stats.goals }];
+    })
+    .sort(
+      (a, b) => b.assists - a.assists || a.name.localeCompare(b.name, "it"),
+    )
+    .slice(0, 10);
+  const playedRows = standings.filter((row) => row.played > 0);
+  const bestDefense = [...playedRows]
+    .sort(
+      (a, b) =>
+        a.goalsAgainst - b.goalsAgainst || a.played - b.played || a.points - b.points,
+    )
+    .slice(0, 5);
+  const cardRows = Object.entries(discipline ?? {})
+    .flatMap(([playerId, entry]) => {
+      const name = getPlayerName(playerId);
+      if (!name) return [];
+      if (entry.yellowCards <= 0 && entry.suspendedMatches <= 0) return [];
+      return [
+        {
+          playerId,
+          name,
+          yellowCards: entry.yellowCards,
+          suspendedMatches: entry.suspendedMatches,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        b.yellowCards - a.yellowCards || a.name.localeCompare(b.name, "it"),
+    )
+    .slice(0, 10);
   const palmares = computePalmares(history);
   const records = computeCareerRecords(history);
 
@@ -135,6 +175,125 @@ export default function StandingsTab({
                 ))}
               </tbody>
             </table>
+          </div>
+        </section>
+      )}
+
+      {topAssists.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Classifica assist {seasonLabel}{" "}
+            <small>Prime 10 posizioni</small>
+          </div>
+          <div className="cm-table-wrap">
+            <table className="cm-table cm-mini-table">
+              <thead>
+                <tr>
+                  <th className="cm-center">Pos</th>
+                  <th>Giocatore</th>
+                  <th className="cm-center">Gol</th>
+                  <th className="cm-center">Assist</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topAssists.map((row, index) => (
+                  <tr key={row.playerId}>
+                    <td className="cm-center">{index + 1}</td>
+                    <td>
+                      <strong>{row.name}</strong>
+                    </td>
+                    <td className="cm-center">{row.goals}</td>
+                    <td className="cm-center" style={{ fontWeight: 700 }}>
+                      {row.assists}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {bestDefense.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Miglior difesa {seasonLabel}{" "}
+            <small>Meno gol subiti</small>
+          </div>
+          <div className="cm-table-wrap">
+            <table className="cm-table cm-mini-table">
+              <thead>
+                <tr>
+                  <th className="cm-center">Pos</th>
+                  <th>Squadra</th>
+                  <th className="cm-center">Giocate</th>
+                  <th className="cm-center">Gol subiti</th>
+                  <th className="cm-center">Media</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bestDefense.map((row, index) => {
+                  const club = getClub(row.clubId);
+                  return (
+                    <tr key={row.clubId}>
+                      <td className="cm-center">{index + 1}</td>
+                      <td>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {club && <ClubBadge club={club} size="sm" />}
+                          <span className="truncate">
+                            {club?.documented.name ?? row.clubId}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="cm-center">{row.played}</td>
+                      <td className="cm-center" style={{ fontWeight: 700 }}>
+                        {row.goalsAgainst}
+                      </td>
+                      <td className="cm-center">
+                        {(row.goalsAgainst / Math.max(1, row.played)).toFixed(2)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {cardRows.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Cartellini {seasonLabel}{" "}
+            <small>Gialli nel ciclo attuale</small>
+          </div>
+          <div className="cm-table-wrap">
+            <table className="cm-table cm-mini-table">
+              <thead>
+                <tr>
+                  <th>Giocatore</th>
+                  <th className="cm-center">Gialli</th>
+                  <th className="cm-center">Squalifiche in corso</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cardRows.map((row) => (
+                  <tr key={row.playerId}>
+                    <td>
+                      <strong>{row.name}</strong>
+                    </td>
+                    <td className="cm-center">{row.yellowCards}</td>
+                    <td className="cm-center">{row.suspendedMatches}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="cm-panel-body">
+            <p className="cm-note" style={{ margin: 0 }}>
+              Al raggiungimento di 5 gialli scatta una giornata di squalifica e
+              il conteggio riparte da zero.
+            </p>
           </div>
         </section>
       )}

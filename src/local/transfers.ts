@@ -35,7 +35,7 @@ import {
   seasonReferenceDate,
   seasonStartYear,
 } from "./fixtures";
-import type { LocalCareerSave } from "./storage";
+import type { ActiveLoan, LocalCareerSave } from "./storage";
 
 export const SEASON_START_YEAR = 2026;
 export const SEASON_END_YEAR = 2027;
@@ -61,7 +61,7 @@ export interface PlayerContractState {
 
 export interface TransferLogEntry {
   id: string;
-  type: "buy" | "sell" | "renew" | "expire" | "free-agent";
+  type: "buy" | "sell" | "renew" | "expire" | "free-agent" | "loan" | "swap";
   playerId: string;
   playerName: string;
   otherClubId: string | null;
@@ -892,6 +892,231 @@ export function respondToIncomingOffer(
     decision: "accepted",
     message: `${player.documented.name} ceduto al ${buyerName} per ${formatEuro(offer.fee)}.`,
     save: nextSave,
+  };
+}
+
+/**
+ * Ask to take a player of another club on loan until the end of the season.
+ * The seller accepts for players below star level and with a long enough squad.
+ * The loan wage is half of the player's estimated wage.
+ */
+export function requestLoan(
+  save: LocalCareerSave,
+  playerId: string,
+): { decision: "accepted" | "rejected"; message: string; save: LocalCareerSave } {
+  const player = getPlayer(playerId);
+  if (!player) {
+    return { decision: "rejected", message: "Giocatore non trovato.", save };
+  }
+  const sellerClubId = getPlayerClubId(player, save.playerClubs);
+  if (!sellerClubId) {
+    return { decision: "rejected", message: "Il giocatore è svincolato: usa il tesseramento.", save };
+  }
+  if (sellerClubId === save.clubId) {
+    return { decision: "rejected", message: "Il giocatore è già nella tua rosa.", save };
+  }
+  const sellerName = getClub(sellerClubId)?.documented.name ?? sellerClubId;
+  const sellerSquad = getSquadForClub(sellerClubId, save.playerClubs, save.playerDevelopment);
+  if (sellerSquad.length <= 16) {
+    return {
+      decision: "rejected",
+      message: `Il ${sellerName} ha la rosa troppo corta per un prestito.`,
+      save,
+    };
+  }
+  // Clubs loan out squad players, not their stars.
+  const value = marketValueForSave(save, player);
+  const squadAverage =
+    sellerSquad.reduce(
+      (sum, mate) => sum + marketValueForSave(save, mate),
+      0,
+    ) / sellerSquad.length;
+  if (value > squadAverage * 1.15) {
+    return {
+      decision: "rejected",
+      message: `Il ${sellerName} non concede in prestito ${player.documented.name}: è un punto fermo della rosa.`,
+      save,
+    };
+  }
+  const season = seasonOf(save);
+  const wage = Math.max(500, roundTo(estimateWage(value) * 0.5, 100));
+  const projectedBill = userWageSpend(save) + wage;
+  if (projectedBill > save.wageBudget) {
+    return {
+      decision: "rejected",
+      message: `Monte ingaggi superato: il prestito costerebbe ${formatEuro(wage)} a settimana.`,
+      save,
+    };
+  }
+  const contractEnd = seasonEndDate(season);
+  const loans: ActiveLoan[] = [
+    ...(save.loans ?? []).filter((loan) => loan.playerId !== playerId),
+    { playerId, fromClubId: sellerClubId, season },
+  ];
+  const logEntry = nextLogEntry(save, {
+    type: "loan",
+    playerId,
+    playerName: player.documented.name,
+    otherClubId: sellerClubId,
+    fee: 0,
+    wage,
+    contractEnd,
+  });
+  return {
+    decision: "accepted",
+    message: `${player.documented.name} arriva in prestito dal ${sellerName} fino al ${formatContractEnd(contractEnd)} (${formatEuro(wage)}/sett).`,
+    save: {
+      ...save,
+      playerClubs: { ...save.playerClubs, [playerId]: save.clubId },
+      contracts: {
+        ...save.contracts,
+        [playerId]: { wage, contractEnd, transferListed: false },
+      },
+      loans,
+      offers: save.offers.filter((offer) => offer.playerId !== playerId),
+      transferLog: [...save.transferLog, logEntry],
+    },
+  };
+}
+
+/**
+ * Propose a swap: one of your players goes to the seller club, the target
+ * arrives at your club, with a cash top-up when your player is worth less.
+ */
+export function submitSwapOffer(
+  save: LocalCareerSave,
+  targetId: string,
+  ownPlayerId: string,
+): { decision: "accepted" | "rejected"; message: string; save: LocalCareerSave } {
+  const target = getPlayer(targetId);
+  const own = getPlayer(ownPlayerId);
+  if (!target || !own) {
+    return { decision: "rejected", message: "Giocatore non trovato.", save };
+  }
+  if (targetId === ownPlayerId) {
+    return { decision: "rejected", message: "Scegli un giocatore diverso da quello che vuoi acquistare.", save };
+  }
+  const sellerClubId = getPlayerClubId(target, save.playerClubs);
+  if (!sellerClubId || sellerClubId === save.clubId) {
+    return { decision: "rejected", message: "Puoi proporre uno scambio solo per giocatori di altri club.", save };
+  }
+  if (getPlayerClubId(own, save.playerClubs) !== save.clubId) {
+    return { decision: "rejected", message: "Il giocatore da cedere non è nella tua rosa.", save };
+  }
+  const sellerName = getClub(sellerClubId)?.documented.name ?? sellerClubId;
+  const targetMinimum = minimumAcceptableFee(save, target);
+  const ownValue = marketValueForSave(save, own);
+  if (ownValue < targetMinimum * 0.6) {
+    return {
+      decision: "rejected",
+      message: `Il ${sellerName} rifiuta: ${own.documented.name} vale troppo poco per ${target.documented.name}.`,
+      save,
+    };
+  }
+  const cash = Math.max(0, targetMinimum - ownValue);
+  if (cash > save.transferBudget) {
+    return {
+      decision: "rejected",
+      message: `Serve un conguaglio di ${formatEuro(cash)}, oltre il budget (${formatEuro(save.transferBudget)}).`,
+      save,
+    };
+  }
+  const season = seasonOf(save);
+  const endYear = seasonStartYear(season) + 3;
+  const contractEnd = `${endYear}-06-30`;
+  const targetContract = getContract(save, targetId);
+  const ownContract = getContract(save, ownPlayerId);
+  const base = save.transferLog.length;
+  const logEntries: TransferLogEntry[] = [
+    {
+      id: `log-${base + 1}-swap-${targetId}`,
+      type: "swap",
+      playerId: targetId,
+      playerName: target.documented.name,
+      otherClubId: sellerClubId,
+      fee: cash,
+      wage: targetContract.wage,
+      contractEnd,
+      matchday: save.matchday,
+    },
+    {
+      id: `log-${base + 2}-swap-${ownPlayerId}`,
+      type: "swap",
+      playerId: ownPlayerId,
+      playerName: own.documented.name,
+      otherClubId: sellerClubId,
+      fee: 0,
+      wage: ownContract.wage,
+      contractEnd: ownContract.contractEnd,
+      matchday: save.matchday,
+    },
+  ];
+  return {
+    decision: "accepted",
+    message: `${target.documented.name} arriva dal ${sellerName}: ${own.documented.name} va al ${sellerName}${cash > 0 ? ` con ${formatEuro(cash)} di conguaglio` : ""}.`,
+    save: {
+      ...save,
+      transferBudget: save.transferBudget - cash,
+      playerClubs: {
+        ...save.playerClubs,
+        [targetId]: save.clubId,
+        [ownPlayerId]: sellerClubId,
+      },
+      contracts: {
+        ...save.contracts,
+        [targetId]: {
+          wage: targetContract.wage,
+          contractEnd,
+          transferListed: false,
+        },
+      },
+      transferLog: [...save.transferLog, ...logEntries],
+      lineup: buildAutoLineup(
+        save.clubId,
+        save.tactics.formation,
+        {
+          ...save.playerClubs,
+          [targetId]: save.clubId,
+          [ownPlayerId]: sellerClubId,
+        },
+        undefined,
+        save.playerDevelopment,
+      ),
+    },
+  };
+}
+
+/** Send expiring loans back to their club at the end of the season. */
+export function resolveLoansAtSeasonEnd(save: LocalCareerSave): {
+  playerClubs: PlayerClubOverrides;
+  loans: ActiveLoan[];
+  contracts: Record<string, PlayerContractState>;
+  loanedOutIds: string[];
+} {
+  const season = seasonOf(save);
+  const loans = save.loans ?? [];
+  const playerClubs: PlayerClubOverrides = { ...save.playerClubs };
+  const contracts = { ...save.contracts };
+  const loanedOutIds: string[] = [];
+  for (const loan of loans) {
+    if (loan.season !== season) continue;
+    const loanPlayer = getPlayer(loan.playerId);
+    if (!loanPlayer) continue;
+    if (getPlayerClubId(loanPlayer, playerClubs) !== save.clubId) continue;
+    playerClubs[loan.playerId] = loan.fromClubId;
+    loanedOutIds.push(loan.playerId);
+    const contract = getContract(save, loan.playerId);
+    contracts[loan.playerId] = {
+      wage: contract.wage,
+      contractEnd: contract.contractEnd,
+      transferListed: false,
+    };
+  }
+  return {
+    playerClubs,
+    contracts,
+    loans: loans.filter((loan) => loan.season > season),
+    loanedOutIds,
   };
 }
 

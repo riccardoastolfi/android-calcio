@@ -21,13 +21,16 @@ import type { LocalCareerSave } from "../../local/storage";
 import {
   ageForSave,
   bidCredibility,
+  estimatePlayerPotential,
   generateIncomingOffers,
   getContract,
   getFreeAgents,
   isContractExpiringInSave,
   marketValueForSave,
+  requestLoan,
   respondToIncomingOffer,
   submitContractProposal,
+  submitSwapOffer,
   submitTransferBid,
   toggleTransferList,
   userWageSpend,
@@ -37,6 +40,11 @@ import {
   type ContractProposalResult,
   type TransferLogEntry,
 } from "../../local/transfers";
+import {
+  SCOUT_COST,
+  scoutStatus,
+  sendScout,
+} from "../../local/careerExtras";
 import ClubBadge from "./ClubBadge";
 import {
   POSITION_GROUP_LABELS,
@@ -64,6 +72,8 @@ const LOG_TYPE_LABELS: Record<TransferLogEntry["type"], string> = {
   renew: "Rinnovo",
   expire: "Scadenza",
   "free-agent": "Tesseramento",
+  loan: "Prestito",
+  swap: "Scambio",
 };
 
 function clubName(clubId: string | null): string {
@@ -79,6 +89,10 @@ function describeLog(entry: TransferLogEntry): string {
       return `Cessione al ${clubName(entry.otherClubId)} per ${formatEuro(entry.fee)}`;
     case "renew":
       return `Rinnovo a ${formatEuro(entry.wage)}/sett · fino al ${formatContractEnd(entry.contractEnd)}`;
+    case "loan":
+      return `Prestito dal ${clubName(entry.otherClubId)} · ${formatEuro(entry.wage)}/sett · fino al ${formatContractEnd(entry.contractEnd)}`;
+    case "swap":
+      return `Scambio con il ${clubName(entry.otherClubId)}${entry.fee > 0 ? ` · conguaglio ${formatEuro(entry.fee)}` : ""}`;
     case "expire":
       return `Contratto scaduto il ${formatContractEnd(entry.contractEnd)}: ora è svincolato`;
     case "free-agent":
@@ -816,7 +830,7 @@ function BuyPlayers({
     <div className="space-y-4">
       {selectedPlayer && (
         <BuyNegotiationPanel
-          key={`${selectedPlayer.id}-${getPlayerClubId(selectedPlayer, save.playerClubs) ?? "free"}`}
+          key={selectedPlayer.id}
           save={save}
           player={selectedPlayer}
           onReplaceSave={onReplaceSave}
@@ -928,7 +942,12 @@ function BuyPlayers({
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                     Valore stimato {formatEuro(marketValueForSave(save, player))} ·
-                    scadenza {formatContractEnd(contract.contractEnd)}
+                    scadenza {formatContractEnd(contract.contractEnd)}{" "}
+                    {scoutStatus(save, player.id).state === "ready"
+                      ? `· potenziale osservato ${estimatePlayerPotential(player, player.estimated.currentAbility).toFixed(1)}/20`
+                      : scoutStatus(save, player.id).state === "pending"
+                        ? "· osservatore al lavoro"
+                        : ""}
                   </p>
                 </div>
               </div>
@@ -994,6 +1013,48 @@ function BuyNegotiationPanel({
   );
   const [bidResult, setBidResult] = useState<BidResult | null>(null);
   const [agreedFee, setAgreedFee] = useState<number | null>(null);
+  const [marketFeedback, setMarketFeedback] = useState<{
+    tone: "info" | "success" | "warning" | "danger";
+    text: string;
+  } | null>(null);
+  const ownPlayers = useMemo(
+    () =>
+      sortSquadPlayers(
+        getSquadForClub(save.clubId, save.playerClubs, save.playerDevelopment),
+      ),
+    [save.clubId, save.playerClubs, save.playerDevelopment],
+  );
+  const [swapOwnId, setSwapOwnId] = useState(() => ownPlayers[0]?.id ?? "");
+  const scout = scoutStatus(save, player.id);
+  const revealedPotential = estimatePlayerPotential(
+    player,
+    player.estimated.currentAbility,
+  );
+
+  const handleScout = () => {
+    const result = sendScout(save, player.id);
+    if (result.save !== save) onReplaceSave(result.save);
+    setMarketFeedback({ tone: result.ok ? "info" : "warning", text: result.message });
+  };
+
+  const handleLoan = () => {
+    const result = requestLoan(save, player.id);
+    if (result.decision === "accepted") onReplaceSave(result.save);
+    setMarketFeedback({
+      tone: result.decision === "accepted" ? "success" : "warning",
+      text: result.message,
+    });
+  };
+
+  const handleSwap = () => {
+    if (!swapOwnId) return;
+    const result = submitSwapOffer(save, player.id, swapOwnId);
+    if (result.decision === "accepted") onReplaceSave(result.save);
+    setMarketFeedback({
+      tone: result.decision === "accepted" ? "success" : "warning",
+      text: result.message,
+    });
+  };
   const credibility = bidCredibility(save, player, bid);
   const credibilityTone =
     credibility.level === "low"
@@ -1139,8 +1200,75 @@ function BuyNegotiationPanel({
                 )}
             </div>
           )}
+          <div className="space-y-2 border-t border-gray-100 pt-3 dark:border-navy-700">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              Altre formule
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleLoan}
+                className="cm-btn cm-btn-sm"
+              >
+                Chiedi prestito
+              </button>
+              <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                In prestito fino al 30 giugno, metà ingaggio.
+              </span>
+            </div>
+            {ownPlayers.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Giocatore da offrire nello scambio"
+                  value={swapOwnId}
+                  onChange={(event) => setSwapOwnId(event.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-900 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-100"
+                >
+                  {ownPlayers.map((own) => (
+                    <option key={own.id} value={own.id}>
+                      {own.documented.name} (CA {own.estimated.currentAbility.toFixed(1)})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleSwap}
+                  className="cm-btn cm-btn-sm"
+                >
+                  Proponi scambio
+                </button>
+              </div>
+            )}
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              Scambio: il tuo giocatore va al club venditore, con un conguaglio
+              in denaro se vale meno dell&apos;obiettivo.
+            </p>
+          </div>
         </div>
       )}
+
+      <div className="mt-3 space-y-2 border-t border-gray-100 pt-3 dark:border-navy-700">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          Osservatori
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {scout.state === "none" ? (
+            <button type="button" onClick={handleScout} className="cm-btn cm-btn-sm">
+              Invia osservatore ({formatEuro(SCOUT_COST)})
+            </button>
+          ) : (
+            <span className="text-xs text-gray-600 dark:text-gray-300">{scout.label}</span>
+          )}
+        </div>
+        {scout.state === "ready" && (
+          <Banner tone="success">
+            Potenziale osservato di {player.documented.name}:{" "}
+            <strong>{revealedPotential.toFixed(1)}/20</strong>.
+          </Banner>
+        )}
+      </div>
+
+      {marketFeedback && <Banner tone={marketFeedback.tone}>{marketFeedback.text}</Banner>}
     </div>
   );
 }

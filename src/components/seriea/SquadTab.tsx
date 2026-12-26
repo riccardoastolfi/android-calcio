@@ -16,8 +16,17 @@ import {
   TRAINING_FOCUS_DESCRIPTIONS,
   TRAINING_FOCUS_LABELS,
   TRAINING_FOCUS_ORDER,
+  type SeasonPlayerStats,
+  type SeasonStatsState,
   type TrainingFocus,
 } from "../../local/development";
+import {
+  TRAINING_INTENSITY_DESCRIPTIONS,
+  TRAINING_INTENSITY_LABELS,
+  TRAINING_INTENSITY_ORDER,
+} from "../../local/careerExtras";
+import type { TrainingIntensity, TrainingReport } from "../../local/storage";
+import { formatSeasonLabel } from "../../local/fixtures";
 import {
   getPlayerInjury,
   type InjuryState,
@@ -27,6 +36,7 @@ import { youthAgeAt, type YouthProspect } from "../../local/youth";
 import {
   estimateMarketValue,
   estimateWage,
+  formatContractEnd,
   formatEuro,
   type PlayerContractState,
 } from "../../local/transfers";
@@ -50,6 +60,11 @@ interface SquadTabProps {
   contracts?: Record<string, PlayerContractState>;
   trainingFocus?: TrainingFocus;
   onTrainingFocusChange?: (focus: TrainingFocus) => void;
+  trainingIntensity?: TrainingIntensity;
+  onTrainingIntensityChange?: (intensity: TrainingIntensity) => void;
+  trainingReport?: TrainingReport;
+  seasonStats?: SeasonStatsState;
+  abilityHistory?: Record<string, { season: number; ability: number }[]>;
   youth?: readonly YouthProspect[];
   onPromoteYouth?: (prospectId: string) => string | null;
 }
@@ -66,6 +81,11 @@ export default function SquadTab({
   contracts,
   trainingFocus = "balanced",
   onTrainingFocusChange,
+  trainingIntensity = "medium",
+  onTrainingIntensityChange,
+  trainingReport,
+  seasonStats,
+  abilityHistory,
   youth = [],
   onPromoteYouth,
 }: SquadTabProps) {
@@ -256,9 +276,93 @@ export default function SquadTab({
             {TRAINING_FOCUS_DESCRIPTIONS[trainingFocus]}
           </p>
           <p className="cm-note" style={{ margin: 0 }}>
-            Il focus scelto modifica la crescita dei giocatori a fine stagione.
-            Lo puoi cambiare quando vuoi.
+            Il focus scelto modifica la crescita settimanale e quella di fine
+            stagione. Lo puoi cambiare quando vuoi.
           </p>
+          {onTrainingIntensityChange && (
+            <>
+              <div
+                className="cm-subtabs"
+                role="group"
+                aria-label="Intensità allenamento"
+                style={{ flexWrap: "wrap", overflowX: "visible" }}
+              >
+                {TRAINING_INTENSITY_ORDER.map((intensity) => {
+                  const active = trainingIntensity === intensity;
+                  return (
+                    <button
+                      key={intensity}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onTrainingIntensityChange(intensity)}
+                      className={`cm-subtab${active ? " is-active" : ""}`}
+                    >
+                      {TRAINING_INTENSITY_LABELS[intensity]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p style={{ margin: 0, fontSize: 12 }}>
+                {TRAINING_INTENSITY_DESCRIPTIONS[trainingIntensity]}
+              </p>
+            </>
+          )}
+        </div>
+      </section>
+    )}
+
+    {trainingReport && (
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Report allenamento{" "}
+          <small>
+            Giornata {trainingReport.matchday} · {TRAINING_FOCUS_LABELS[trainingReport.focus]} ·{" "}
+            {TRAINING_INTENSITY_LABELS[trainingReport.intensity]}
+          </small>
+        </div>
+        <div className="cm-panel-body">
+          {trainingReport.injury && (
+            <div
+              className="cm-banner cm-banner-danger"
+              role="status"
+              style={{ marginBottom: 8 }}
+            >
+              <strong>Affaticamento:</strong> {trainingReport.injury.name} salta{" "}
+              {trainingReport.injury.matchesOut === 1 ? "la prossima giornata" : `le prossime ${trainingReport.injury.matchesOut} giornate`}.
+            </div>
+          )}
+          {trainingReport.gains.length === 0 ? (
+            <p className="cm-note" style={{ margin: 0 }}>
+              Nessuna crescita registrata questa settimana.
+            </p>
+          ) : (
+            <div className="cm-table-wrap">
+              <table className="cm-table cm-mini-table">
+                <thead>
+                  <tr>
+                    <th>Giocatore</th>
+                    <th className="cm-center">Prima</th>
+                    <th className="cm-center">Dopo</th>
+                    <th className="cm-center">Variazione</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trainingReport.gains.map((gain) => (
+                    <tr key={gain.playerId}>
+                      <td>
+                        <strong>{gain.name}</strong>
+                      </td>
+                      <td className="cm-center">{gain.from.toFixed(1)}</td>
+                      <td className="cm-center">{gain.to.toFixed(1)}</td>
+                      <td className="cm-center" style={{ color: "#a8e063", fontWeight: 700 }}>
+                        +{(gain.to - gain.from).toFixed(1)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </section>
     )}
@@ -419,6 +523,9 @@ export default function SquadTab({
                           season={season}
                           discipline={playerDiscipline}
                           injury={injury}
+                          seasonStats={seasonStats?.[player.id]}
+                          abilityHistory={abilityHistory?.[player.id]} 
+                          contract={contracts?.[player.id]}
                         />
                       </td>
                     </tr>
@@ -582,11 +689,17 @@ function PlayerDetail({
   season,
   discipline,
   injury,
+  seasonStats,
+  abilityHistory,
+  contract,
 }: {
   player: PlayerRecord;
   season: number;
   discipline?: PlayerDiscipline;
   injury?: PlayerInjury | null;
+  seasonStats?: SeasonPlayerStats;
+  abilityHistory?: { season: number; ability: number }[];
+  contract?: PlayerContractState;
 }) {
   const { documented, estimated } = player;
   const yellowCards = discipline?.yellowCards ?? 0;
@@ -640,6 +753,44 @@ function PlayerDetail({
           Abilità attuale: <strong>{estimated.currentAbility}/20</strong>
           {" · "}
           Valore: <strong>{formatEuro(estimateMarketValue(player, { season }))}</strong>
+        </p>
+        <div className="cm-attr-group">
+          <p className="cm-attr-group-title">Statistiche stagione {formatSeasonLabel(season)}</p>
+          <p style={{ margin: "0 0 6px", fontSize: 11 }}>
+            Presenze: <strong>{seasonStats?.apps ?? 0}</strong> · Minuti:{" "}
+            <strong>{seasonStats?.minutes ?? 0}</strong> · Gol:{" "}
+            <strong>{seasonStats?.goals ?? 0}</strong> · Assist:{" "}
+            <strong>{seasonStats?.assists ?? 0}</strong> · Voto medio:{" "}
+            <strong>
+              {seasonStats && seasonStats.apps > 0
+                ? (seasonStats.ratingSum / seasonStats.apps).toFixed(2)
+                : "—"}
+            </strong>
+          </p>
+        </div>
+        <div className="cm-attr-group">
+          <p className="cm-attr-group-title">Crescita abilità</p>
+          {abilityHistory && abilityHistory.length > 0 ? (
+            <p style={{ margin: "0 0 6px", fontSize: 11 }}>
+              {[...abilityHistory]
+                .sort((a, b) => a.season - b.season)
+                .map(
+                  (entry) =>
+                    `${formatSeasonLabel(entry.season)}: ${entry.ability.toFixed(1)}/20`,
+                )
+                .join(" → ")}
+            </p>
+          ) : (
+            <p style={{ margin: "0 0 6px", fontSize: 11 }}>
+              Nessuno storico: viene registrato alla fine di ogni stagione.
+            </p>
+          )}
+        </div>
+        <p style={{ margin: "0 0 6px", fontSize: 11 }}>
+          Contratto:{" "}
+          {contract
+            ? `${formatEuro(contract.wage)}/sett · scadenza ${formatContractEnd(contract.contractEnd)}`
+            : "nessun dato disponibile"}
         </p>
         <p style={{ margin: "0 0 6px", fontSize: 11 }}>
           Cartellini:{" "}

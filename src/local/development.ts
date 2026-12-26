@@ -31,6 +31,7 @@ import {
   SERIE_A_CLUB_IDS,
   type PlayerDevelopment,
 } from "./dataset";
+import { resolveLoansAtSeasonEnd } from "./transfers";
 import { resetDisciplineForNewSeason } from "./discipline";
 import {
   computeStandings,
@@ -44,7 +45,8 @@ import {
   estimatePlayerAge,
   estimatePlayerPotential,
 } from "./transfers";
-import type { LocalCareerSave } from "./storage";
+import type { LocalCareerSave, ManagerOffer } from "./storage";
+import { generateManagerOffers } from "./careerExtras";
 
 export type TrainingFocus =
   | "balanced"
@@ -103,6 +105,8 @@ export type SeasonStatsState = Record<string, SeasonPlayerStats>;
 export interface SeasonHistoryEntry {
   season: number;
   label: string;
+  /** Club coached by the manager in that season. */
+  userClubId?: string;
   championClubId: string;
   userPosition: number;
   userPoints: number;
@@ -158,6 +162,8 @@ export interface SeasonReport {
   trainingFocus: TrainingFocus;
   /** Prospects in the Primavera at the start of the next season. */
   youthCount: number;
+  /** Job offers received on the bench after the season. */
+  managerOffers?: ManagerOffer[];
 }
 
 export interface SeasonCompletion {
@@ -497,6 +503,7 @@ export function startNextSeason(
   const historyEntry: SeasonHistoryEntry = {
     season,
     label: formatSeasonLabel(season),
+    userClubId: save.clubId,
     championClubId,
     userPosition,
     userPoints: userRow?.points ?? 0,
@@ -517,11 +524,24 @@ export function startNextSeason(
   };
 
   const discipline = resetDisciplineForNewSeason(save.discipline);
+  const loansResolved = resolveLoansAtSeasonEnd(save);
   const remainingSquad = getSquadForClub(
     save.clubId,
-    save.playerClubs,
+    loansResolved.playerClubs,
     development,
   );
+  // Save the ability of every player of the squad for the new season.
+  const abilityHistory: Record<string, { season: number; ability: number }[]> = {
+    ...(save.abilityHistory ?? {}),
+  };
+  for (const player of remainingSquad) {
+    const base = getPlayer(player.id) ?? player;
+    const ability = roundAbility(effectivePlayerAbility(base, development));
+    const entries = (abilityHistory[player.id] ?? []).filter(
+      (entry) => entry.season !== nextSeason,
+    );
+    abilityHistory[player.id] = [...entries, { season: nextSeason, ability }];
+  }
   let lineup = save.lineup ?? {};
   if (remainingSquad.length >= 11) {
     try {
@@ -529,7 +549,7 @@ export function startNextSeason(
         clubId: save.clubId,
         formation: save.tactics.formation,
         lineup,
-        playerClubs: save.playerClubs,
+        playerClubs: loansResolved.playerClubs,
         discipline,
         playerDevelopment: development,
       });
@@ -537,7 +557,7 @@ export function startNextSeason(
       lineup = buildAutoLineup(
         save.clubId,
         save.tactics.formation,
-        save.playerClubs,
+        loansResolved.playerClubs,
         discipline,
         development,
       );
@@ -545,6 +565,7 @@ export function startNextSeason(
   }
 
   const nextHistory = [...(save.seasonHistory ?? []), historyEntry];
+  const managerOffers = generateManagerOffers(save, userPosition, season);
   const nextSave: LocalCareerSave = {
     ...save,
     season: nextSeason,
@@ -565,6 +586,13 @@ export function startNextSeason(
     youth: nextYouth,
     offers: [],
     lineup,
+    playerClubs: loansResolved.playerClubs,
+    contracts: loansResolved.contracts,
+    loans: loansResolved.loans,
+    abilityHistory,
+    managerOffers,
+    press: undefined,
+    trainingReport: undefined,
     updatedAt: new Date().toISOString(),
   };
 
@@ -583,6 +611,7 @@ export function startNextSeason(
     nextObjective,
     trainingFocus,
     youthCount: nextYouth.length,
+    managerOffers,
   };
 
   return { save: nextSave, report };
@@ -637,6 +666,9 @@ export function ensureCareerProgress(save: LocalCareerSave): LocalCareerSave {
           typeof entry.label === "string"
             ? entry.label
             : formatSeasonLabel(entry.season),
+        ...(typeof entry.userClubId === "string"
+          ? { userClubId: entry.userClubId }
+          : {}),
         championClubId: entry.championClubId,
         userPosition: Math.max(1, Math.floor(Number(entry.userPosition) || 1)),
         userPoints: Math.max(0, Math.floor(Number(entry.userPoints) || 0)),
