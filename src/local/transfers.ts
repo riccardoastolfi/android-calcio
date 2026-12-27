@@ -119,6 +119,22 @@ export interface IncomingOffer {
   playerId: string;
   fromClubId: string;
   fee: number;
+  /** True when the club bids for a player who is not on the transfer list. */
+  unsolicited?: boolean;
+}
+
+/** State of a negotiation with the selling club for one player. */
+export interface NegotiationState {
+  season: number;
+  round: number;
+  /** Patience of the selling club, 0-100. When it reaches 0 talks collapse. */
+  patience: number;
+  /** Current asking fee of the selling club. */
+  askFee: number;
+  lastBid: number | null;
+  status: "open" | "agreed" | "collapsed";
+  /** Talks stay closed until this matchday after a collapse. */
+  blockedUntilMatchday?: number;
 }
 
 export interface TransferStateFields {
@@ -130,6 +146,16 @@ export interface TransferStateFields {
   playerClubs: PlayerClubOverrides;
   transferLog: TransferLogEntry[];
   offers: IncomingOffer[];
+  /** Open or recent negotiations with selling clubs (playerId -> state). */
+  negotiations?: Record<string, NegotiationState>;
+}
+
+export interface PerformanceStatsLike {
+  apps: number;
+  minutes: number;
+  ratingSum: number;
+  goals: number;
+  assists: number;
 }
 
 export interface TransferSaveState extends TransferStateFields {
@@ -199,6 +225,32 @@ export function estimatePlayerPotential(
 }
 
 /**
+ * Multiplier applied to the base market value from the player's season form.
+ * Good ratings and goals/assists raise the value, poor form lowers it.
+ */
+export function performanceValueFactor(stats?: PerformanceStatsLike): number {
+  if (!stats || stats.apps < 3) return 1;
+  const rating = stats.ratingSum / stats.apps;
+  const minutes = Math.max(1, stats.minutes);
+  const contributionsPer90 = ((stats.goals + stats.assists) * 90) / minutes;
+  const raw =
+    1 +
+    (rating - 6.4) * 0.07 +
+    clamp((contributionsPer90 - 0.35) * 0.04, -0.06, 0.14);
+  return clamp(Math.round(raw * 1000) / 1000, 0.82, 1.28);
+}
+
+/** Apply the season-form multiplier to a market value, keeping clean steps. */
+export function adjustMarketValueForPerformance(
+  value: number,
+  stats?: PerformanceStatsLike,
+): number {
+  const factor = performanceValueFactor(stats);
+  if (Math.abs(factor - 1) < 0.005) return value;
+  return Math.max(50000, Math.round((value * factor) / 10000) * 10000);
+}
+
+/**
  * Market value estimate in euros. Good players cost much more than average
  * ones, young players and high-potential prospects carry a premium, veterans
  * lose value as they age, and the role adjusts the price. Development and
@@ -221,15 +273,31 @@ export function estimateMarketValue(
   return Math.max(MIN_MARKET_VALUE, roundMarketValue(raw));
 }
 
-/** Market value of a player in a career, using his developed ability and age. */
+/** Market value of a player in a career, using ability, age and season form. */
 export function marketValueForSave(
   save: TransferSaveState,
   player: PlayerRecord,
 ): number {
-  return estimateMarketValue(player, {
+  const base = estimateMarketValue(player, {
     season: seasonOf(save),
     ability: effectivePlayerAbility(player, save.playerDevelopment),
   });
+  const stats = (save as TransferSaveState & {
+    seasonStats?: Record<string, PerformanceStatsLike>;
+  }).seasonStats?.[player.id];
+  return adjustMarketValueForPerformance(base, stats);
+}
+
+/** Direction and percent change of a player's value from his season form. */
+export function valueTrendForSave(
+  save: TransferSaveState,
+  player: PlayerRecord,
+): { pct: number; direction: "up" | "down" | "same" } {
+  const stats = (save as TransferSaveState & {
+    seasonStats?: Record<string, PerformanceStatsLike>;
+  }).seasonStats?.[player.id];
+  const pct = Math.round((performanceValueFactor(stats) - 1) * 100);
+  return { pct, direction: pct > 0 ? "up" : pct < 0 ? "down" : "same" };
 }
 
 /** Age of a player in a career season. */
@@ -302,6 +370,7 @@ export function createTransferStateForCareer(clubId: string): TransferStateField
     playerClubs: {},
     transferLog: [],
     offers: [],
+    negotiations: {},
   };
 }
 
@@ -320,7 +389,7 @@ export function ensureTransferState(save: LocalCareerSave): LocalCareerSave {
     Array.isArray(partial.transferLog) &&
     Array.isArray(partial.offers)
   ) {
-    return save;
+    return partial.negotiations ? save : { ...save, negotiations: {} };
   }
   const contracts: Record<string, PlayerContractState> = {};
   for (const player of getAllPlayers()) {
@@ -352,6 +421,7 @@ export function ensureTransferState(save: LocalCareerSave): LocalCareerSave {
     playerClubs: partial.playerClubs ?? {},
     transferLog: partial.transferLog ?? [],
     offers: [],
+    negotiations: partial.negotiations ?? {},
   };
 }
 
@@ -450,6 +520,39 @@ export function minimumAcceptableFee(
   return Math.max(25000, roundTo(raw, 10000));
 }
 
+/** Negotiation with the selling club for a player, when the season matches. */
+export function activeNegotiation(
+  save: TransferSaveState,
+  playerId: string,
+): NegotiationState | null {
+  const state = save.negotiations?.[playerId];
+  if (!state || state.season !== seasonOf(save)) return null;
+  return state;
+}
+
+/** True while the selling club refuses to talk after a collapsed negotiation. */
+export function isNegotiationBlocked(
+  save: TransferSaveState,
+  playerId: string,
+): boolean {
+  const state = activeNegotiation(save, playerId);
+  return (
+    state !== null &&
+    state.status === "collapsed" &&
+    (state.blockedUntilMatchday ?? 0) > save.matchday
+  );
+}
+
+/** Current asking fee of the selling club, including open negotiation rounds. */
+export function negotiationAskFee(
+  save: TransferSaveState,
+  player: PlayerRecord,
+): number {
+  const state = activeNegotiation(save, player.id);
+  if (state && state.status === "open") return state.askFee;
+  return minimumAcceptableFee(save, player);
+}
+
 export interface BidCredibility {
   /** Fee divided by the selling club's asking fee. */
   ratio: number;
@@ -466,7 +569,7 @@ export function bidCredibility(
   player: PlayerRecord,
   fee: number,
 ): BidCredibility {
-  const askingFee = minimumAcceptableFee(save, player);
+  const askingFee = negotiationAskFee(save, player);
   const ratio = askingFee > 0 && Number.isFinite(fee) ? fee / askingFee : 0;
   const percent = clamp(Math.round(ratio * 100), 0, 100);
   if (ratio < 0.8) {
@@ -509,17 +612,23 @@ export interface BidResult {
   decision: "accepted" | "counter" | "rejected";
   message: string;
   suggestedFee: number | null;
+  /** Save with the updated negotiation state (patience, asking fee, round). */
+  save: LocalCareerSave;
 }
 
-/** Send a transfer bid to the club that owns the player. */
+/**
+ * Send a transfer bid to the club that owns the player. Talks are dynamic:
+ * the selling club has patience, can lower the asking fee when the buyer is
+ * close, can raise it when another club steps in, and can end the talks.
+ */
 export function submitTransferBid(
-  save: TransferSaveState,
+  save: LocalCareerSave,
   playerId: string,
   fee: number,
 ): BidResult {
   const player = getPlayer(playerId);
   if (!player) {
-    return { decision: "rejected", message: "Giocatore non trovato.", suggestedFee: null };
+    return { decision: "rejected", message: "Giocatore non trovato.", suggestedFee: null, save };
   }
   const sellerClubId = getPlayerClubId(player, save.playerClubs);
   if (sellerClubId === save.clubId) {
@@ -527,6 +636,7 @@ export function submitTransferBid(
       decision: "rejected",
       message: "Il giocatore è già nella tua rosa.",
       suggestedFee: null,
+      save,
     };
   }
   if (!sellerClubId) {
@@ -534,16 +644,18 @@ export function submitTransferBid(
       decision: "rejected",
       message: "Il giocatore è svincolato: usa la sezione Svincolati.",
       suggestedFee: null,
+      save,
     };
   }
   if (!Number.isFinite(fee) || fee <= 0) {
-    return { decision: "rejected", message: "Inserisci un'offerta valida.", suggestedFee: null };
+    return { decision: "rejected", message: "Inserisci un'offerta valida.", suggestedFee: null, save };
   }
   if (fee > save.transferBudget) {
     return {
       decision: "rejected",
       message: `Offerta oltre il budget trasferimenti (${formatEuro(save.transferBudget)}).`,
       suggestedFee: null,
+      save,
     };
   }
   const sellerName = getClub(sellerClubId)?.documented.name ?? sellerClubId;
@@ -557,27 +669,134 @@ export function submitTransferBid(
       decision: "rejected",
       message: `Il ${sellerName} non vende altri giocatori: rosa troppo corta.`,
       suggestedFee: null,
+      save,
     };
   }
-  const minimumFee = minimumAcceptableFee(save, player);
-  if (fee >= minimumFee) {
+
+  const season = seasonOf(save);
+  const existing = activeNegotiation(save, playerId);
+  if (
+    existing &&
+    existing.status === "collapsed" &&
+    (existing.blockedUntilMatchday ?? 0) > save.matchday
+  ) {
+    return {
+      decision: "rejected",
+      message: `Il ${sellerName} ha chiuso la trattativa. Riprova dalla giornata ${existing.blockedUntilMatchday}.`,
+      suggestedFee: null,
+      save,
+    };
+  }
+
+  const negotiations = { ...(save.negotiations ?? {}) };
+  const baseAsk = minimumAcceptableFee(save, player);
+  const fresh = !existing || existing.status !== "open";
+  const round = fresh ? 1 : existing.round + 1;
+  let askFee = fresh ? baseAsk : existing.askFee;
+  let patience = fresh ? 100 : existing.patience;
+  const roll = hashString(`${save.careerSeed}:${playerId}:${season}:neg:${round}`) % 100;
+  const withNegotiation = (state: NegotiationState): LocalCareerSave => ({
+    ...save,
+    negotiations: { ...negotiations, [playerId]: state },
+  });
+  const collapse = (): BidResult => {
+    const blockedUntilMatchday = save.matchday + 2;
+    return {
+      decision: "rejected",
+      message: `Il ${sellerName} ha perso la pazienza: trattativa sfumata. Riprova dalla giornata ${blockedUntilMatchday}.`,
+      suggestedFee: null,
+      save: withNegotiation({
+        season,
+        round,
+        patience: 0,
+        askFee,
+        lastBid: fee,
+        status: "collapsed",
+        blockedUntilMatchday,
+      }),
+    };
+  };
+
+  if (fee >= askFee) {
     return {
       decision: "accepted",
       message: `Offerta accettata dal ${sellerName}. Ora concorda l'ingaggio con il giocatore.`,
       suggestedFee: null,
+      save: withNegotiation({
+        season,
+        round,
+        patience,
+        askFee,
+        lastBid: fee,
+        status: "agreed",
+      }),
     };
   }
-  if (fee >= minimumFee * 0.8) {
+
+  if (fee >= askFee * 0.8) {
+    patience = clamp(patience - 12, 0, 100);
+    if (patience <= 0) return collapse();
+    let nextAsk = askFee;
+    let message = `Il ${sellerName} rifiuta ma chiede ${formatEuro(askFee)}.`;
+    if (round >= 2 && roll < 45) {
+      nextAsk = Math.max(roundTo(baseAsk * 0.85, 10_000), roundTo(askFee * 0.94, 10_000));
+      if (nextAsk < askFee) {
+        message = `Il ${sellerName} vuole chiudere: scende a ${formatEuro(nextAsk)}.`;
+      }
+    }
     return {
       decision: "counter",
-      message: `Il ${sellerName} rifiuta ma chiede ${formatEuro(minimumFee)}.`,
-      suggestedFee: minimumFee,
+      message,
+      suggestedFee: nextAsk,
+      save: withNegotiation({
+        season,
+        round,
+        patience,
+        askFee: nextAsk,
+        lastBid: fee,
+        status: "open",
+      }),
     };
   }
+
+  if (fee >= askFee * 0.55) {
+    patience = clamp(patience - 20, 0, 100);
+    if (patience <= 0) return collapse();
+    let nextAsk = askFee;
+    let message = `Il ${sellerName} rifiuta: ${formatEuro(fee)} è troppo bassa. Chiede ${formatEuro(askFee)}.`;
+    if (round >= 2 && roll < 30) {
+      nextAsk = roundTo(askFee * 1.03, 10_000);
+      message = `Un altro club si è fatto avanti: il ${sellerName} alza la richiesta a ${formatEuro(nextAsk)}.`;
+    }
+    return {
+      decision: "counter",
+      message,
+      suggestedFee: nextAsk,
+      save: withNegotiation({
+        season,
+        round,
+        patience,
+        askFee: nextAsk,
+        lastBid: fee,
+        status: "open",
+      }),
+    };
+  }
+
+  patience = clamp(patience - 35, 0, 100);
+  if (patience <= 0) return collapse();
   return {
     decision: "rejected",
     message: `Il ${sellerName} rifiuta: ${formatEuro(fee)} non è un'offerta credibile per ${player.documented.name}.`,
     suggestedFee: null,
+    save: withNegotiation({
+      season,
+      round,
+      patience,
+      askFee,
+      lastBid: fee,
+      status: "open",
+    }),
   };
 }
 
@@ -697,12 +916,19 @@ export function submitContractProposal(
       `${playerName} rifiuta la proposta. L'agente chiede ${formatEuro(demand)} a settimana.`,
     );
   }
+  let agentDiscount = false;
   if (wage < demand) {
-    return reject(
-      "counter",
-      `${playerName} chiede ${formatEuro(demand)} a settimana.`,
-      demand,
-    );
+    const roll =
+      hashString(`${save.careerSeed}:${playerId}:${mode}:agent:${save.matchday}`) % 100;
+    if (wage >= demand * 0.93 && roll < 45) {
+      agentDiscount = true;
+    } else {
+      return reject(
+        "counter",
+        `${playerName} chiede ${formatEuro(demand)} a settimana.`,
+        demand,
+      );
+    }
   }
 
   const season = seasonOf(save);
@@ -735,12 +961,15 @@ export function submitContractProposal(
   });
 
   const endYearLabel = contractEnd.slice(0, 4);
+  const discountNote = agentDiscount
+    ? " L'agente ha accettato di chiudere senza rilanciare."
+    : "";
   const message =
-    mode === "transfer"
+    (mode === "transfer"
       ? `${playerName} firma per ${years} ${years === 1 ? "anno" : "anni"} a ${formatEuro(wage)} a settimana. Colpo chiuso!`
       : mode === "renewal"
         ? `${playerName} rinnova fino al 30/06/${endYearLabel} a ${formatEuro(wage)} a settimana.`
-        : `${playerName} firma fino al 30/06/${endYearLabel} a ${formatEuro(wage)} a settimana.`;
+        : `${playerName} firma fino al 30/06/${endYearLabel} a ${formatEuro(wage)} a settimana.`) + discountNote;
 
   return {
     decision: "accepted",
@@ -795,11 +1024,7 @@ export function generateIncomingOffers(save: LocalCareerSave): LocalCareerSave {
     save.playerDevelopment,
   );
   const squadIds = new Set(userSquad.map((player) => player.id));
-  const offers = save.offers.filter(
-    (offer) =>
-      squadIds.has(offer.playerId) &&
-      getContract(save, offer.playerId).transferListed,
-  );
+  const offers = save.offers.filter((offer) => squadIds.has(offer.playerId));
   const playerIdsWithOffer = new Set(offers.map((offer) => offer.playerId));
   const buyers = SERIE_A_CLUBS.filter((club) => club.id !== save.clubId);
 
@@ -828,6 +1053,46 @@ export function generateIncomingOffers(save: LocalCareerSave): LocalCareerSave {
       fee,
     });
     playerIdsWithOffer.add(player.id);
+  }
+
+  // Unsolicited bids: every matchday there is a small chance that another
+  // club bids for one of the best players of the squad, even if not listed.
+  const ownReputation = getClub(save.clubId)?.estimated.reputation ?? 10;
+  const unsolicitedTargets = [...userSquad]
+    .filter(
+      (player) =>
+        player.documented.positionGroup !== "GK" &&
+        !getContract(save, player.id).transferListed &&
+        !playerIdsWithOffer.has(player.id) &&
+        marketValueForSave(save, player) >= 1_500_000,
+    )
+    .sort((a, b) => marketValueForSave(save, b) - marketValueForSave(save, a))
+    .slice(0, 5);
+  for (const player of unsolicitedTargets) {
+    const seedBase = `${save.careerSeed}:${player.id}:unsolicited:${save.matchday}`;
+    if (hashString(seedBase) % 100 >= 12) continue;
+    const ability = effectivePlayerAbility(player, save.playerDevelopment);
+    const interested = buyers.filter(
+      (club) =>
+        club.estimated.reputation >= ability - 5 &&
+        club.estimated.reputation >= ownReputation - 2,
+    );
+    const pool = interested.length > 0 ? interested : buyers;
+    const buyer = pool[hashString(`${seedBase}:buyer`) % pool.length];
+    const factor = 0.85 + (hashString(`${seedBase}:fee`) % 41) / 100;
+    const fee = Math.max(
+      50000,
+      roundTo(marketValueForSave(save, player) * factor, 10000),
+    );
+    offers.push({
+      id: `offer-u-${player.id}-${save.matchday}-${buyer.id}`,
+      playerId: player.id,
+      fromClubId: buyer.id,
+      fee,
+      unsolicited: true,
+    });
+    playerIdsWithOffer.add(player.id);
+    break;
   }
 
   return { ...save, offers };

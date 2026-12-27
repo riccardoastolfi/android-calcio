@@ -25,6 +25,7 @@ import type {
   TrainingReport,
 } from "./storage";
 import {
+  adjustMarketValueForPerformance,
   defaultFinancesForClub,
   estimateMarketValue,
   estimatePlayerAge,
@@ -221,6 +222,7 @@ export function applyWeeklyTraining(
   const previousDevelopment = save.playerDevelopment ?? {};
   const development = { ...previousDevelopment };
   const gains: { playerId: string; name: string; from: number; to: number }[] = [];
+  const declines: { playerId: string; name: string; from: number; to: number }[] = [];
 
   for (const player of squad) {
     const base = getPlayer(player.id) ?? player;
@@ -228,6 +230,41 @@ export function applyWeeklyTraining(
     const age = estimatePlayerAge(base, season);
     const potential = estimatePlayerPotential(base, current);
     const room = potential - current;
+    // Veterans can lose a small amount of ability during the week.
+    if (age >= 30) {
+      const declineRoll =
+        hashString(
+          `${save.careerSeed}:train:${season}:${matchdayPlayed}:${player.id}:decline`,
+        ) % 100;
+      const chance = age >= 35 ? 45 : age >= 33 ? 30 : 15;
+      if (declineRoll < chance) {
+        const focusRelief = focus === "fitness" ? 0.6 : 1;
+        const baseLoss = age >= 35 ? 0.1 : age >= 33 ? 0.07 : 0.04;
+        const noise =
+          0.8 +
+          ((hashString(
+            `${save.careerSeed}:traindec:${season}:${matchdayPlayed}:${player.id}`,
+          ) %
+            41) /
+            100);
+        const loss = baseLoss * focusRelief * INTENSITY_FACTOR[intensity] * noise;
+        const next = roundAbility(Math.max(1, current - loss));
+        if (next < current - 0.001) {
+          declines.push({
+            playerId: player.id,
+            name: base.documented.name,
+            from: current,
+            to: next,
+          });
+          if (Math.abs(next - base.estimated.currentAbility) < 0.05) {
+            delete development[player.id];
+          } else {
+            development[player.id] = next;
+          }
+          continue;
+        }
+      }
+    }
     if (room < 0.05) continue;
     const ageFactor = age <= 20 ? 1 : age <= 23 ? 0.65 : age <= 27 ? 0.35 : 0.15;
     const noise =
@@ -257,6 +294,9 @@ export function applyWeeklyTraining(
   }
 
   gains.sort((a, b) => b.to - b.from - (a.to - a.from) || a.name.localeCompare(b.name, "it"));
+  declines.sort(
+    (a, b) => b.from - b.to - (a.from - a.to) || a.name.localeCompare(b.name, "it"),
+  );
 
   const injuries = { ...(save.injuries ?? {}) };
   let injury: TrainingReport["injury"] = null;
@@ -292,6 +332,7 @@ export function applyWeeklyTraining(
       focus,
       intensity,
       gains: gains.slice(0, 8),
+      declines: declines.slice(0, 5),
       injury,
     },
   };
@@ -537,10 +578,11 @@ export function declineManagerOffers(save: LocalCareerSave): LocalCareerSave {
 export function playerValueForSave(save: LocalCareerSave, playerId: string): number {
   const player = getPlayer(playerId);
   if (!player) return 0;
-  return estimateMarketValue(player, {
+  const base = estimateMarketValue(player, {
     season: normalizeSeason(save.season),
     ability: effectivePlayerAbility(player, save.playerDevelopment),
   });
+  return adjustMarketValueForPerformance(base, save.seasonStats?.[playerId]);
 }
 
 /** Season label year used in the loan messages. */

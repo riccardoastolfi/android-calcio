@@ -1,4 +1,9 @@
 import { Fragment, useState, type ReactNode } from "react";
+import {
+  getFormationSlots,
+  roleFamiliarity,
+  type FormationName,
+} from "../../engine";
 import type { PlayerRecord, PositionGroup } from "../../data/schema";
 import {
   getPlayerAge,
@@ -34,10 +39,12 @@ import {
 } from "../../local/injuries";
 import { youthAgeAt, type YouthProspect } from "../../local/youth";
 import {
+  adjustMarketValueForPerformance,
   estimateMarketValue,
   estimateWage,
   formatContractEnd,
   formatEuro,
+  performanceValueFactor,
   type PlayerContractState,
 } from "../../local/transfers";
 import { PlayerLink } from "./PlayerLink";
@@ -66,6 +73,9 @@ interface SquadTabProps {
   trainingReport?: TrainingReport;
   seasonStats?: SeasonStatsState;
   abilityHistory?: Record<string, { season: number; ability: number }[]>;
+  lineup?: Record<string, string>;
+  formation?: FormationName;
+  onAutoLineup?: () => void;
   youth?: readonly YouthProspect[];
   onPromoteYouth?: (prospectId: string) => string | null;
 }
@@ -87,6 +97,9 @@ export default function SquadTab({
   trainingReport,
   seasonStats,
   abilityHistory,
+  lineup,
+  formation,
+  onAutoLineup,
   youth = [],
   onPromoteYouth,
 }: SquadTabProps) {
@@ -94,6 +107,7 @@ export default function SquadTab({
   const [filter, setFilter] = useState<SquadFilter>("ALL");
   const [confirmYouthId, setConfirmYouthId] = useState<string | null>(null);
   const [youthMessage, setYouthMessage] = useState<string | null>(null);
+  const [lineupMessage, setLineupMessage] = useState<string | null>(null);
   const squad = getSortedSquad(clubId, playerClubs, playerDevelopment);
   const visible =
     filter === "ALL"
@@ -116,10 +130,9 @@ export default function SquadTab({
       ? player
       : best;
   }, null);
-  const totalValue = squad.reduce(
-    (sum, player) => sum + estimateMarketValue(player, { season }),
-    0,
-  );
+  const valueOf = (player: PlayerRecord): number =>
+    adjustMarketValueForPerformance(estimateMarketValue(player, { season }), seasonStats?.[player.id]);
+  const totalValue = squad.reduce((sum, player) => sum + valueOf(player), 0);
   const totalWage = squad.reduce(
     (sum, player) =>
       sum +
@@ -167,12 +180,52 @@ export default function SquadTab({
               0,
             ) / players.length
           : 0,
-      value: players.reduce(
-        (sum, player) => sum + estimateMarketValue(player, { season }),
-        0,
-      ),
+      value: players.reduce((sum, player) => sum + valueOf(player), 0),
     };
   });
+
+  const formationSlots = formation ? getFormationSlots(formation) : [];
+  const squadById = new Map(squad.map((player) => [player.id, player]));
+  const lineupEntries = formationSlots.map((slot) => ({
+    slot,
+    player: lineup?.[slot.id] ? squadById.get(lineup[slot.id]) : undefined,
+  }));
+  const missingSlots = lineupEntries.filter((entry) => !entry.player);
+  const unavailableStarters = lineupEntries.flatMap((entry) => {
+    if (!entry.player) return [];
+    const suspension = getPlayerDiscipline(discipline, entry.player.id).suspendedMatches;
+    const injury = getPlayerInjury(injuries, entry.player.id);
+    const reasons: string[] = [];
+    if (suspension > 0) {
+      reasons.push(`squalificato ${suspension} ${suspension === 1 ? "giornata" : "giornate"}`);
+    }
+    if (injury) {
+      reasons.push(
+        `${injury.label} (${injury.matchesOut} ${injury.matchesOut === 1 ? "giornata" : "giornate"})`,
+      );
+    }
+    return reasons.length > 0
+      ? [{ player: entry.player, reason: reasons.join(" · ") }]
+      : [];
+  });
+  const outOfRoleStarters = lineupEntries.flatMap((entry) => {
+    if (!entry.player) return [];
+    const familiarity = roleFamiliarity(
+      entry.slot.role,
+      entry.player.estimated.role,
+      entry.player.estimated.alternateRoles,
+    );
+    return familiarity.level === 0 && familiarity.multiplier < 0.7
+      ? [{ player: entry.player, role: entry.slot.role }]
+      : [];
+  });
+  const weekDelta = new Map<string, number>();
+  for (const gain of trainingReport?.gains ?? []) {
+    weekDelta.set(gain.playerId, gain.to - gain.from);
+  }
+  for (const loss of trainingReport?.declines ?? []) {
+    weekDelta.set(loss.playerId, loss.to - loss.from);
+  }
 
   return (
     <>
@@ -256,6 +309,63 @@ export default function SquadTab({
       </div>
     </section>
 
+    {onAutoLineup && formation && (
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Formazione titolare{" "}
+          <small>
+            {formation} · {formationSlots.length - missingSlots.length}/{formationSlots.length} in campo
+          </small>
+        </div>
+        <div className="cm-panel-body space-y-2">
+          {lineupMessage && (
+            <div className="cm-banner cm-banner-success" role="status">
+              {lineupMessage}
+            </div>
+          )}
+          {missingSlots.length === 0 &&
+          unavailableStarters.length === 0 &&
+          outOfRoleStarters.length === 0 ? (
+            <p className="cm-note" style={{ margin: 0 }}>
+              Undici completo, nessun titolare fuori ruolo o indisponibile.
+            </p>
+          ) : (
+            <ul
+              className="space-y-1 text-xs"
+              style={{ margin: 0, paddingLeft: 18, color: "#ffd9a0" }}
+            >
+              {missingSlots.map((entry) => (
+                <li key={`missing-${entry.slot.id}`}>
+                  <strong>{ROLE_LABELS[entry.slot.role]}</strong>: posto scoperto.
+                </li>
+              ))}
+              {unavailableStarters.map((entry) => (
+                <li key={`unavailable-${entry.player.id}`}>
+                  <strong>{entry.player.documented.name}</strong>: {entry.reason}.
+                </li>
+              ))}
+              {outOfRoleStarters.map((entry) => (
+                <li key={`role-${entry.player.id}-${entry.role}`}>
+                  <strong>{entry.player.documented.name}</strong>: fuori ruolo per{" "}
+                  {ROLE_LABELS[entry.role]}.
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            className="cm-btn cm-btn-gold cm-btn-sm"
+            onClick={() => {
+              onAutoLineup();
+              setLineupMessage("Formazione sistemata: il mister ha scelto l'undici migliore.");
+            }}
+          >
+            Sistema formazione
+          </button>
+        </div>
+      </section>
+    )}
+
     {onTrainingFocusChange && (
       <section className="cm-panel">
         <div className="cm-panel-head">
@@ -320,63 +430,81 @@ export default function SquadTab({
       </section>
     )}
 
-    {trainingReport && (
-      <section className="cm-panel">
-        <div className="cm-panel-head">
-          Report allenamento{" "}
-          <small>
-            Giornata {trainingReport.matchday} · {TRAINING_FOCUS_LABELS[trainingReport.focus]} ·{" "}
-            {TRAINING_INTENSITY_LABELS[trainingReport.intensity]}
-          </small>
-        </div>
-        <div className="cm-panel-body">
-          {trainingReport.injury && (
-            <div
-              className="cm-banner cm-banner-danger"
-              role="status"
-              style={{ marginBottom: 8 }}
-            >
-              <strong>Affaticamento:</strong> {trainingReport.injury.name} salta{" "}
-              {trainingReport.injury.matchesOut === 1 ? "la prossima giornata" : `le prossime ${trainingReport.injury.matchesOut} giornate`}.
-            </div>
-          )}
-          {trainingReport.gains.length === 0 ? (
-            <p className="cm-note" style={{ margin: 0 }}>
-              Nessuna crescita registrata questa settimana.
-            </p>
-          ) : (
-            <div className="cm-table-wrap">
-              <table className="cm-table cm-mini-table">
-                <thead>
-                  <tr>
-                    <th>Giocatore</th>
-                    <th className="cm-center">Prima</th>
-                    <th className="cm-center">Dopo</th>
-                    <th className="cm-center">Variazione</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {trainingReport.gains.map((gain) => (
-                    <tr key={gain.playerId}>
-                      <td>
-                        <PlayerLink playerId={gain.playerId}>
-                          <strong>{gain.name}</strong>
-                        </PlayerLink>
-                      </td>
-                      <td className="cm-center">{gain.from.toFixed(1)}</td>
-                      <td className="cm-center">{gain.to.toFixed(1)}</td>
-                      <td className="cm-center" style={{ color: "#a8e063", fontWeight: 700 }}>
-                        +{(gain.to - gain.from).toFixed(1)}
-                      </td>
+    {trainingReport && (() => {
+      const gains = trainingReport.gains ?? [];
+      const declines = trainingReport.declines ?? [];
+      const changes = [
+        ...gains.map((change) => ({ ...change, delta: change.to - change.from })),
+        ...declines.map((change) => ({ ...change, delta: change.to - change.from })),
+      ];
+      return (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Report allenamento{" "}
+            <small>
+              Giornata {trainingReport.matchday} · {TRAINING_FOCUS_LABELS[trainingReport.focus]} ·{" "}
+              {TRAINING_INTENSITY_LABELS[trainingReport.intensity]} · {gains.length}{" "}
+              in crescita · {declines.length} in calo
+            </small>
+          </div>
+          <div className="cm-panel-body">
+            {trainingReport.injury && (
+              <div
+                className="cm-banner cm-banner-danger"
+                role="status"
+                style={{ marginBottom: 8 }}
+              >
+                <strong>Affaticamento:</strong> {trainingReport.injury.name} salta{" "}
+                {trainingReport.injury.matchesOut === 1 ? "la prossima giornata" : `le prossime ${trainingReport.injury.matchesOut} giornate`}.
+              </div>
+            )}
+            {changes.length === 0 ? (
+              <p className="cm-note" style={{ margin: 0 }}>
+                Nessuna variazione di abilità questa settimana.
+              </p>
+            ) : (
+              <div className="cm-table-wrap">
+                <table className="cm-table cm-mini-table">
+                  <thead>
+                    <tr>
+                      <th>Giocatore</th>
+                      <th className="cm-center">Prima</th>
+                      <th className="cm-center">Dopo</th>
+                      <th className="cm-center">Variazione</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </section>
-    )}
+                  </thead>
+                  <tbody>
+                    {changes.map((change) => (
+                      <tr key={change.playerId}>
+                        <td>
+                          <PlayerLink playerId={change.playerId}>
+                            <strong>{change.name}</strong>
+                          </PlayerLink>
+                        </td>
+                        <td className="cm-center">{change.from.toFixed(1)}</td>
+                        <td className="cm-center">{change.to.toFixed(1)}</td>
+                        <td
+                          className="cm-center"
+                          style={{
+                            color: change.delta >= 0 ? "#a8e063" : "#ffb5a5",
+                            fontWeight: 700,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {change.delta >= 0 ? "▲" : "▼"}{" "}
+                          {change.delta >= 0 ? "+" : "−"}
+                          {Math.abs(change.delta).toFixed(1)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      );
+    })()}
 
     <section className="cm-panel">
       <div className="cm-panel-head">
@@ -477,7 +605,26 @@ export default function SquadTab({
                       {player.documented.nationalityCode}
                     </td>
                     <td className="cm-num">
-                      {formatEuro(estimateMarketValue(player, { season }))}
+                      {formatEuro(valueOf(player))}
+                      {(() => {
+                        const factor = performanceValueFactor(seasonStats?.[player.id]);
+                        const pct = Math.round((factor - 1) * 100);
+                        if (pct === 0) return null;
+                        return (
+                          <span
+                            title="Variazione per rendimento stagionale"
+                            style={{
+                              display: "block",
+                              fontSize: 10,
+                              fontWeight: 700,
+                              color: pct > 0 ? "#a8e063" : "#ffb5a5",
+                            }}
+                          >
+                            {pct > 0 ? "▲" : "▼"} {pct > 0 ? "+" : "−"}
+                            {Math.abs(pct)}%
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td
                       className="cm-center"
@@ -524,6 +671,24 @@ export default function SquadTab({
                     <td className="cm-center" style={{ fontWeight: 700 }}>
                       {player.estimated.currentAbility}
                       <span style={{ fontWeight: 400, opacity: 0.75 }}>/20</span>
+                      {(() => {
+                        const delta = weekDelta.get(player.id);
+                        if (delta === undefined || Math.abs(delta) < 0.05) return null;
+                        return (
+                          <span
+                            title="Variazione nell'ultima settimana di allenamento"
+                            style={{
+                              display: "block",
+                              fontSize: 10,
+                              fontWeight: 700,
+                              color: delta > 0 ? "#a8e063" : "#ffb5a5",
+                            }}
+                          >
+                            {delta > 0 ? "▲ +" : "▼ −"}
+                            {Math.abs(delta).toFixed(1)}
+                          </span>
+                        );
+                      })()}
                     </td>
                   </tr>
                   {expanded && (
@@ -763,7 +928,31 @@ function PlayerDetail({
           {" · "}
           Abilità attuale: <strong>{estimated.currentAbility}/20</strong>
           {" · "}
-          Valore: <strong>{formatEuro(estimateMarketValue(player, { season }))}</strong>
+          Valore:{" "}
+          <strong>
+            {formatEuro(
+              adjustMarketValueForPerformance(
+                estimateMarketValue(player, { season }),
+                seasonStats,
+              ),
+            )}
+          </strong>
+          {(() => {
+            const pct = Math.round((performanceValueFactor(seasonStats) - 1) * 100);
+            if (pct === 0) return null;
+            return (
+              <span
+                style={{
+                  fontWeight: 700,
+                  color: pct > 0 ? "#a8e063" : "#ffb5a5",
+                }}
+              >
+                {" "}
+                {pct > 0 ? "▲ +" : "▼ −"}
+                {Math.abs(pct)}% per rendimento
+              </span>
+            );
+          })()}
         </p>
         <div className="cm-attr-group">
           <p className="cm-attr-group-title">Statistiche stagione {formatSeasonLabel(season)}</p>

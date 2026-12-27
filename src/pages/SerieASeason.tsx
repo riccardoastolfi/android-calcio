@@ -37,6 +37,7 @@ import CareerLanding from "../components/seriea/CareerLanding";
 import CareerTab from "../components/seriea/CareerTab";
 import ClubBadge from "../components/seriea/ClubBadge";
 import CupsTab from "../components/seriea/CupsTab";
+import GuideModal, { GUIDE_STORAGE_KEY } from "../components/seriea/GuideModal";
 import LiveMatchView from "../components/seriea/LiveMatchView";
 import MarketTab, { type MarketSection } from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
@@ -267,6 +268,7 @@ export default function SerieASeason() {
     at: new Date().toISOString(),
   }));
   const [exitConfirm, setExitConfirm] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [arcadeMatch, setArcadeMatch] = useState<ArcadeMatchState | null>(null);
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [marketSection, setMarketSection] = useState<MarketSection>("overview");
@@ -366,6 +368,13 @@ export default function SerieASeason() {
     setActiveSaveId(newSave.id);
     setMarketSection("overview");
     setTab("squad");
+    let guideSeen = true;
+    try {
+      guideSeen = localStorage.getItem(GUIDE_STORAGE_KEY) === "1";
+    } catch {
+      // Storage not available: show the guide.
+    }
+    setGuideOpen(!guideSeen);
     setRemindersOpen(true);
   };
 
@@ -1140,6 +1149,29 @@ export default function SerieASeason() {
     );
   }
 
+  const handleAutoLineup = () => {
+    if (!activeSave) return;
+    updateActiveSave({
+      lineup: buildAutoLineup(
+        activeSave.clubId,
+        activeSave.tactics.formation,
+        activeSave.playerClubs,
+        activeSave.discipline,
+        activeSave.playerDevelopment,
+        activeSave.injuries,
+      ),
+    });
+  };
+
+  const closeGuide = () => {
+    setGuideOpen(false);
+    try {
+      localStorage.setItem(GUIDE_STORAGE_KEY, "1");
+    } catch {
+      // Storage not available: the guide will show again next time.
+    }
+  };
+
   const backToCareers = () => {
     setActiveSaveId(null);
     setLastSimulation(null);
@@ -1147,6 +1179,7 @@ export default function SerieASeason() {
     clearArcade();
     setSeasonReport(null);
     setRemindersOpen(false);
+    setGuideOpen(false);
     setExitConfirm(false);
   };
 
@@ -1252,14 +1285,23 @@ export default function SerieASeason() {
             </span>
             <div className="cm-top-actions">
               {!liveMatch && !arcadeMatch && (
-                <button
-                  type="button"
-                  className="cm-btn cm-btn-sm cm-btn-gold"
-                  onClick={() => setRemindersOpen(true)}
-                >
-                  Cosa fare?
-                  {reminders.length > 0 ? ` (${reminders.length})` : ""}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="cm-btn cm-btn-sm"
+                    onClick={() => setGuideOpen(true)}
+                  >
+                    Guida
+                  </button>
+                  <button
+                    type="button"
+                    className="cm-btn cm-btn-sm cm-btn-gold"
+                    onClick={() => setRemindersOpen(true)}
+                  >
+                    Cosa fare?
+                    {reminders.length > 0 ? ` (${reminders.length})` : ""}
+                  </button>
+                </>
               )}
               <TextSizeControl compact />
             </div>
@@ -1361,6 +1403,9 @@ export default function SerieASeason() {
               trainingReport={activeSave.trainingReport}
               seasonStats={activeSave.seasonStats}
               abilityHistory={activeSave.abilityHistory}
+              lineup={activeSave.lineup}
+              formation={activeSave.tactics.formation}
+              onAutoLineup={handleAutoLineup}
               youth={activeSave.youth}
               onPromoteYouth={handlePromoteYouth}
             />
@@ -1500,7 +1545,11 @@ export default function SerieASeason() {
         })}
       </nav>
 
-      {remindersOpen && !liveMatch && !arcadeMatch && reminders.length > 0 && (
+      {guideOpen && !liveMatch && !arcadeMatch && (
+        <GuideModal onClose={closeGuide} />
+      )}
+
+      {remindersOpen && !guideOpen && !liveMatch && !arcadeMatch && reminders.length > 0 && (
         <RemindersModal
           reminders={reminders}
           subtitle={

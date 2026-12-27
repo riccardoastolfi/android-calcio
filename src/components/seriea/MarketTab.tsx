@@ -19,6 +19,7 @@ import { seasonEndDate } from "../../local/fixtures";
 import { formatContractEnd, formatEuro } from "../../local/transfers";
 import type { LocalCareerSave } from "../../local/storage";
 import {
+  activeNegotiation,
   ageForSave,
   bidCredibility,
   estimatePlayerPotential,
@@ -26,7 +27,9 @@ import {
   getContract,
   getFreeAgents,
   isContractExpiringInSave,
+  isNegotiationBlocked,
   marketValueForSave,
+  negotiationAskFee,
   requestLoan,
   respondToIncomingOffer,
   submitContractProposal,
@@ -40,6 +43,7 @@ import {
   type ContractProposalResult,
   type TransferLogEntry,
 } from "../../local/transfers";
+import { recommendedTransfers } from "../../local/marketAdvice";
 import {
   SCOUT_COST,
   scoutStatus,
@@ -340,13 +344,42 @@ export function ContractForm({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => submit(wage)}
-              className="rounded-lg bg-primary-500 px-3 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
-            >
-              Proponi contratto
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => submit(wage)}
+                className="rounded-lg bg-primary-500 px-3 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
+              >
+                Proponi contratto
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWage(snapToStep(demand, wageMin, wageMax, wageStep));
+                  submit(demand);
+                }}
+                className="cm-btn cm-btn-gold cm-btn-sm"
+              >
+                Offri la richiesta ({formatEuro(demand)})
+              </button>
+              {(() => {
+                const low = Math.ceil((demand * 0.94) / 100) * 100;
+                if (low >= demand || low < demand * 0.93) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWage(snapToStep(low, wageMin, wageMax, wageStep));
+                      submit(low);
+                    }}
+                    className="cm-btn cm-btn-sm"
+                    title="L'agente può accettare di chiudere senza rilanciare"
+                  >
+                    Prova −7% ({formatEuro(low)})
+                  </button>
+                );
+              })()}
+            </div>
           </div>
 
           {result && (
@@ -445,6 +478,7 @@ function MarketOverview({
   ).length;
   const log = [...save.transferLog].reverse().slice(0, 8);
   const freeAgentCount = getFreeAgents(save).length;
+  const offersCount = save.offers.length;
 
   return (
     <div className="space-y-4">
@@ -462,7 +496,7 @@ function MarketOverview({
         <SummaryCard
           label="Rosa"
           value={`${squad.length} giocatori`}
-          detail={`${listed} sul mercato · ${freeAgentCount} svincolati`}
+          detail={`${listed} sul mercato · ${offersCount} offerte · ${freeAgentCount} svincolati`}
         />
         <SummaryCard
           label="Contratti in scadenza"
@@ -487,9 +521,18 @@ function MarketOverview({
             giovani costano tanto, i veterani costano meno.
           </li>
           <li>
-            Il club venditore valuta la credibilità dell'offerta: se è troppo bassa
-            rifiuta, se è vicina alla richiesta contropropone, se è giusta accetta.
-            Poi serve l'accordo sull'ingaggio con il giocatore.
+            Il valore di mercato segue anche il rendimento: chi segna e gioca bene
+            si rivaluta, chi delude si svaluta. Controlla le frecce accanto al valore.
+          </li>
+          <li>
+            La trattativa è un vero duello: il club venditore ha pazienza, può
+            abbassare la richiesta se ti avvicini, alzarla se arriva un altro club
+            e chiudere tutto se lo irriti. Ogni offerta consuma pazienza.
+          </li>
+          <li>
+            Se l'offerta è credibile il club contropropone: puoi accettare, rilanciare
+            a metà o offrire subito la richiesta. Poi serve l'accordo sull'ingaggio
+            con il giocatore: l'agente può accettare un piccolo sconto.
           </li>
           <li>
             I giocatori in scadenza costano meno. Il 30/06/2027 i contratti non
@@ -498,11 +541,12 @@ function MarketOverview({
           <li>
             Puoi comprare anche da Serie B, Serie C e dai principali campionati
             esteri (Premier League, La Liga, Bundesliga, Ligue 1, Eredivisie,
-            Primeira Liga). Usa i pulsanti del campionato nella sezione Acquisti.
+            Primeira Liga). Usa i filtri di valore e età o la vista Consigliati.
           </li>
           <li>
             Metti un giocatore sul mercato: le offerte degli altri club arrivano
-            giocando le giornate.
+            giocando le giornate. A volte un club offre anche per un tuo big che
+            non è sul mercato: valuta se incassare.
           </li>
         </ul>
         </div>
@@ -609,8 +653,9 @@ function SquadContracts({
         <div className="cm-panel-head">Contratti della rosa</div>
         <div className="cm-panel-body">
           <p className="cm-note" style={{ margin: 0 }}>
-            Rinnova i contratti in scadenza o metti sul mercato un giocatore. Le
-            offerte degli altri club arrivano quando simuli una giornata.
+            Rinnova i contratti in scadenza o metti sul mercato un giocatore. Ogni
+            giornata gli altri club possono inviare offerte, anche non richieste,
+            per i tuoi giocatori più forti.
           </p>
         </div>
       </div>
@@ -692,6 +737,11 @@ function SquadContracts({
                         <span className="text-gray-600 dark:text-gray-300">
                           offre <strong>{formatEuro(offer.fee)}</strong>
                         </span>
+                        {offer.unsolicited && (
+                          <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">
+                            Non richiesta
+                          </span>
+                        )}
                         <span className="ml-auto flex gap-2">
                           <button
                             type="button"
@@ -744,6 +794,25 @@ const COMPETITION_FILTERS: readonly { id: CompetitionFilter; label: string }[] =
   { id: "estero", label: "Estero" },
 ];
 
+const VALUE_FILTERS = [
+  { id: "ALL", label: "Qualsiasi valore", max: null },
+  { id: "1", label: "Fino a 1M", max: 1_000_000 },
+  { id: "5", label: "Fino a 5M", max: 5_000_000 },
+  { id: "15", label: "Fino a 15M", max: 15_000_000 },
+  { id: "40", label: "Fino a 40M", max: 40_000_000 },
+  { id: "100", label: "Fino a 100M", max: 100_000_000 },
+] as const;
+type ValueFilterId = (typeof VALUE_FILTERS)[number]["id"];
+
+const AGE_FILTERS = [
+  { id: "ALL", label: "Qualsiasi età", max: null },
+  { id: "21", label: "Fino a 21 anni", max: 21 },
+  { id: "25", label: "Fino a 25 anni", max: 25 },
+  { id: "29", label: "Fino a 29 anni", max: 29 },
+  { id: "33", label: "Fino a 33 anni", max: 33 },
+] as const;
+type AgeFilterId = (typeof AGE_FILTERS)[number]["id"];
+
 function leagueDisplayName(leagueId: string): string {
   if (leagueId === "serie-a") return "Serie A";
   return getMarketLeague(leagueId)?.name ?? leagueId;
@@ -756,12 +825,19 @@ function BuyPlayers({
   save: LocalCareerSave;
   onReplaceSave: (next: LocalCareerSave) => void;
 }) {
+  const [view, setView] = useState<"all" | "advice">("all");
   const [query, setQuery] = useState("");
   const [competitionFilter, setCompetitionFilter] = useState<CompetitionFilter>("ALL");
   const [groupFilter, setGroupFilter] = useState<"ALL" | PositionGroup>("ALL");
   const [clubFilter, setClubFilter] = useState("ALL");
+  const [valueFilter, setValueFilter] = useState<ValueFilterId>("ALL");
+  const [ageFilter, setAgeFilter] = useState<AgeFilterId>("ALL");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(30);
+  const recommendations = useMemo(
+    () => (view === "advice" ? recommendedTransfers(save, 6) : []),
+    [view, save],
+  );
 
   const clubGroups = useMemo(() => {
     const clubs = getAllClubs().filter((club) => {
@@ -798,6 +874,8 @@ function BuyPlayers({
 
   const players = useMemo(() => {
     const normalized = query.trim().toLowerCase();
+    const maxValue = VALUE_FILTERS.find((item) => item.id === valueFilter)?.max ?? null;
+    const maxAge = AGE_FILTERS.find((item) => item.id === ageFilter)?.max ?? null;
     return getAllPlayers()
       .map((player) => applyPlayerDevelopment(player, save.playerDevelopment))
       .filter((player) => {
@@ -815,6 +893,8 @@ function BuyPlayers({
           return false;
         }
         if (clubFilter !== "ALL" && clubId !== clubFilter) return false;
+        if (maxValue !== null && marketValueForSave(save, player) > maxValue) return false;
+        if (maxAge !== null && ageForSave(save, player) > maxAge) return false;
         if (
           normalized &&
           !player.documented.name.toLowerCase().includes(normalized)
@@ -833,9 +913,9 @@ function BuyPlayers({
     competitionFilter,
     groupFilter,
     clubFilter,
-    save.playerClubs,
-    save.clubId,
-    save.playerDevelopment,
+    valueFilter,
+    ageFilter,
+    save,
   ]);
 
   const selectedBase = selectedPlayerId ? getPlayer(selectedPlayerId) : undefined;
@@ -856,6 +936,90 @@ function BuyPlayers({
         />
       )}
 
+      <div className="cm-subtabs" role="group" aria-label="Vista acquisti">
+        <button
+          type="button"
+          onClick={() => setView("all")}
+          aria-pressed={view === "all"}
+          className={`cm-subtab${view === "all" ? " is-active" : ""}`}
+        >
+          Tutti i giocatori
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setView("advice");
+            setSelectedPlayerId(null);
+          }}
+          aria-pressed={view === "advice"}
+          className={`cm-subtab${view === "advice" ? " is-active" : ""}`}
+        >
+          Consigliati per te
+        </button>
+      </div>
+
+      {view === "advice" ? (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            I giocatori più utili per i reparti più deboli della tua formazione,
+            in base a budget e monte ingaggi.
+          </p>
+          {recommendations.length === 0 ? (
+            <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-500 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-400">
+              Nessun rinforzo consigliato con il budget attuale. Prova ad
+              allargare i filtri, a vendere un giocatore o a rinnovare i
+              contratti in scadenza.
+            </p>
+          ) : (
+            recommendations.map((rec) => {
+              const club = getClub(rec.clubId);
+              const selected = selectedPlayerId === rec.player.id;
+              return (
+                <div
+                  key={`rec-${rec.player.id}`}
+                  className={`flex flex-wrap items-center gap-3 rounded-xl border p-3 shadow-sm ${
+                    selected
+                      ? "border-primary-400 bg-primary-50/60 dark:border-primary-500/60 dark:bg-primary-500/10"
+                      : "border-gray-200 bg-white dark:border-navy-600 dark:bg-navy-800"
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    {club && <ClubBadge club={club} size="md" />}
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        <PlayerLink playerId={rec.player.id} className="truncate">
+                          {rec.player.documented.name}
+                        </PlayerLink>
+                        <span className="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-700 dark:bg-primary-500/20 dark:text-primary-300">
+                          Consigliato
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        {club?.documented.name ?? "—"} ·{" "}
+                        {ROLE_LABELS[rec.player.estimated.role]} ·{" "}
+                        {ageForSave(save, rec.player)} anni · CA {rec.ability.toFixed(1)}/20
+                      </p>
+                      <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{rec.reason}</p>
+                      <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        Richiesta {formatEuro(rec.fee)} · valore {formatEuro(rec.value)} ·
+                        ingaggio {formatEuro(rec.wage)}/sett
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlayerId(selected ? null : rec.player.id)}
+                    className="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-primary-600"
+                  >
+                    {selected ? "Chiudi" : "Fai offerta"}
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        <>
       <div className="cm-subtabs" role="group" aria-label="Campionato">
         {COMPETITION_FILTERS.map((item) => (
           <button
@@ -873,7 +1037,7 @@ function BuyPlayers({
         ))}
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         <input
           type="search"
           value={query}
@@ -912,6 +1076,30 @@ function BuyPlayers({
                 </option>
               ))}
             </optgroup>
+          ))}
+        </select>
+        <select
+          aria-label="Filtra per valore massimo"
+          value={valueFilter}
+          onChange={(event) => setValueFilter(event.target.value as ValueFilterId)}
+          className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-100"
+        >
+          {VALUE_FILTERS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filtra per età massima"
+          value={ageFilter}
+          onChange={(event) => setAgeFilter(event.target.value as AgeFilterId)}
+          className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-100"
+        >
+          {AGE_FILTERS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
           ))}
         </select>
       </div>
@@ -997,6 +1185,8 @@ function BuyPlayers({
           Mostra altri 30
         </button>
       )}
+        </>
+      )}
     </div>
   );
 }
@@ -1016,10 +1206,14 @@ export function BuyNegotiationPanel({
   const sellerClub = sellerClubId ? getClub(sellerClubId) : undefined;
   const contract = getContract(save, player.id);
   const marketValue = marketValueForSave(save, player);
+  const negotiation = activeNegotiation(save, player.id);
+  const negotiationBlocked = isNegotiationBlocked(save, player.id);
+  const askingFee = negotiationAskFee(save, player);
+  const blockedUntilMatchday = negotiation?.blockedUntilMatchday ?? save.matchday + 2;
   const alreadySigned = sellerClubId === save.clubId;
   const budgetCap = Math.min(
     save.transferBudget,
-    Math.max(Math.round(marketValue * 2.5), 1_000_000),
+    Math.max(Math.round(marketValue * 2.5), askingFee, 1_000_000),
   );
   const bidStep = niceStep(Math.max(budgetCap, 10_000), 200, 10_000);
   const bidMin = bidStep;
@@ -1086,6 +1280,7 @@ export function BuyNegotiationPanel({
   const submitBid = (fee: number) => {
     const result = submitTransferBid(save, player.id, fee);
     setBidResult(result);
+    if (result.save !== save) onReplaceSave(result.save);
     if (result.decision === "accepted") setAgreedFee(fee);
   };
 
@@ -1119,6 +1314,51 @@ export function BuyNegotiationPanel({
         </button>
       </div>
 
+      <div className="mt-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 dark:text-gray-300">
+          <span>
+            Richiesta del club: <strong>{formatEuro(askingFee)}</strong>
+            {negotiation && negotiation.status === "open"
+              ? ` · round ${negotiation.round}`
+              : ""}
+          </span>
+          {negotiation && negotiation.status === "open" && (
+            <span
+              className={
+                negotiation.patience > 50
+                  ? "text-primary-700 dark:text-primary-300"
+                  : negotiation.patience > 25
+                    ? "text-amber-700 dark:text-amber-300"
+                    : "text-red-600 dark:text-red-300"
+              }
+              style={{ fontWeight: 700 }}
+            >
+              Pazienza {negotiation.patience}/100
+            </span>
+          )}
+        </div>
+        {negotiation && negotiation.status === "open" && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-navy-700">
+            <div
+              className={`h-full rounded-full transition-all ${
+                negotiation.patience > 50
+                  ? "bg-primary-500"
+                  : negotiation.patience > 25
+                    ? "bg-amber-500"
+                    : "bg-red-500"
+              }`}
+              style={{ width: `${negotiation.patience}%` }}
+            />
+          </div>
+        )}
+        {negotiationBlocked && (
+          <Banner tone="danger">
+            Trattativa chiusa: il club non vuole più parlare. Riprova dalla
+            giornata {blockedUntilMatchday}.
+          </Banner>
+        )}
+      </div>
+
       {alreadySigned && agreedFee === null ? (
         <div className="mt-3">
           <Banner tone="success">
@@ -1143,7 +1383,7 @@ export function BuyNegotiationPanel({
         </div>
       ) : (
         <div className="mt-3 space-y-3">
-          {canBid ? (
+          {canBid && !negotiationBlocked ? (
             <>
               <RangeControl
                 label="Offerta per il cartellino"
@@ -1179,17 +1419,29 @@ export function BuyNegotiationPanel({
                 >
                   Invia offerta
                 </button>
+                {askingFee <= save.transferBudget && askingFee <= bidMax && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBid(snapToStep(askingFee, bidMin, bidMax, bidStep));
+                      submitBid(askingFee);
+                    }}
+                    className="cm-btn cm-btn-gold cm-btn-sm"
+                  >
+                    Offri la richiesta ({formatEuro(askingFee)})
+                  </button>
+                )}
                 <span className="text-[11px] text-gray-400">
                   Budget disponibile: {formatEuro(save.transferBudget)}
                 </span>
               </div>
             </>
-          ) : (
+          ) : !negotiationBlocked ? (
             <Banner tone="warning">
               Budget trasferimenti esaurito: non puoi fare un'offerta per questo
               giocatore.
             </Banner>
-          )}
+          ) : null}
 
           {bidResult && (
             <div className="space-y-2">
@@ -1205,19 +1457,49 @@ export function BuyNegotiationPanel({
                 {bidResult.message}
               </Banner>
               {bidResult.decision === "counter" &&
-                bidResult.suggestedFee !== null && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const suggested = bidResult.suggestedFee ?? marketValue;
-                      setBid(snapToStep(suggested, bidMin, bidMax, bidStep));
-                      submitBid(suggested);
-                    }}
-                    className="rounded-lg border border-amber-400 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-amber-700 transition-colors hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-500/10"
-                  >
-                    Accetta controproposta ({formatEuro(bidResult.suggestedFee)})
-                  </button>
-                )}
+                bidResult.suggestedFee !== null &&
+                (() => {
+                  const suggested = bidResult.suggestedFee;
+                  const lastBid = negotiation?.lastBid ?? null;
+                  const midpoint =
+                    lastBid !== null && lastBid < suggested && !negotiationBlocked
+                      ? snapToStep(
+                          Math.round((lastBid + suggested) / 2),
+                          bidMin,
+                          bidMax,
+                          bidStep,
+                        )
+                      : null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBid(snapToStep(suggested, bidMin, bidMax, bidStep));
+                          submitBid(suggested);
+                        }}
+                        className="rounded-lg border border-amber-400 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-amber-700 transition-colors hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                      >
+                        Accetta controproposta ({formatEuro(suggested)})
+                      </button>
+                      {midpoint !== null &&
+                        midpoint > lastBid! &&
+                        midpoint < suggested &&
+                        midpoint <= save.transferBudget && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBid(midpoint);
+                              submitBid(midpoint);
+                            }}
+                            className="cm-btn cm-btn-sm"
+                          >
+                            Rilancia a metà ({formatEuro(midpoint)})
+                          </button>
+                        )}
+                    </div>
+                  );
+                })()}
             </div>
           )}
           <div className="space-y-2 border-t border-gray-100 pt-3 dark:border-navy-700">

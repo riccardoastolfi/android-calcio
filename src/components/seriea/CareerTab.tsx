@@ -4,7 +4,9 @@ import {
   moraleLabel,
   moraleOf,
 } from "../../local/careerExtras";
+import { CUP_LABELS } from "../../local/cups";
 import { formatSeasonLabel } from "../../local/fixtures";
+import { computeCareerSummary } from "../../local/history";
 import type { LocalCareerSave } from "../../local/storage";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
@@ -27,6 +29,35 @@ export default function CareerTab({
   const morale = moraleOf(save);
   const offers = save.managerOffers ?? [];
   const history = save.seasonHistory ?? [];
+  const summary = computeCareerSummary(history, save.clubId);
+  const summaryCards = [
+    {
+      label: "Stagioni concluse",
+      value: `${summary.seasons}`,
+      detail:
+        summary.seasons > 0
+          ? `Miglior piazzamento: ${summary.bestPosition}° posto`
+          : "Prima stagione in corso",
+    },
+    {
+      label: "Punti totali",
+      value: `${summary.totalPoints}`,
+      detail: `${summary.totalGoalsFor} gol fatti · ${summary.totalGoalsAgainst} subiti`,
+    },
+    {
+      label: "Trofei",
+      value: `${summary.totalTrophies}`,
+      detail: `${summary.championships} scudetti · ${summary.coppaItalia} Coppa Italia · ${summary.europeanCups} coppe europee`,
+    },
+    {
+      label: "Club allenati",
+      value: `${summary.clubsCoached}`,
+      detail:
+        history.length > 0
+          ? `Ultima stagione: ${history[history.length - 1].userPosition}° posto`
+          : "Solo il club attuale",
+    },
+  ];
 
   return (
     <div className="space-y-2.5">
@@ -81,6 +112,25 @@ export default function CareerTab({
         </div>
       </section>
 
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Bacheca del mister <small>Trofei e numeri di carriera</small>
+        </div>
+        <div className="cm-panel-body">
+          <div className="cm-scout-grid">
+            {summaryCards.map((card) => (
+              <div key={card.label} className="cm-statcard">
+                <p className="cm-stat-label">{card.label}</p>
+                <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                  {card.value}
+                </p>
+                <p className="cm-stat-detail">{card.detail}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {offers.length > 0 && (
         <section className="cm-panel">
           <div className="cm-panel-head">
@@ -131,6 +181,78 @@ export default function CareerTab({
           </div>
         </section>
       )}
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Storico stagioni <small>{history.length}</small>
+        </div>
+        {history.length === 0 ? (
+          <div className="cm-panel-body">
+            <p className="cm-note" style={{ margin: 0 }}>
+              Nessuna stagione conclusa. Alla fine del campionato qui troverai
+              posizione, obiettivo, capocannoniere della rosa e coppe vinte.
+            </p>
+          </div>
+        ) : (
+          <div className="cm-table-wrap">
+            <table className="cm-table cm-mini-table">
+              <thead>
+                <tr>
+                  <th>Stagione</th>
+                  <th>Club</th>
+                  <th className="cm-center">Pos.</th>
+                  <th>Obiettivo</th>
+                  <th>Capocannoniere rosa</th>
+                  <th>Coppe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...history].reverse().map((entry) => {
+                  const userClubId = entry.userClubId ?? save.clubId;
+                  const entryClub = getClub(userClubId);
+                  const cupsWon = (entry.cupWinners ?? []).filter(
+                    (winner) => winner.clubId === userClubId,
+                  );
+                  const userTopScorer =
+                    entry.userTopScorerName && (entry.userTopScorerGoals ?? 0) > 0
+                      ? `${entry.userTopScorerName} (${entry.userTopScorerGoals})`
+                      : "—";
+                  return (
+                    <tr key={`${entry.season}-${entry.label}`}>
+                      <td>
+                        <strong>{entry.label}</strong>
+                      </td>
+                      <td>{entryClub?.documented.name ?? userClubId}</td>
+                      <td
+                        className="cm-center"
+                        style={{
+                          fontWeight: 700,
+                          color: entry.userPosition === 1 ? "#a8e063" : undefined,
+                        }}
+                      >
+                        {entry.userPosition}°
+                      </td>
+                      <td>
+                        {entry.objective
+                          ? `${entry.objective.reached ? "✓" : "✗"} ${entry.objective.label}`
+                          : "—"}
+                      </td>
+                      <td>{userTopScorer}</td>
+                      <td>
+                        {cupsWon.length > 0
+                          ? cupsWon
+                              .map((winner) => CUP_LABELS[winner.competition])
+                              .join(", ")
+                          : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="cm-panel">
         <div className="cm-panel-head">

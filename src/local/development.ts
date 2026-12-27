@@ -116,6 +116,10 @@ export interface SeasonHistoryEntry {
   topScorerPlayerId: string | null;
   topScorerName: string | null;
   topScorerGoals: number;
+  /** Best scorer of the manager's own squad in that season. */
+  userTopScorerPlayerId?: string | null;
+  userTopScorerName?: string | null;
+  userTopScorerGoals?: number;
   /** Final league standings of the season (club ids, winner first). */
   finalStandings?: string[];
   /** Cup winners of the season. */
@@ -443,6 +447,17 @@ export function startNextSeason(
     save.playerClubs,
     developmentBefore,
   );
+  let userTopScorer: { playerId: string; goals: number } | null = null;
+  for (const player of squad) {
+    const goals = seasonStats[player.id]?.goals ?? 0;
+    if (goals <= 0) continue;
+    if (!userTopScorer || goals > userTopScorer.goals) {
+      userTopScorer = { playerId: player.id, goals };
+    }
+  }
+  const userTopScorerName = userTopScorer
+    ? getPlayerName(userTopScorer.playerId) ?? null
+    : null;
   const squadChanges: PlayerChangeSummary[] = squad
     .map((player) => {
       const base = getPlayer(player.id) ?? player;
@@ -514,6 +529,9 @@ export function startNextSeason(
     topScorerPlayerId: topScorer?.playerId ?? null,
     topScorerName,
     topScorerGoals: topScorer?.goals ?? 0,
+    userTopScorerPlayerId: userTopScorer?.playerId ?? null,
+    userTopScorerName,
+    userTopScorerGoals: userTopScorer?.goals ?? 0,
     finalStandings: standings.map((row) => row.clubId),
     cupWinners: cupWinnersOf(seasonBase.cups),
     objective: {
@@ -696,6 +714,18 @@ export function ensureCareerProgress(save: LocalCareerSave): LocalCareerSave {
         topScorerGoals: Math.max(
           0,
           Math.floor(Number(entry.topScorerGoals) || 0),
+        ),
+        userTopScorerPlayerId:
+          typeof entry.userTopScorerPlayerId === "string"
+            ? entry.userTopScorerPlayerId
+            : null,
+        userTopScorerName:
+          typeof entry.userTopScorerName === "string"
+            ? entry.userTopScorerName
+            : null,
+        userTopScorerGoals: Math.max(
+          0,
+          Math.floor(Number(entry.userTopScorerGoals) || 0),
         ),
         ...(Array.isArray(entry.finalStandings)
           ? {

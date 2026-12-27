@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SeasonHistoryEntry } from "./development";
 import {
   computeCareerRecords,
+  computeCareerSummary,
   computePalmares,
   currentSeasonTopScorers,
 } from "./history";
@@ -70,6 +71,51 @@ describe("career history helpers", () => {
     expect(juventus.championships).toBe(1);
     expect(juventus.cups["coppa-italia"]).toBe(2);
     expect(computePalmares([])).toEqual([]);
+  });
+
+  it("summarizes trophies and totals of the manager", () => {
+    const summary = computeCareerSummary(
+      [
+        entry({
+          season: 1,
+          userPosition: 1,
+          userPoints: 86,
+          userGoalsFor: 70,
+          userGoalsAgainst: 25,
+          cupWinners: [
+            { competition: "coppa-italia", clubId: "inter" },
+            { competition: "champions", clubId: "milan" },
+          ],
+        }),
+        entry({
+          season: 2,
+          userPosition: 3,
+          userPoints: 70,
+          userGoalsFor: 60,
+          userGoalsAgainst: 35,
+          userClubId: "juventus",
+          cupWinners: [
+            { competition: "europa", clubId: "juventus" },
+            { competition: "conference", clubId: "inter" },
+          ],
+        }),
+      ],
+      "inter",
+    );
+    expect(summary.seasons).toBe(2);
+    expect(summary.championships).toBe(1);
+    expect(summary.coppaItalia).toBe(1);
+    expect(summary.europeanCups).toBe(1);
+    expect(summary.totalTrophies).toBe(3);
+    expect(summary.totalPoints).toBe(156);
+    expect(summary.totalGoalsFor).toBe(130);
+    expect(summary.totalGoalsAgainst).toBe(60);
+    expect(summary.bestPosition).toBe(1);
+    expect(summary.clubsCoached).toBe(2);
+    const empty = computeCareerSummary([]);
+    expect(empty.seasons).toBe(0);
+    expect(empty.bestPosition).toBeNull();
+    expect(empty.totalTrophies).toBe(0);
   });
 
   it("collects the personal records", () => {

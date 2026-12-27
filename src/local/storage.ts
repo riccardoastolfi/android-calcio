@@ -48,6 +48,8 @@ export interface TrainingReport {
   focus: TrainingFocus;
   intensity: TrainingIntensity;
   gains: TrainingReportGain[];
+  /** Players who lost a small amount of ability during the week. */
+  declines?: TrainingReportGain[];
   injury: { playerId: string; name: string; label: string; matchesOut: number } | null;
 }
 

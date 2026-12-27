@@ -100,6 +100,63 @@ export function computePalmares(history: readonly SeasonHistoryEntry[]): Palmare
     );
 }
 
+export interface CareerSummary {
+  seasons: number;
+  championships: number;
+  coppaItalia: number;
+  europeanCups: number;
+  totalTrophies: number;
+  totalPoints: number;
+  totalGoalsFor: number;
+  totalGoalsAgainst: number;
+  bestPosition: number | null;
+  clubsCoached: number;
+}
+
+/** Trophy cabinet and totals of the manager across the archived seasons. */
+export function computeCareerSummary(
+  history: readonly SeasonHistoryEntry[],
+  currentClubId?: string,
+): CareerSummary {
+  let championships = 0;
+  let coppaItalia = 0;
+  let europeanCups = 0;
+  let totalPoints = 0;
+  let totalGoalsFor = 0;
+  let totalGoalsAgainst = 0;
+  let bestPosition: number | null = null;
+  const clubs = new Set<string>();
+  if (currentClubId) clubs.add(currentClubId);
+  for (const entry of history) {
+    const userClub = entry.userClubId ?? currentClubId;
+    if (userClub) clubs.add(userClub);
+    if (entry.userPosition === 1) championships += 1;
+    for (const winner of entry.cupWinners ?? []) {
+      if (!userClub || winner.clubId !== userClub) continue;
+      if (winner.competition === "coppa-italia") coppaItalia += 1;
+      else europeanCups += 1;
+    }
+    totalPoints += entry.userPoints;
+    totalGoalsFor += entry.userGoalsFor;
+    totalGoalsAgainst += entry.userGoalsAgainst;
+    if (bestPosition === null || entry.userPosition < bestPosition) {
+      bestPosition = entry.userPosition;
+    }
+  }
+  return {
+    seasons: history.length,
+    championships,
+    coppaItalia,
+    europeanCups,
+    totalTrophies: championships + coppaItalia + europeanCups,
+    totalPoints,
+    totalGoalsFor,
+    totalGoalsAgainst,
+    bestPosition,
+    clubsCoached: clubs.size,
+  };
+}
+
 export interface CareerRecord {
   label: string;
   value: string;

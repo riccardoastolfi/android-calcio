@@ -17,6 +17,7 @@ import {
   generateIncomingOffers,
   getContract,
   getFreeAgents,
+  marketValueForSave,
   minimumAcceptableFee,
   TRANSFER_STATE_VERSION,
   renewalWageDemand,
@@ -87,7 +88,11 @@ describe("local transfer market", () => {
 
     const lowBid = submitTransferBid(save, target.id, Math.round(minimumFee * 0.85));
     expect(lowBid.decision).toBe("counter");
-    expect(lowBid.suggestedFee).toBe(minimumFee);
+    expect(lowBid.suggestedFee).not.toBeNull();
+    expect(lowBid.suggestedFee ?? 0).toBeLessThanOrEqual(minimumFee);
+    expect(lowBid.suggestedFee ?? 0).toBeGreaterThanOrEqual(
+      Math.round(minimumFee * 0.85),
+    );
 
     const acceptedBid = submitTransferBid(save, target.id, minimumFee);
     expect(acceptedBid.decision).toBe("accepted");
@@ -162,7 +167,11 @@ describe("local transfer market", () => {
     expect(player).toBeDefined();
     if (!player) return;
     let save = generateIncomingOffers(toggleTransferList(base, player.id));
-    for (let matchday = 2; matchday <= 40 && save.offers.length === 0; matchday += 1) {
+    for (
+      let matchday = 2;
+      matchday <= 40 && !save.offers.some((item) => item.playerId === player.id);
+      matchday += 1
+    ) {
       save = generateIncomingOffers({ ...save, matchday });
     }
     const offer = save.offers.find((item) => item.playerId === player.id);
@@ -177,6 +186,82 @@ describe("local transfer market", () => {
     expect(next.offers.some((item) => item.id === offer.id)).toBe(false);
     expect(Object.values(next.lineup)).not.toContain(player.id);
     expect(next.transferLog.some((entry) => entry.type === "sell")).toBe(true);
+  });
+
+  it("drains patience and blocks talks when the club loses patience", () => {
+    const base = makeCareer("inter");
+    const target = getAllPlayers().find((player) => {
+      const clubId = getPlayerClubId(player, base.playerClubs);
+      if (!clubId || clubId === base.clubId) return false;
+      return minimumAcceptableFee(base, player) <= base.transferBudget;
+    });
+    expect(target).toBeDefined();
+    if (!target) return;
+    const ask = minimumAcceptableFee(base, target);
+    let save = base;
+    let blocked = false;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const bid = submitTransferBid(save, target.id, Math.round(ask * 0.6));
+      save = bid.save;
+      expect(bid.decision === "rejected" || bid.decision === "counter").toBe(true);
+      if (save.negotiations?.[target.id]?.status === "collapsed") {
+        blocked = true;
+        break;
+      }
+    }
+    expect(blocked).toBe(true);
+    const state = save.negotiations?.[target.id];
+    expect(state?.patience).toBe(0);
+    expect(state?.blockedUntilMatchday).toBeGreaterThan(save.matchday);
+    const blockedBid = submitTransferBid(save, target.id, ask);
+    expect(blockedBid.decision).toBe("rejected");
+    expect(blockedBid.message).toContain("chiuso la trattativa");
+    const later = submitTransferBid(
+      { ...save, matchday: (state?.blockedUntilMatchday ?? 0) + 1 },
+      target.id,
+      ask,
+    );
+    expect(later.decision).toBe("accepted");
+  });
+
+  it("changes market value with season performance", () => {
+    const base = makeCareer("inter");
+    const player = getSquadForClub("inter", base.playerClubs)[0];
+    const neutral = marketValueForSave(base, player);
+    const inForm: LocalCareerSave = {
+      ...base,
+      seasonStats: {
+        [player.id]: { apps: 20, minutes: 1800, ratingSum: 150, goals: 15, assists: 8 },
+      },
+    };
+    const poorForm: LocalCareerSave = {
+      ...base,
+      seasonStats: {
+        [player.id]: { apps: 20, minutes: 1800, ratingSum: 116, goals: 0, assists: 0 },
+      },
+    };
+    expect(marketValueForSave(inForm, player)).toBeGreaterThan(neutral);
+    expect(marketValueForSave(poorForm, player)).toBeLessThan(neutral);
+  });
+
+  it("sends unsolicited offers for top players during the season", () => {
+    let save = makeCareer("inter");
+    let found: { playerId: string; fee: number; unsolicited?: boolean } | null = null;
+    for (let matchday = 1; matchday <= 38 && !found; matchday += 1) {
+      save = generateIncomingOffers({
+        ...save,
+        matchday,
+        offers: save.offers.filter((offer) => !offer.unsolicited),
+      });
+      found = save.offers.find((offer) => offer.unsolicited) ?? null;
+    }
+    expect(found).not.toBeNull();
+    if (!found) return;
+    const offered = getPlayer(found.playerId);
+    expect(offered).toBeDefined();
+    expect(getPlayerClubId(offered!, save.playerClubs)).toBe("inter");
+    expect(getContract(save, found.playerId).transferListed).toBe(false);
+    expect(found.fee).toBeGreaterThan(0);
   });
 
   it("releases expiring contracts at the end of the season", () => {
