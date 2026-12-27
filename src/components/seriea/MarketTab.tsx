@@ -46,6 +46,7 @@ import {
   sendScout,
 } from "../../local/careerExtras";
 import ClubBadge from "./ClubBadge";
+import { PlayerLink } from "./PlayerLink";
 import {
   POSITION_GROUP_LABELS,
   POSITION_GROUP_ORDER,
@@ -198,7 +199,7 @@ function RangeControl({
   );
 }
 
-function ContractForm({
+export function ContractForm({
   save,
   player,
   mode,
@@ -520,7 +521,9 @@ function MarketOverview({
                   {LOG_TYPE_LABELS[entry.type]}
                 </span>
                 <span className="font-semibold text-gray-800 dark:text-gray-100">
-                  {entry.playerName}
+                  <PlayerLink playerId={entry.playerId}>
+                    {entry.playerName}
+                  </PlayerLink>
                 </span>
                 <span className="text-xs text-gray-500 dark:text-gray-400">
                   {describeLog(entry)}
@@ -618,7 +621,9 @@ function SquadContracts({
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-gray-100">
-                    <span>{player.documented.name}</span>
+                    <PlayerLink playerId={player.id}>
+                      {player.documented.name}
+                    </PlayerLink>
                     {contract.transferListed && (
                       <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                         Sul mercato
@@ -924,7 +929,9 @@ function BuyPlayers({
                 {club && <ClubBadge club={club} size="md" />}
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
-                    <span className="truncate">{player.documented.name}</span>
+                    <PlayerLink playerId={player.id} className="truncate">
+                      {player.documented.name}
+                    </PlayerLink>
                     {expiring && (
                       <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-700 dark:bg-red-500/20 dark:text-red-300">
                         In scadenza
@@ -981,7 +988,7 @@ function BuyPlayers({
   );
 }
 
-function BuyNegotiationPanel({
+export function BuyNegotiationPanel({
   save,
   player,
   onReplaceSave,
@@ -1301,6 +1308,8 @@ function FreeAgents({
           <p className="cm-note" style={{ margin: 0 }}>
             Giocatori senza contratto: puoi tesserarli senza costo di cartellino.
             I contratti non rinnovati scadono il {seasonEndLabel} e finiscono qui.
+            Ogni stagione il gioco aggiunge nuovi svincolati generati dal progetto
+            (stime, non persone reali). Clicca un nome per aprirne la trattativa.
           </p>
         </div>
       </div>
@@ -1325,9 +1334,11 @@ function FreeAgents({
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
-                      <span>{player.documented.name}</span>
+                      <PlayerLink playerId={player.id}>
+                        {player.documented.name}
+                      </PlayerLink>
                       <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:bg-navy-700 dark:text-gray-300">
-                        Svincolato
+                        {player.id.startsWith("free:") ? "Generato" : "Svincolato"}
                       </span>
                     </p>
                     <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">

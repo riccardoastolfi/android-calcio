@@ -40,6 +40,7 @@ import CupsTab from "../components/seriea/CupsTab";
 import LiveMatchView from "../components/seriea/LiveMatchView";
 import MarketTab from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
+import PlayerActionProvider from "../components/seriea/PlayerActionProvider";
 import SquadTab from "../components/seriea/SquadTab";
 import StandingsTab from "../components/seriea/StandingsTab";
 import TacticsTab from "../components/seriea/TacticsTab";
@@ -85,6 +86,7 @@ import {
   type SeasonReport,
   type TrainingFocus,
 } from "../local/development";
+import { initialFreeAgentState } from "../local/freeAgents";
 import { createSeasonObjective } from "../local/objectives";
 import { createInitialYouth, promoteYouthProspect } from "../local/youth";
 import {
@@ -310,6 +312,7 @@ export default function SerieASeason() {
     const now = new Date().toISOString();
     const careerSeed = `${clubId}:${now}`;
     const transferState = createTransferStateForCareer(clubId);
+    const freeAgentState = initialFreeAgentState({ season: 1, careerSeed });
     const newSave: LocalCareerSave = {
       id: createLocalId(),
       name: `${managerName} — ${club.documented.name}`,
@@ -339,6 +342,11 @@ export default function SerieASeason() {
       loans: [],
       youth: createInitialYouth({ clubId, season: 1, careerSeed }),
       ...transferState,
+      freeAgentPool: freeAgentState.freeAgentPool,
+      playerClubs: {
+        ...transferState.playerClubs,
+        ...freeAgentState.playerClubs,
+      },
     };
     setSaves((previous) => [newSave, ...previous]);
     setLastSimulation(null);
@@ -1174,6 +1182,7 @@ export default function SerieASeason() {
       });
 
   return (
+    <PlayerActionProvider save={activeSave} onReplaceSave={replaceActiveSave}>
     <div className="cm-app">
       <header className="cm-topbar">
         <div className="cm-topbar-inner">
@@ -1495,5 +1504,6 @@ export default function SerieASeason() {
         </div>
       </footer>
     </div>
+    </PlayerActionProvider>
   );
 }

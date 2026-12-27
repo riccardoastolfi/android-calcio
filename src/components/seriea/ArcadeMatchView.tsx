@@ -23,6 +23,7 @@ import {
   type ArcadePlayerState,
 } from "../../arcade/arcadeEngine";
 import { FORMATION_NAMES, type FormationName, type MatchResult, type Mentality } from "../../engine";
+import { PlayerLink } from "./PlayerLink";
 import ShareMatchButton from "./ShareMatchButton";
 import type { MatchShareData } from "./shareCard";
 import "../../seriea-arcade.css";
@@ -673,14 +674,23 @@ export default function ArcadeMatchView({
                 {goalEvents.map((event, index) => (
                   <li key={`${event.minute}-${index}`}>
                     <span>{event.minute}'</span>{" "}
-                    {namesById.get(event.playerId ?? "") ?? "Sconosciuto"} (
-                    {event.teamId === setup.home.clubId
+                    <PlayerLink playerId={event.playerId}>
+                      {namesById.get(event.playerId ?? "") ?? "Sconosciuto"}
+                    </PlayerLink>{" "}
+                    ({event.teamId === setup.home.clubId
                       ? setup.home.abbreviation
                       : setup.away.abbreviation}
                     )
-                    {event.secondaryPlayerId
-                      ? `, assist ${namesById.get(event.secondaryPlayerId) ?? ""}`
-                      : ""}
+                    {event.secondaryPlayerId ? (
+                      <>
+                        {", assist "}
+                        <PlayerLink playerId={event.secondaryPlayerId}>
+                          {namesById.get(event.secondaryPlayerId) ?? ""}
+                        </PlayerLink>
+                      </>
+                    ) : (
+                      ""
+                    )}
                   </li>
                 ))}
               </ul>
@@ -750,8 +760,10 @@ export default function ArcadeMatchView({
                   {bestPlayers.map((entry) => (
                     <li key={entry.playerId}>
                       <span>{entry.rating.toFixed(1)}</span>{" "}
-                      {namesById.get(entry.playerId) ?? "Sconosciuto"} (
-                      {entry.teamId === setup.home.clubId
+                      <PlayerLink playerId={entry.playerId}>
+                        {namesById.get(entry.playerId) ?? "Sconosciuto"}
+                      </PlayerLink>{" "}
+                      ({entry.teamId === setup.home.clubId
                         ? setup.home.abbreviation
                         : setup.away.abbreviation}
                       )

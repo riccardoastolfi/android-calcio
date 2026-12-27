@@ -103,8 +103,23 @@ function pick<T>(seed: string, index: number, pool: readonly T[]): T {
   return pool[hashString(`${seed}:${index}`) % pool.length];
 }
 
-/** Build the dataset player record of a youth prospect (deterministic). */
-export function youthPlayerRecord(prospect: YouthProspect): PlayerRecord {
+/** Identity and ratings of a generated player (youth prospect or free agent). */
+export interface GeneratedPlayerIdentity {
+  id: string;
+  name: string;
+  birthDate: string;
+  nationalityCode: string;
+  positionGroup: PositionGroup;
+  role: PlayerRole;
+  ability: number;
+  potential: number;
+}
+
+/** Build the dataset player record of a generated player (deterministic). */
+export function generatedPlayerRecord(
+  prospect: GeneratedPlayerIdentity,
+  method = "heuristic-youth-v1",
+): PlayerRecord {
   const ability = roundAbility(prospect.ability);
   const bonusKeys = new Set(ROLE_BONUS[prospect.role] ?? []);
   const isGoalkeeper = prospect.role === "GK";
@@ -147,10 +162,15 @@ export function youthPlayerRecord(prospect: YouthProspect): PlayerRecord {
       currentAbility: ability,
       attributes,
       hidden,
-      method: "heuristic-youth-v1",
+      method,
     },
     sourceIds: [],
   };
+}
+
+/** Build the dataset player record of a youth prospect (deterministic). */
+export function youthPlayerRecord(prospect: YouthProspect): PlayerRecord {
+  return generatedPlayerRecord(prospect);
 }
 
 /** Make the youth records known to the dataset lookups (without adding them to club squads). */

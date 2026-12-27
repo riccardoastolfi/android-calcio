@@ -1,5 +1,6 @@
 import type { StoredPlayerRating } from "../../local/fixtures";
 import { getClub, getPlayer, getPlayerName } from "../../local/dataset";
+import { PlayerLink } from "./PlayerLink";
 import { ROLE_LABELS } from "./helpers";
 
 interface PlayerRatingsProps {
@@ -61,7 +62,9 @@ function TeamVotes({
                 <tr key={entry.playerId}>
                   <td>
                     <span style={{ fontWeight: 700 }}>
-                      {getPlayerName(entry.playerId) ?? "Sconosciuto"}
+                      <PlayerLink playerId={entry.playerId}>
+                        {getPlayerName(entry.playerId) ?? "Sconosciuto"}
+                      </PlayerLink>
                     </span>
                     {role && (
                       <span

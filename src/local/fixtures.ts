@@ -48,6 +48,8 @@ export function formatSeasonLabel(season = 1): string {
 
 export interface LocalScorer {
   teamId: string;
+  /** Dataset id of the scorer when known (older saves may not have it). */
+  playerId?: string;
   playerName: string;
   minute: number;
   extraMinute: number;

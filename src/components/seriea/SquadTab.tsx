@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { PlayerRecord, PositionGroup } from "../../data/schema";
 import {
   getPlayerAge,
@@ -40,6 +40,7 @@ import {
   formatEuro,
   type PlayerContractState,
 } from "../../local/transfers";
+import { PlayerLink } from "./PlayerLink";
 import {
   ATTRIBUTE_GROUPS,
   ATTRIBUTE_LABELS,
@@ -190,9 +191,17 @@ export default function SquadTab({
             label="Abilità media"
             value={`${averageAbility.toFixed(1)}/20`}
             detail={
-              bestPlayer
-                ? `Migliore: ${bestPlayer.documented.name} (${bestPlayer.estimated.currentAbility})`
-                : "–"
+              bestPlayer ? (
+                <>
+                  Migliore:{" "}
+                  <PlayerLink playerId={bestPlayer.id}>
+                    {bestPlayer.documented.name}
+                  </PlayerLink>{" "}
+                  ({bestPlayer.estimated.currentAbility})
+                </>
+              ) : (
+                "–"
+              )
             }
           />
           <SquadStatCard
@@ -350,7 +359,9 @@ export default function SquadTab({
                   {trainingReport.gains.map((gain) => (
                     <tr key={gain.playerId}>
                       <td>
-                        <strong>{gain.name}</strong>
+                        <PlayerLink playerId={gain.playerId}>
+                          <strong>{gain.name}</strong>
+                        </PlayerLink>
                       </td>
                       <td className="cm-center">{gain.from.toFixed(1)}</td>
                       <td className="cm-center">{gain.to.toFixed(1)}</td>
@@ -673,7 +684,7 @@ function SquadStatCard({
 }: {
   label: string;
   value: string;
-  detail: string;
+  detail: ReactNode;
 }) {
   return (
     <div className="cm-statcard">

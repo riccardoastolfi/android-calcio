@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type {
   MatchEvent,
   MatchResult,
@@ -50,6 +51,7 @@ import {
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
 import PlayerRatings from "./PlayerRatings";
+import { PlayerLink } from "./PlayerLink";
 import ShareMatchButton from "./ShareMatchButton";
 import { formatMinute } from "./helpers";
 
@@ -366,7 +368,7 @@ export default function MatchdayTab({
       if (!player || getPlayerClubId(player, save.playerClubs) !== save.clubId) {
         return [];
       }
-      return [{ name: getPlayerName(playerId) ?? playerId, goals: stats.goals }];
+      return [{ playerId, name: getPlayerName(playerId) ?? playerId, goals: stats.goals }];
     })
     .sort((a, b) => b.goals - a.goals)[0];
   const nextCup = getNextUserCupMatch(save);
@@ -499,7 +501,15 @@ export default function MatchdayTab({
             />
             <HomeStat
               label="Capocannoniere"
-              value={topScorer?.name ?? "—"}
+              value={
+                topScorer ? (
+                  <PlayerLink playerId={topScorer.playerId}>
+                    {topScorer.name}
+                  </PlayerLink>
+                ) : (
+                  "—"
+                )
+              }
               detail={
                 topScorer
                   ? `${topScorer.goals} gol in stagione`
@@ -622,20 +632,29 @@ export default function MatchdayTab({
                 style={{ marginTop: 8 }}
               >
                 <strong>Indisponibili:</strong>{" "}
-                {[
-                  ...suspendedPlayers.map(
-                    ({ player, suspendedMatches }) =>
-                      `${player.documented.name} (squalificato, ${suspendedMatches} ${
-                        suspendedMatches === 1 ? "giornata" : "giornate"
-                      })`,
-                  ),
-                  ...injuredPlayers.map(
-                    ({ player, injury }) =>
-                      `${player.documented.name} (${injury.label}, ${injury.matchesOut} ${
-                        injury.matchesOut === 1 ? "giornata" : "giornate"
-                      })`,
-                  ),
-                ].join(" · ")}
+                {suspendedPlayers.map(({ player, suspendedMatches }, index) => (
+                  <span key={player.id}>
+                    {index > 0 ? " · " : ""}
+                    <PlayerLink playerId={player.id}>
+                      {player.documented.name}
+                    </PlayerLink>{" "}
+                    (squalificato, {suspendedMatches}{" "}
+                    {suspendedMatches === 1 ? "giornata" : "giornate"})
+                  </span>
+                ))}
+                {suspendedPlayers.length > 0 && injuredPlayers.length > 0
+                  ? " · "
+                  : ""}
+                {injuredPlayers.map(({ player, injury }, index) => (
+                  <span key={player.id}>
+                    {index > 0 ? " · " : ""}
+                    <PlayerLink playerId={player.id}>
+                      {player.documented.name}
+                    </PlayerLink>{" "}
+                    ({injury.label}, {injury.matchesOut}{" "}
+                    {injury.matchesOut === 1 ? "giornata" : "giornate"})
+                  </span>
+                ))}
               </div>
             )}
             {warningPlayers.length > 0 && (
@@ -644,7 +663,15 @@ export default function MatchdayTab({
                 style={{ textAlign: "center", margin: "6px 0 0", fontSize: 11 }}
               >
                 In diffida (un giallo = squalifica):{" "}
-                {warningPlayers.map((player) => player.documented.name).join(", ")}.
+                {warningPlayers.map((player, index) => (
+                  <span key={player.id}>
+                    {index > 0 ? ", " : ""}
+                    <PlayerLink playerId={player.id}>
+                      {player.documented.name}
+                    </PlayerLink>
+                  </span>
+                ))}
+                .
               </p>
             )}
           </div>
@@ -822,7 +849,9 @@ export default function MatchdayTab({
                           {formatMinute(scorer.minute, scorer.extraMinute)}
                         </span>
                         <span>
-                          {scorer.playerName}{" "}
+                          <PlayerLink playerId={scorer.playerId}>
+                            {scorer.playerName}
+                          </PlayerLink>{" "}
                           <span style={{ color: "var(--cm-muted)" }}>
                             ({getClub(scorer.teamId)?.documented.abbreviation ?? ""})
                           </span>
@@ -904,7 +933,7 @@ function ScoutReport({
       if (stats.goals <= 0) return [];
       const player = getPlayer(playerId);
       if (!player || getPlayerClubId(player, save.playerClubs) !== opponentId) return [];
-      return [{ name: getPlayerName(playerId) ?? playerId, goals: stats.goals }];
+      return [{ playerId, name: getPlayerName(playerId) ?? playerId, goals: stats.goals }];
     })
     .sort((a, b) => b.goals - a.goals)[0];
   const keyPlayer = squad.reduce<ReturnType<typeof getSquadForClub>[number] | null>(
@@ -921,7 +950,7 @@ function ScoutReport({
     const injury = getPlayerInjury(save.injuries, player.id);
     if (injury) reasons.push(injury.label.toLowerCase());
     return reasons.length > 0
-      ? [{ name: player.documented.name, reason: reasons.join(", ") }]
+      ? [{ playerId: player.id, name: player.documented.name, reason: reasons.join(", ") }]
       : [];
   });
 
@@ -951,7 +980,11 @@ function ScoutReport({
           <div className="cm-statcard">
             <p className="cm-stat-label">Miglior marcatore</p>
             <p className="cm-stat-value" style={{ fontSize: 14 }}>
-              {topScorer ? topScorer.name : "—"}
+              {topScorer ? (
+                <PlayerLink playerId={topScorer.playerId}>{topScorer.name}</PlayerLink>
+              ) : (
+                "—"
+              )}
             </p>
             <p className="cm-stat-detail">
               {topScorer ? `${topScorer.goals} gol in campionato` : "Nessun gol finora"}
@@ -960,7 +993,13 @@ function ScoutReport({
           <div className="cm-statcard">
             <p className="cm-stat-label">Giocatore più forte</p>
             <p className="cm-stat-value" style={{ fontSize: 14 }}>
-              {keyPlayer ? keyPlayer.documented.name : "—"}
+              {keyPlayer ? (
+                <PlayerLink playerId={keyPlayer.id}>
+                  {keyPlayer.documented.name}
+                </PlayerLink>
+              ) : (
+                "—"
+              )}
             </p>
             <p className="cm-stat-detail">
               {keyPlayer ? `Abilità ${keyPlayer.estimated.currentAbility}/20` : "—"}
@@ -995,7 +1034,13 @@ function ScoutReport({
             style={{ marginTop: 8 }}
           >
             <strong>Assenti:</strong>{" "}
-            {absent.map((item) => `${item.name} (${item.reason})`).join(" · ")}
+            {absent.map((item, index) => (
+              <span key={item.playerId}>
+                {index > 0 ? " · " : ""}
+                <PlayerLink playerId={item.playerId}>{item.name}</PlayerLink> (
+                {item.reason})
+              </span>
+            ))}
           </div>
         )}
         <p className="cm-note" style={{ margin: "6px 0 0" }}>
@@ -1117,9 +1162,20 @@ function SeasonReportPanel({
           Campione: <strong>{champion?.documented.name ?? report.championClubId}</strong>
           {" · "}Capocannoniere:{" "}
           <strong>
-            {report.topScorerName
-              ? `${report.topScorerName} (${report.topScorerGoals})`
-              : "—"}
+            {report.topScorerName ? (
+              report.topScorerPlayerId ? (
+                <>
+                  <PlayerLink playerId={report.topScorerPlayerId}>
+                    {report.topScorerName}
+                  </PlayerLink>{" "}
+                  ({report.topScorerGoals})
+                </>
+              ) : (
+                `${report.topScorerName} (${report.topScorerGoals})`
+              )
+            ) : (
+              "—"
+            )}
           </strong>
         </p>
         {changed.length === 0 ? (
@@ -1146,7 +1202,11 @@ function SeasonReportPanel({
                   return (
                     <tr key={item.playerId}>
                       <td>
-                        <strong>{item.name}</strong>
+                        <strong>
+                          <PlayerLink playerId={item.playerId}>
+                            {item.name}
+                          </PlayerLink>
+                        </strong>
                       </td>
                       <td className="cm-center">{item.age}</td>
                       <td className="cm-center">{item.apps}</td>
@@ -1295,7 +1355,11 @@ function UserMatchDetail({
                 <span className="cm-scorer-minute">
                   {formatMinute(scorer.minute, scorer.extraMinute)}
                 </span>
-                <span>{scorer.playerName}</span>
+                <span>
+                  <PlayerLink playerId={scorer.playerId}>
+                    {scorer.playerName}
+                  </PlayerLink>
+                </span>
                 <span className="cm-scorer-team">
                   {getClub(scorer.teamId)?.documented.abbreviation ?? ""}
                 </span>
@@ -1428,7 +1492,7 @@ function HomeStat({
   compact = false,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   detail: string;
   compact?: boolean;
 }) {

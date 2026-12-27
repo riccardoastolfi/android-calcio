@@ -507,6 +507,7 @@ export function storedResultFromMatch(
     .filter((event) => event.type === "goal")
     .map((event) => ({
       teamId: event.teamId,
+      ...(event.playerId ? { playerId: event.playerId } : {}),
       playerName: playerNames.get(event.playerId ?? "") ?? "Sconosciuto",
       minute: event.minute,
       extraMinute: event.extraMinute,

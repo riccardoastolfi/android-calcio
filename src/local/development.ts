@@ -19,6 +19,7 @@ import {
   type ObjectiveVerdict,
   type SeasonObjective,
 } from "./objectives";
+import { advanceFreeAgentsForNextSeason } from "./freeAgents";
 import { advanceYouthForNextSeason } from "./youth";
 import {
   buildAutoLineup,
@@ -151,6 +152,7 @@ export interface SeasonReport {
   userPosition: number;
   userPoints: number;
   topScorerName: string | null;
+  topScorerPlayerId?: string | null;
   topScorerGoals: number;
   expiredCount: number;
   squadChanges: PlayerChangeSummary[];
@@ -525,6 +527,12 @@ export function startNextSeason(
 
   const discipline = resetDisciplineForNewSeason(save.discipline);
   const loansResolved = resolveLoansAtSeasonEnd(save);
+  const freeAgentsNext = advanceFreeAgentsForNextSeason({
+    pool: save.freeAgentPool ?? [],
+    playerClubs: loansResolved.playerClubs,
+    season: nextSeason,
+    careerSeed: save.careerSeed,
+  });
   const remainingSquad = getSquadForClub(
     save.clubId,
     loansResolved.playerClubs,
@@ -586,9 +594,10 @@ export function startNextSeason(
     youth: nextYouth,
     offers: [],
     lineup,
-    playerClubs: loansResolved.playerClubs,
+    playerClubs: freeAgentsNext.playerClubs,
     contracts: loansResolved.contracts,
     loans: loansResolved.loans,
+    freeAgentPool: freeAgentsNext.freeAgentPool,
     abilityHistory,
     managerOffers,
     press: undefined,
@@ -604,6 +613,7 @@ export function startNextSeason(
     userPosition,
     userPoints: historyEntry.userPoints,
     topScorerName,
+    topScorerPlayerId: topScorer?.playerId ?? null,
     topScorerGoals: historyEntry.topScorerGoals,
     expiredCount,
     squadChanges,

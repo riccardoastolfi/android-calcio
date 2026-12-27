@@ -13,6 +13,7 @@ import type {
 import ClubBadge from "./ClubBadge";
 import InMatchTactics from "./InMatchTactics";
 import PlayerRatings from "./PlayerRatings";
+import { PlayerLink } from "./PlayerLink";
 import ShareMatchButton from "./ShareMatchButton";
 import { describeMatchEvent, MATCH_STAT_ROWS } from "./matchCommentary";
 import {
@@ -210,7 +211,11 @@ function ScorersList({ events }: { events: readonly MatchEvent[] }) {
             <span className="cm-scorer-minute">
               {formatMinute(goal.minute, goal.extraMinute)}
             </span>
-            <span>{getPlayerName(goal.playerId) ?? "Sconosciuto"}</span>
+            <span>
+              <PlayerLink playerId={goal.playerId}>
+                {getPlayerName(goal.playerId) ?? "Sconosciuto"}
+              </PlayerLink>
+            </span>
             <span className="cm-scorer-team">
               {club?.documented.abbreviation ?? goal.teamId}
             </span>
@@ -488,12 +493,21 @@ export default function LiveMatchView({
             {goalBeat?.event && (
               <div className="cm-goal-banner" role="status">
                 ⚽ GOL! {formatMinute(goalBeat.minute, goalBeat.extraMinute)}{" "}
-                {getPlayerName(goalBeat.event.playerId) ?? "Sconosciuto"}
+                <PlayerLink playerId={goalBeat.event.playerId}>
+                  {getPlayerName(goalBeat.event.playerId) ?? "Sconosciuto"}
+                </PlayerLink>
                 <small>
                   {homeAbbr} {liveScore.home} - {liveScore.away} {awayAbbr}
-                  {goalBeat.event.secondaryPlayerId
-                    ? ` · assist ${getPlayerName(goalBeat.event.secondaryPlayerId) ?? "—"}`
-                    : ""}
+                  {goalBeat.event.secondaryPlayerId ? (
+                    <>
+                      {" · assist "}
+                      <PlayerLink playerId={goalBeat.event.secondaryPlayerId}>
+                        {getPlayerName(goalBeat.event.secondaryPlayerId) ?? "—"}
+                      </PlayerLink>
+                    </>
+                  ) : (
+                    ""
+                  )}
                 </small>
               </div>
             )}
@@ -641,10 +655,13 @@ export default function LiveMatchView({
                 style={{ marginTop: 8 }}
               >
                 <strong>Non disponibili per la prossima giornata:</strong>{" "}
-                {unavailableNext.map(
-                  (entry, index) =>
-                    `${index > 0 ? " · " : ""}${entry.name} (${entry.reason})`,
-                )}
+                {unavailableNext.map((entry, index) => (
+                  <span key={entry.id}>
+                    {index > 0 ? " · " : ""}
+                    <PlayerLink playerId={entry.id}>{entry.name}</PlayerLink> (
+                    {entry.reason})
+                  </span>
+                ))}
               </div>
             )}
         </div>
@@ -666,10 +683,15 @@ export default function LiveMatchView({
                 {userSubs.map((event, index) => (
                   <li key={index} style={{ fontSize: 11 }}>
                     <span className="cm-chip cm-chip-gold" style={{ marginRight: 5 }}>
-                      {getPlayerName(event.secondaryPlayerId) ?? "—"}
+                      <PlayerLink playerId={event.secondaryPlayerId}>
+                        {getPlayerName(event.secondaryPlayerId) ?? "—"}
+                      </PlayerLink>
                     </span>
                     <span style={{ color: "var(--cm-muted)" }}>
-                      entra per {getPlayerName(event.playerId) ?? "—"}
+                      entra per{" "}
+                      <PlayerLink playerId={event.playerId}>
+                        {getPlayerName(event.playerId) ?? "—"}
+                      </PlayerLink>
                     </span>
                   </li>
                 ))}
@@ -794,8 +816,10 @@ export default function LiveMatchView({
 
             {canSub && outId && inId && (
               <p className="cm-banner cm-banner-info" style={{ margin: 0 }}>
-                Esce {getPlayerName(outId) ?? "—"} · Entra{" "}
-                {getPlayerName(inId) ?? "—"}
+                Esce{" "}
+                <PlayerLink playerId={outId}>{getPlayerName(outId) ?? "—"}</PlayerLink>{" "}
+                · Entra{" "}
+                <PlayerLink playerId={inId}>{getPlayerName(inId) ?? "—"}</PlayerLink>
               </p>
             )}
 

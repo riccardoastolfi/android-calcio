@@ -14,6 +14,7 @@ import {
   type StoredMatchResult,
 } from "../../local/fixtures";
 import ClubBadge from "./ClubBadge";
+import { PlayerLink } from "./PlayerLink";
 
 interface StandingsTabProps {
   fixtures: readonly LocalFixture[];
@@ -164,7 +165,9 @@ export default function StandingsTab({
                   <tr key={row.playerId}>
                     <td className="cm-center">{index + 1}</td>
                     <td>
-                      <strong>{row.name}</strong>
+                      <strong>
+                        <PlayerLink playerId={row.playerId}>{row.name}</PlayerLink>
+                      </strong>
                     </td>
                     <td className="cm-center">{row.apps}</td>
                     <td className="cm-center">{row.assists}</td>
@@ -200,7 +203,9 @@ export default function StandingsTab({
                   <tr key={row.playerId}>
                     <td className="cm-center">{index + 1}</td>
                     <td>
-                      <strong>{row.name}</strong>
+                      <strong>
+                        <PlayerLink playerId={row.playerId}>{row.name}</PlayerLink>
+                      </strong>
                     </td>
                     <td className="cm-center">{row.goals}</td>
                     <td className="cm-center" style={{ fontWeight: 700 }}>
@@ -280,7 +285,9 @@ export default function StandingsTab({
                 {cardRows.map((row) => (
                   <tr key={row.playerId}>
                     <td>
-                      <strong>{row.name}</strong>
+                      <strong>
+                        <PlayerLink playerId={row.playerId}>{row.name}</PlayerLink>
+                      </strong>
                     </td>
                     <td className="cm-center">{row.yellowCards}</td>
                     <td className="cm-center">{row.suspendedMatches}</td>
@@ -338,9 +345,20 @@ export default function StandingsTab({
                       <td className="cm-center cm-sm-hide">{entry.userGoalsFor}</td>
                       <td className="cm-center cm-sm-hide">{entry.userGoalsAgainst}</td>
                       <td>
-                        {entry.topScorerName
-                          ? `${entry.topScorerName} (${entry.topScorerGoals})`
-                          : "—"}
+                        {entry.topScorerName ? (
+                          entry.topScorerPlayerId ? (
+                            <>
+                              <PlayerLink playerId={entry.topScorerPlayerId}>
+                                {entry.topScorerName}
+                              </PlayerLink>{" "}
+                              ({entry.topScorerGoals})
+                            </>
+                          ) : (
+                            `${entry.topScorerName} (${entry.topScorerGoals})`
+                          )
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td>
                         {entry.cupWinners && entry.cupWinners.length > 0

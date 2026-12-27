@@ -1856,6 +1856,64 @@ html[data-cm-text-size="large"] .cm-app {
   gap: 8px;
 }
 
+/* Clickable player names (open the trade window from every screen). */
+.cm-player-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.cm-player-link:hover,
+.cm-player-link:focus-visible {
+  color: var(--cm-yellow);
+  text-decoration-style: solid;
+}
+
+.cm-player-modal-backdrop {
+  z-index: 120;
+}
+
+.cm-player-modal {
+  width: min(620px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.cm-player-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.cm-player-modal-head h2 {
+  margin: 0 0 2px;
+}
+
+.cm-player-modal-meta {
+  margin: 0;
+  font-size: 11px;
+  color: #dce8c8;
+}
+
+.cm-player-modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
 .cm-scout-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

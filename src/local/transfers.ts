@@ -100,6 +100,8 @@ export interface TransferSaveState extends TransferStateFields {
   season?: number;
   /** Career development overrides (playerId -> current ability). */
   playerDevelopment?: PlayerDevelopment;
+  /** Generated free agents of the career (kept to register their records). */
+  freeAgentPool?: readonly { id: string }[];
 }
 
 /** Season number of a save, with fallback to the first season. */
@@ -352,9 +354,19 @@ export function userWageSpend(save: TransferSaveState): number {
 }
 
 export function getFreeAgents(save: TransferSaveState): PlayerRecord[] {
-  return getAllPlayers()
+  const freeAgents: PlayerRecord[] = getAllPlayers()
     .filter((player) => getPlayerClubId(player, save.playerClubs) === null)
     .map((player) => applyPlayerDevelopment(player, save.playerDevelopment));
+  const seen = new Set(freeAgents.map((player) => player.id));
+  for (const entry of save.freeAgentPool ?? []) {
+    if (seen.has(entry.id)) continue;
+    const player = getPlayer(entry.id);
+    if (!player) continue;
+    if (getPlayerClubId(player, save.playerClubs) !== null) continue;
+    freeAgents.push(applyPlayerDevelopment(player, save.playerDevelopment));
+    seen.add(entry.id);
+  }
+  return freeAgents;
 }
 
 /**
