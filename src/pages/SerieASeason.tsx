@@ -38,9 +38,10 @@ import CareerTab from "../components/seriea/CareerTab";
 import ClubBadge from "../components/seriea/ClubBadge";
 import CupsTab from "../components/seriea/CupsTab";
 import LiveMatchView from "../components/seriea/LiveMatchView";
-import MarketTab from "../components/seriea/MarketTab";
+import MarketTab, { type MarketSection } from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
 import PlayerActionProvider from "../components/seriea/PlayerActionProvider";
+import RemindersModal from "../components/seriea/RemindersModal";
 import SquadTab from "../components/seriea/SquadTab";
 import StandingsTab from "../components/seriea/StandingsTab";
 import TacticsTab from "../components/seriea/TacticsTab";
@@ -88,6 +89,7 @@ import {
 } from "../local/development";
 import { initialFreeAgentState } from "../local/freeAgents";
 import { createSeasonObjective } from "../local/objectives";
+import { computeReminders, type CareerReminder } from "../local/reminders";
 import { createInitialYouth, promoteYouthProspect } from "../local/youth";
 import {
   buildRoundRobinFixtures,
@@ -266,6 +268,8 @@ export default function SerieASeason() {
   }));
   const [exitConfirm, setExitConfirm] = useState(false);
   const [arcadeMatch, setArcadeMatch] = useState<ArcadeMatchState | null>(null);
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [marketSection, setMarketSection] = useState<MarketSection>("overview");
   const arcadeGameRef = useRef<ArcadeGameState | null>(null);
   const arcadeFinishedRef = useRef(false);
 
@@ -303,6 +307,12 @@ export default function SerieASeason() {
   const standings = useMemo(
     () => computeStandings(SERIE_A_CLUB_IDS, fixtures, activeSave?.results ?? {}),
     [fixtures, activeSave?.results],
+  );
+
+  const reminders = useMemo(
+    () =>
+      activeSave ? computeReminders(activeSave, { totalMatchdays }) : [],
+    [activeSave, totalMatchdays],
   );
 
   const handleStart = (managerName: string, clubId: string) => {
@@ -354,7 +364,9 @@ export default function SerieASeason() {
     clearArcade();
     setSeasonReport(null);
     setActiveSaveId(newSave.id);
+    setMarketSection("overview");
     setTab("squad");
+    setRemindersOpen(true);
   };
 
   const updateActiveSave = (patch: Partial<LocalCareerSave>) => {
@@ -428,6 +440,7 @@ export default function SerieASeason() {
       setLiveMatch(null);
       clearArcade();
       setSeasonReport(null);
+      setRemindersOpen(false);
     }
   };
 
@@ -1087,6 +1100,23 @@ export default function SerieASeason() {
     clearArcade();
     setSeasonReport(report);
     setTab("matchday");
+    setRemindersOpen(true);
+  };
+
+  const handleGoReminder = (reminder: CareerReminder) => {
+    if (reminder.tab === "market" && reminder.marketSection) {
+      setMarketSection(reminder.marketSection);
+    }
+    setTab(reminder.tab);
+    setRemindersOpen(false);
+    window.scrollTo({ top: 0 });
+    if (reminder.id === "press") {
+      window.setTimeout(() => {
+        document
+          .getElementById("press-conference")
+          ?.scrollIntoView({ block: "start" });
+      }, 80);
+    }
   };
 
   if (!activeSave || !activeClub) {
@@ -1102,6 +1132,7 @@ export default function SerieASeason() {
           clearArcade();
           setSeasonReport(null);
           setTab("matchday");
+          setRemindersOpen(true);
         }}
         onDelete={handleDelete}
         onImport={handleImportSaves}
@@ -1115,6 +1146,7 @@ export default function SerieASeason() {
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(null);
+    setRemindersOpen(false);
     setExitConfirm(false);
   };
 
@@ -1219,6 +1251,16 @@ export default function SerieASeason() {
                 : "Salvataggio non riuscito"}
             </span>
             <div className="cm-top-actions">
+              {!liveMatch && !arcadeMatch && (
+                <button
+                  type="button"
+                  className="cm-btn cm-btn-sm cm-btn-gold"
+                  onClick={() => setRemindersOpen(true)}
+                >
+                  Cosa fare?
+                  {reminders.length > 0 ? ` (${reminders.length})` : ""}
+                </button>
+              )}
               <TextSizeControl compact />
             </div>
           </div>
@@ -1338,7 +1380,12 @@ export default function SerieASeason() {
           )}
 
           {tab === "market" && (
-            <MarketTab save={activeSave} onReplaceSave={replaceActiveSave} />
+            <MarketTab
+              save={activeSave}
+              onReplaceSave={replaceActiveSave}
+              section={marketSection}
+              onSectionChange={setMarketSection}
+            />
           )}
 
           {tab === "matchday" &&
@@ -1452,6 +1499,19 @@ export default function SerieASeason() {
           );
         })}
       </nav>
+
+      {remindersOpen && !liveMatch && !arcadeMatch && reminders.length > 0 && (
+        <RemindersModal
+          reminders={reminders}
+          subtitle={
+            seasonOver
+              ? "Stagione conclusa"
+              : `Giornata ${activeSave.matchday} di ${totalMatchdays}`
+          }
+          onGo={handleGoReminder}
+          onClose={() => setRemindersOpen(false)}
+        />
+      )}
 
       {exitConfirm && (
         <div

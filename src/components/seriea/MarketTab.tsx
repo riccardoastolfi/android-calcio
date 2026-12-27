@@ -53,11 +53,14 @@ import {
   ROLE_LABELS,
 } from "./helpers";
 
-type MarketSection = "overview" | "squad" | "buy" | "free";
+export type MarketSection = "overview" | "squad" | "buy" | "free";
 
 interface MarketTabProps {
   save: LocalCareerSave;
   onReplaceSave: (next: LocalCareerSave) => void;
+  /** Controlled section (used by the reminders popup to jump to a panel). */
+  section?: MarketSection;
+  onSectionChange?: (section: MarketSection) => void;
 }
 
 const SECTIONS: readonly { id: MarketSection; label: string }[] = [
@@ -382,8 +385,18 @@ export function ContractForm({
   );
 }
 
-export default function MarketTab({ save, onReplaceSave }: MarketTabProps) {
-  const [section, setSection] = useState<MarketSection>("overview");
+export default function MarketTab({
+  save,
+  onReplaceSave,
+  section: controlledSection,
+  onSectionChange,
+}: MarketTabProps) {
+  const [ownSection, setOwnSection] = useState<MarketSection>("overview");
+  const section = controlledSection ?? ownSection;
+  const setSection = (next: MarketSection) => {
+    setOwnSection(next);
+    onSectionChange?.(next);
+  };
 
   return (
     <div className="space-y-4">

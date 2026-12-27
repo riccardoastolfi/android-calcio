@@ -1914,6 +1914,109 @@ html[data-cm-text-size="large"] .cm-app {
   overflow-y: auto;
 }
 
+/* "Cosa fare adesso" reminders popup. */
+.cm-reminders-backdrop {
+  z-index: 110;
+}
+
+.cm-reminders-modal {
+  width: min(560px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  overflow: hidden;
+}
+
+.cm-reminders-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cm-reminders-head h2 {
+  margin: 0 0 2px;
+}
+
+.cm-reminders-sub {
+  margin: 0;
+  font-size: 11px;
+  color: #dce8c8;
+}
+
+.cm-reminders-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.cm-reminder-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid #8fa878;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: rgba(22, 50, 20, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.cm-reminder-item.is-warning {
+  border-left-color: var(--cm-yellow);
+}
+
+.cm-reminder-item.is-info {
+  border-left-color: #8fc3ef;
+}
+
+.cm-reminder-item.is-success {
+  border-left-color: #a8e063;
+}
+
+.cm-reminder-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cm-reminder-text strong {
+  font-size: 13px;
+  color: var(--cm-yellow);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+.cm-reminder-text span {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #e3eed2;
+}
+
+.cm-reminder-item .cm-btn {
+  flex-shrink: 0;
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .cm-reminder-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cm-reminder-item .cm-btn {
+    width: 100%;
+  }
+}
+
 .cm-scout-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

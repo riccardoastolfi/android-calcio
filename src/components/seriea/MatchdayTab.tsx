@@ -690,7 +690,7 @@ export default function MatchdayTab({
       )}
 
       {pressNeeded && onPressAnswer && (
-        <section className="cm-panel">
+        <section className="cm-panel" id="press-conference">
           <div className="cm-panel-head">
             Conferenza stampa <small>Morale squadra: {moraleLabel(morale)} ({morale}/100)</small>
           </div>
