@@ -875,7 +875,7 @@
   ],
   "notes": [
     "Documented fields are taken from the cited Wikipedia and Wikidata revisions retrieved on 2026-12-18.",
-    "All player roles, current ability values, attributes and hidden attributes are deterministic estimates (method heuristic-v1), not official ratings.",
+    "All player roles, current ability values, attributes and hidden attributes are deterministic estimates (method heuristic-v2), not official ratings.",
     "Squads are the first-team lists on the 2026/27 club season pages at the cited revisions; two Juventus youth players without a documented position were omitted.",
     "25 players have no birthDate because their season page has no date and no Wikidata item with a date was found.",
     "Sassuolo's source page lists shirt number 15 for two players (Duje Caleta-Car and Edoardo Pieragnolo); both are kept as documented."

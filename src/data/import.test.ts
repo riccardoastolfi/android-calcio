@@ -123,7 +123,7 @@ describe("importDataset - bundled Serie A 2026/27 dataset", () => {
     expect(dataset.manifest.fieldPolicy).toEqual(DEFAULT_FIELD_POLICY);
 
     const player = dataset.players.find(
-      (candidate) => candidate.estimated.method === "heuristic-v1",
+      (candidate) => candidate.estimated.method === "heuristic-v2",
     );
     expect(player).toBeDefined();
     if (!player) return;

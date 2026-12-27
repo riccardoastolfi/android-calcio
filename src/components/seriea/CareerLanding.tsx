@@ -499,7 +499,7 @@ export default function CareerLanding({
           <p className="cm-note" style={{ margin: 0 }}>
             Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0).
             Ruoli, attributi, forza rosa, valore di mercato e ingaggi sono stime
-            del progetto (heuristic-v1). Snapshot dati:{" "}
+            del progetto (heuristic-v2). Snapshot dati:{" "}
             {DATASET_MANIFEST.snapshotDate}. I salvataggi restano solo su questo
             dispositivo.
           </p>

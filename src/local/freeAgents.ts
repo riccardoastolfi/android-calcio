@@ -102,7 +102,7 @@ export function generateFreeAgentClass(params: {
       hashString(`${seed}:nat`) % 100 < 72 ? "ITA" : pick(seed, 4, FOREIGN_CODES);
     const ability = Math.round(
       clamp(
-        (experienced ? 11 : 8) + (hashString(`${seed}:ab`) % (experienced ? 4 : 6)),
+        (experienced ? 10 : 7) + (hashString(`${seed}:ab`) % (experienced ? 4 : 6)),
         1,
         20,
       ) * 10,

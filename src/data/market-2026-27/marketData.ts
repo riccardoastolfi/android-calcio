@@ -1,6 +1,7 @@
 import { ROLE_WEIGHTS } from "../../engine/attributes";
 import {
   ATTRIBUTE_KEYS,
+  type AttributeKey,
   type Attributes,
   type HiddenAttributeKey,
   type HiddenAttributes,
@@ -17,7 +18,7 @@ import marketJson from "./market.json";
  * Compact transfer-market pool generated from Wikipedia by
  * `scripts/fetch-market-data.py`. Documented fields are stored once; ratings,
  * roles and attributes are expanded deterministically at load time with the
- * `heuristic-market-v1` method so the bundle stays small.
+ * `heuristic-market-v2` method so the bundle stays small.
  */
 
 export type MarketGroup = "serie-a" | "serie-b" | "serie-c" | "estero";
@@ -102,7 +103,8 @@ interface CompactMarketData {
 const raw = marketJson as unknown as CompactMarketData;
 
 export const MARKET_SEASON = "2026/27";
-export const MARKET_ESTIMATE_METHOD = "heuristic-market-v1";
+export const MARKET_ESTIMATE_METHOD = "heuristic-market-v2";
+const MARKET_SNAPSHOT_DATE = raw.snapshotDate || "2026-12-19";
 
 export const MARKET_LEAGUES: readonly MarketLeagueInfo[] = raw.leagues.map((league) => ({
   id: league.id,
@@ -134,28 +136,221 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function playersAge(birthDate: string | null): number | null {
+  if (!birthDate) return null;
+  const [year, month, day] = birthDate.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const reference = new Date(`${MARKET_SNAPSHOT_DATE}T00:00:00Z`);
+  if (Number.isNaN(reference.getTime())) return null;
+  let age = reference.getUTCFullYear() - year;
+  const refMonth = reference.getUTCMonth() + 1;
+  const refDay = reference.getUTCDate();
+  if (refMonth < month || (refMonth === month && refDay < day)) age -= 1;
+  return age;
+}
+
+/** Base ability by league tier: lower divisions and smaller leagues are weaker. */
+const LEAGUE_ABILITY_BASE: Record<string, number> = {
+  "serie-c": 4.8,
+  "serie-b": 7,
+  eredivisie: 9,
+  "primeira-liga": 9.2,
+  "ligue-1": 9.9,
+  bundesliga: 10.2,
+  "la-liga": 10.3,
+  "premier-league": 10.6,
+};
+
+/** Average club reputation of each league, used to compare clubs inside it. */
+const LEAGUE_REPUTATION_AVG: Record<string, number> = {
+  "serie-c": 7,
+  "serie-b": 11,
+  eredivisie: 13.5,
+  "primeira-liga": 14,
+  "ligue-1": 15,
+  bundesliga: 15.5,
+  "la-liga": 15,
+  "premier-league": 17,
+};
+
+/**
+ * Curated club reputation (1-20) for the notable clubs of the top leagues.
+ * Project estimates based on public club stature; other clubs get a
+ * deterministic value inside their league range.
+ */
+const CLUB_REPUTATION_TIERS: Record<string, number> = {
+  // Premier League
+  "premier-league-manchester-city-f-c": 19,
+  "premier-league-liverpool-f-c": 19,
+  "premier-league-arsenal-f-c": 19,
+  "premier-league-chelsea-f-c": 18,
+  "premier-league-manchester-united-f-c": 18,
+  "premier-league-tottenham-hotspur-f-c": 17,
+  "premier-league-newcastle-united-f-c": 17,
+  "premier-league-aston-villa-f-c": 17,
+  "premier-league-brighton-hove-albion-f-c": 16,
+  "premier-league-crystal-palace-f-c": 16,
+  "premier-league-everton-f-c": 16,
+  "premier-league-nottingham-forest-f-c": 16,
+  "premier-league-brentford-f-c": 14,
+  "premier-league-fulham-f-c": 14,
+  "premier-league-afc-bournemouth": 14,
+  "premier-league-leeds-united-f-c": 14,
+  "premier-league-sunderland-a-f-c": 13,
+  "premier-league-ipswich-town-f-c": 13,
+  "premier-league-coventry-city-f-c": 13,
+  "premier-league-hull-city-a-f-c": 12,
+  // La Liga
+  "la-liga-real-madrid-cf": 19,
+  "la-liga-fc-barcelona": 19,
+  "la-liga-atletico-madrid": 18,
+  "la-liga-athletic-bilbao": 17,
+  "la-liga-villarreal-cf": 17,
+  "la-liga-real-betis": 16,
+  "la-liga-real-sociedad": 16,
+  "la-liga-sevilla-fc": 16,
+  "la-liga-valencia-cf": 15,
+  "la-liga-rc-celta-de-vigo": 15,
+  "la-liga-ca-osasuna": 14,
+  "la-liga-rayo-vallecano": 14,
+  "la-liga-getafe-cf": 13,
+  "la-liga-rcd-espanyol": 13,
+  "la-liga-deportivo-alaves": 13,
+  "la-liga-elche-cf": 12,
+  "la-liga-levante-ud": 12,
+  "la-liga-malaga-cf": 12,
+  "la-liga-racing-de-santander": 12,
+  "la-liga-deportivo-de-a-coruna": 12,
+  // Bundesliga
+  "bundesliga-fc-bayern-munich": 19,
+  "bundesliga-borussia-dortmund": 18,
+  "bundesliga-bayer-04-leverkusen": 18,
+  "bundesliga-rb-leipzig": 18,
+  "bundesliga-vfb-stuttgart": 17,
+  "bundesliga-eintracht-frankfurt": 17,
+  "bundesliga-sc-freiburg": 16,
+  "bundesliga-tsg-1899-hoffenheim": 16,
+  "bundesliga-sv-werder-bremen": 15,
+  "bundesliga-borussia-monchengladbach": 15,
+  "bundesliga-fc-schalke-04": 15,
+  "bundesliga-hamburger-sv": 15,
+  "bundesliga-1-fc-union-berlin": 14,
+  "bundesliga-1-fsv-mainz-05": 14,
+  "bundesliga-1-fc-koln": 14,
+  "bundesliga-fc-augsburg": 13,
+  "bundesliga-sv-elversberg": 12,
+  "bundesliga-sc-paderborn-07": 12,
+  // Ligue 1
+  "ligue-1-paris-saint-germain-fc": 19,
+  "ligue-1-olympique-de-marseille": 18,
+  "ligue-1-as-monaco-fc": 18,
+  "ligue-1-olympique-lyonnais": 17,
+  "ligue-1-lille-osc": 17,
+  "ligue-1-ogc-nice": 16,
+  "ligue-1-stade-rennais-fc": 16,
+  "ligue-1-rc-lens": 16,
+  "ligue-1-rc-strasbourg-alsace": 15,
+  "ligue-1-toulouse-fc": 15,
+  "ligue-1-stade-brestois-29": 15,
+  "ligue-1-angers-sco": 13,
+  "ligue-1-aj-auxerre": 13,
+  "ligue-1-fc-lorient": 13,
+  "ligue-1-le-havre-ac": 13,
+  "ligue-1-paris-fc": 13,
+  "ligue-1-es-troyes-ac": 13,
+  "ligue-1-le-mans-fc": 13,
+  // Eredivisie
+  "eredivisie-afc-ajax": 17,
+  "eredivisie-psv-eindhoven": 17,
+  "eredivisie-feyenoord": 17,
+  "eredivisie-az-alkmaar": 15,
+  "eredivisie-fc-twente": 15,
+  "eredivisie-fc-utrecht": 15,
+  "eredivisie-nec-nijmegen": 13,
+  "eredivisie-sc-heerenveen": 13,
+  "eredivisie-fc-groningen": 13,
+  "eredivisie-sparta-rotterdam": 13,
+  "eredivisie-go-ahead-eagles": 12,
+  "eredivisie-fortuna-sittard": 12,
+  "eredivisie-pec-zwolle": 12,
+  "eredivisie-willem-ii-tilburg": 12,
+  "eredivisie-excelsior-rotterdam": 12,
+  "eredivisie-ado-den-haag": 12,
+  "eredivisie-sc-cambuur": 12,
+  "eredivisie-sc-telstar": 12,
+  // Primeira Liga
+  "primeira-liga-s-l-benfica": 18,
+  "primeira-liga-fc-porto": 18,
+  "primeira-liga-sporting-cp": 18,
+  "primeira-liga-s-c-braga": 16,
+  "primeira-liga-vitoria-s-c": 14,
+  "primeira-liga-fc-famalicao": 14,
+  "primeira-liga-moreirense-f-c": 14,
+  "primeira-liga-g-d-estoril-praia": 14,
+  "primeira-liga-gil-vicente-f-c": 14,
+  "primeira-liga-c-d-santa-clara": 14,
+  "primeira-liga-f-c-arouca": 12,
+  "primeira-liga-casa-pia-a-c": 12,
+  "primeira-liga-c-f-estrela-da-amadora": 12,
+  "primeira-liga-rio-ave-f-c": 12,
+  "primeira-liga-c-d-nacional": 12,
+  "primeira-liga-c-s-maritimo": 12,
+  "primeira-liga-f-c-alverca": 12,
+  "primeira-liga-academico-de-viseu-f-c": 12,
+};
+
+/** Club reputation: curated tiers for notable clubs, deterministic fallback otherwise. */
 function clubReputation(club: CompactClub): number {
-  const hash = hashString(`${club.id}:reputation`);
+  const curated = CLUB_REPUTATION_TIERS[club.id];
+  if (curated !== undefined) return curated;
+  const hash = hashString(`${club.id}:reputation-v2`);
   if (club.leagueId === "serie-c") return 5 + (hash % 5);
   if (club.leagueId === "serie-b") return 9 + (hash % 5);
   if (club.leagueId === "eredivisie" || club.leagueId === "primeira-liga") {
-    return 10 + (hash % 6);
+    return 12 + (hash % 3);
   }
-  return 12 + (hash % 7);
+  return 11 + (hash % 4);
 }
 
-function playerAbility(club: CompactClub, reputation: number, playerId: string): number {
-  const hash = hashString(`${playerId}:ability`);
-  let base: number;
-  if (club.leagueId === "serie-c") base = 5 + (hash % 4);
-  else if (club.leagueId === "serie-b") base = 7 + (hash % 4);
-  else if (club.leagueId === "eredivisie" || club.leagueId === "primeira-liga") {
-    base = 8 + (hash % 5);
-  } else {
-    base = 10 + (hash % 6);
-    if (reputation >= 15) base += 1;
-  }
-  return clamp(base, 4, 18);
+function ageAbilityAdjustment(age: number | null): number {
+  if (age === null) return 0;
+  if (age <= 19) return -1.8;
+  if (age <= 21) return -1.1;
+  if (age <= 23) return -0.5;
+  if (age <= 26) return 0;
+  if (age <= 29) return 0.2;
+  if (age <= 32) return -0.3;
+  if (age <= 34) return -0.9;
+  return -1.6;
+}
+
+function playerPotential(ability: number, age: number | null, playerId: string): number {
+  const hash = hashString(`${playerId}:potential`);
+  let bonus: number;
+  if (age === null) bonus = hash % 2;
+  else if (age <= 19) bonus = 4 + (hash % 4);
+  else if (age <= 22) bonus = 2 + (hash % 4);
+  else if (age <= 25) bonus = 1 + (hash % 3);
+  else if (age <= 29) bonus = hash % 2;
+  else bonus = 0;
+  return clamp(ability + bonus, ability, 20);
+}
+
+function playerAbility(club: CompactClub, reputation: number, player: CompactPlayer): number {
+  const leagueBase = LEAGUE_ABILITY_BASE[club.leagueId] ?? 10;
+  const leagueAverage = LEAGUE_REPUTATION_AVG[club.leagueId] ?? 15;
+  const reputationAdjustment = (reputation - leagueAverage) * 0.45;
+  const hash = hashString(`${player.id}:ability`);
+  const talent = hash % 4;
+  const starRoll = hashString(`${player.id}:star`) % 100;
+  const starChance = clamp((reputation - 15) * 1.5, 0, 6);
+  const starBonus = starRoll < starChance ? 3 : 0;
+  const age = playersAge(player.birthDate);
+  return clamp(
+    Math.round(leagueBase + reputationAdjustment + talent + starBonus + ageAbilityAdjustment(age)),
+    4,
+    19,
+  );
 }
 
 function rolesFor(group: PositionGroup, hash: number): {
@@ -194,22 +389,70 @@ function rolesFor(group: PositionGroup, hash: number): {
   return { role: "LW", alternateRoles: hash % 2 === 0 ? ["RW", "LM"] : ["RW"] };
 }
 
+const GOALKEEPER_ONLY_KEYS: ReadonlySet<AttributeKey> = new Set([
+  "reflexes",
+  "handling",
+  "gkPositioning",
+  "rushingOut",
+  "oneOnOne",
+  "distribution",
+]);
+
+/** Visible attributes near the current ability, with role emphasis and age effects. */
+function buildAttributes(
+  playerId: string,
+  ability: number,
+  role: PlayerRole,
+  age: number | null,
+): Attributes {
+  const weights = ROLE_WEIGHTS[role] ?? {};
+  const attributes = {} as Attributes;
+  for (const key of ATTRIBUTE_KEYS) {
+    const idHash = hashString(`${playerId}:${key}`);
+    const offset = (idHash % 3) - 1;
+    if (role === "GK") {
+      if (GOALKEEPER_ONLY_KEYS.has(key)) {
+        const emphasis = key === "distribution" || key === "reflexes" ? 1 : 0;
+        attributes[key] = clamp(Math.round(ability + emphasis - 1 + offset), 6, 20);
+      } else {
+        const base = Math.round(ability * 0.55) + offset;
+        attributes[key] = clamp(base, 1, 12);
+      }
+      continue;
+    }
+    if (GOALKEEPER_ONLY_KEYS.has(key)) {
+      attributes[key] = clamp(2 + (idHash % 3), 1, 6);
+      continue;
+    }
+    const weight = weights[key] ?? 0;
+    if (weight > 0) {
+      const emphasis = Math.min(3, Math.ceil(weight / 6));
+      attributes[key] = clamp(Math.round(ability + emphasis - 2 + offset), 1, 20);
+    } else {
+      attributes[key] = clamp(Math.round(ability - 1 + offset), 1, 20);
+    }
+  }
+  if (age !== null) {
+    if (role !== "GK") {
+      const physicalLoss = age >= 36 ? 3 : age >= 33 ? 2 : age >= 30 ? 1 : 0;
+      for (const key of ["pace", "acceleration", "stamina", "agility"] as const) {
+        attributes[key] = clamp(attributes[key] - physicalLoss, 1, 20);
+      }
+    }
+  }
+  return attributes;
+}
+
 function buildPlayer(
   club: CompactClub,
   reputation: number,
   player: CompactPlayer,
 ): PlayerRecord {
   const hash = hashString(player.id);
-  const ability = playerAbility(club, reputation, player.id);
+  const ability = playerAbility(club, reputation, player);
+  const age = playersAge(player.birthDate);
   const { role, alternateRoles } = rolesFor(player.positionGroup, hash);
-  const weights = ROLE_WEIGHTS[role] ?? {};
-  const attributes = {} as Attributes;
-  const base = ability - 2;
-  for (const key of ATTRIBUTE_KEYS) {
-    const emphasis = Math.min(3, Math.floor((weights[key] ?? 0) / 6));
-    const offset = (hashString(`${player.id}:${key}`) % 5) - 2;
-    attributes[key] = clamp(Math.round(base + emphasis + offset), 1, 20);
-  }
+  const attributes = buildAttributes(player.id, ability, role, age);
   const hidden = {} as HiddenAttributes;
   const hiddenKeys: HiddenAttributeKey[] = [
     "professionalism",
@@ -227,8 +470,7 @@ function buildPlayer(
       hidden[key] = 7 + (hashValue % 10);
     }
   }
-  const potentialGap = hashString(`${player.id}:potential`) % 4;
-  hidden.potential = clamp(ability + potentialGap, ability, 20);
+  hidden.potential = playerPotential(ability, age, player.id);
 
   return {
     id: player.id,

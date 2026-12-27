@@ -101,8 +101,8 @@ Abbreviated example (the shipped record has all listed fields):
   },
   "estimated": {
     "reputation": 19,
-    "squadStrength": 14.8,
-    "method": "heuristic-v1"
+    "squadStrength": 14.1,
+    "method": "heuristic-v2"
   },
   "sourceIds": ["wikipedia-serie-a-2026-27", "wikipedia-en-inter-2026-27", "wikipedia-en-club-inter", "wikipedia-serie-a-2025-26"]
 }
@@ -137,10 +137,10 @@ Validation highlights:
   "estimated": {
     "role": "ST",
     "alternateRoles": [],
-    "currentAbility": 15,
-    "attributes": { "finishing": 16, "...": "all 33 keys from ATTRIBUTE_KEYS, 1-20" },
-    "hidden": { "potential": 16, "...": "all 7 keys from HIDDEN_KEYS, 1-20" },
-    "method": "heuristic-v1"
+    "currentAbility": 17,
+    "attributes": { "finishing": 18, "...": "all 33 keys from ATTRIBUTE_KEYS, 1-20" },
+    "hidden": { "potential": 17, "...": "all 7 keys from HIDDEN_KEYS, 1-20" },
+    "method": "heuristic-v2"
   },
   "sourceIds": ["wikipedia-en-inter-2026-27"]
 }
@@ -163,7 +163,7 @@ Estimated fields:
 - `currentAbility`: integer 1–20.
 - `attributes`: object with exactly the 33 keys in `ATTRIBUTE_KEYS`; each an integer 1–20.
 - `hidden`: object with exactly the 7 keys in `HIDDEN_KEYS`; each an integer 1–20.
-- `method`: lowercase slug identifying the estimate method (currently `heuristic-v1`).
+- `method`: lowercase slug identifying the estimate method (currently `heuristic-v2` for Serie A; the extended market pool uses `heuristic-market-v2`).
 
 ## Position codes
 

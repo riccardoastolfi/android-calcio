@@ -1558,7 +1558,7 @@ export default function SerieASeason() {
           <span>
             Dati documentati: Wikipedia (CC BY-SA 4.0) e Wikidata (CC0 1.0).
             Ruoli, attributi, valore di mercato e ingaggi sono stime del progetto
-            (heuristic-v1). Snapshot dati: {DATASET_MANIFEST.snapshotDate}.
+            (heuristic-v2). Snapshot dati: {DATASET_MANIFEST.snapshotDate}.
             Salvataggi locali · Motore: src/engine v0.1.
           </span>
         </div>

@@ -746,7 +746,7 @@ function PlayerDetail({
           <dd>{formatFoot(documented.foot)}</dd>
         </dl>
         <p className="cm-note" style={{ marginTop: 8, marginBottom: 0 }}>
-          Valori stimati dal progetto (heuristic-v1), non dati ufficiali.
+          Valori stimati dal progetto (heuristic-v2), non dati ufficiali.
         </p>
       </div>
 

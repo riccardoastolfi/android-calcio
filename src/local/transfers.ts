@@ -1,11 +1,13 @@
 /**
  * Local transfer market engine for the Serie A 2026/27 career mode.
  *
- * The rules are adapted from the old OpenFoot engine, with a more credible
+ * The rules are adapted from the old OpenFoot engine, with a Transfermarkt-like
  * market curve:
- * - market value grows steeply with ability, gives a premium to young players
- *   and high-potential prospects, and drops for veterans
- * - weekly wage = market value / 340
+ * - market value grows steeply with ability, adjusts for age (young players
+ *   and high-potential prospects get a premium, veterans lose value) and for
+ *   role (strikers and wingers cost more, goalkeepers less)
+ * - values are rounded to realistic steps (25k, 100k, 500k) with a 50k floor
+ * - weekly wage = market value / 380
  * - transfer budget = reputation^2 * 200000, weekly wage budget = reputation^2 * 9000
  * - contracts end on 30 June
  * - selling clubs reject low offers, counter close offers and accept fair ones
@@ -13,7 +15,7 @@
  * Ratings use the 1-20 scale.
  */
 import type { PlayerRecord } from "../data/schema";
-import type { Tactics } from "../engine";
+import type { PlayerRole, Tactics } from "../engine";
 import { calculateAge } from "../data/simAdapter";
 import {
   applyPlayerDevelopment,
@@ -45,11 +47,52 @@ export const MIN_GOALKEEPERS_AFTER_SALE = 2;
 export const MAX_CONTRACT_YEARS = 5;
 export const TRANSFER_STATE_VERSION = 3;
 
-const VALUE_BASE = 250_000;
-const VALUE_ABILITY_GROWTH = 1.43;
-const WAGE_VALUE_DIVISOR = 340;
+const VALUE_BASE = 30_000;
+const VALUE_ABILITY_GROWTH = 1.65;
+const MIN_MARKET_VALUE = 50_000;
+const WAGE_VALUE_DIVISOR = 380;
 const TRANSFER_BUDGET_FACTOR = 200_000;
 const WAGE_BUDGET_FACTOR = 9_000;
+
+/** Role premium on the market value: attackers cost more, keepers less. */
+const ROLE_VALUE_FACTOR: Record<PlayerRole, number> = {
+  GK: 0.75,
+  CB: 0.9,
+  RB: 0.95,
+  LB: 0.95,
+  RWB: 1,
+  LWB: 1,
+  DM: 1,
+  CM: 1.05,
+  AM: 1.1,
+  RM: 1,
+  LM: 1,
+  RW: 1.1,
+  LW: 1.1,
+  ST: 1.2,
+};
+
+/** Age curve similar to public market-value sites. */
+function ageValueFactor(age: number): number {
+  if (age <= 20) return 1.35;
+  if (age <= 22) return 1.2;
+  if (age <= 24) return 1.1;
+  if (age <= 26) return 1.05;
+  if (age <= 28) return 1;
+  if (age <= 29) return 0.85;
+  if (age <= 31) return 0.6;
+  if (age <= 33) return 0.38;
+  if (age <= 35) return 0.22;
+  return 0.12;
+}
+
+/** Round a value to steps that look like published market values. */
+function roundMarketValue(value: number): number {
+  if (value < 100_000) return Math.max(10_000, Math.round(value / 10_000) * 10_000);
+  if (value < 1_000_000) return Math.round(value / 25_000) * 25_000;
+  if (value < 10_000_000) return Math.round(value / 100_000) * 100_000;
+  return Math.round(value / 500_000) * 500_000;
+}
 
 export interface PlayerContractState {
   /** Weekly wage in euros. */
@@ -157,9 +200,10 @@ export function estimatePlayerPotential(
 
 /**
  * Market value estimate in euros. Good players cost much more than average
- * ones, young players and high-potential prospects carry a premium, and
- * veterans lose value as they age. Development and season can be passed so
- * the value reflects the current ability and age of the career.
+ * ones, young players and high-potential prospects carry a premium, veterans
+ * lose value as they age, and the role adjusts the price. Development and
+ * season can be passed so the value reflects the current ability and age of
+ * the career.
  */
 export function estimateMarketValue(
   player: PlayerRecord,
@@ -167,25 +211,14 @@ export function estimateMarketValue(
 ): number {
   const ability = Math.max(1, options.ability ?? player.estimated.currentAbility);
   const age = estimatePlayerAge(player, options.season ?? 1);
+  const role = player.estimated.role;
   const baseValue = VALUE_BASE * Math.pow(VALUE_ABILITY_GROWTH, ability - 1);
-  const ageFactor =
-    age <= 21
-      ? 2
-      : age <= 23
-        ? 1.85
-        : age <= 25
-          ? 1.6
-          : age <= 27
-            ? 1.35
-            : age <= 29
-              ? 1.05
-              : age <= 31
-                ? 0.65
-                : 0.35;
+  const ageFactor = ageValueFactor(age);
+  const roleFactor = ROLE_VALUE_FACTOR[role] ?? 1;
   const potentialGap = Math.max(0, estimatePlayerPotential(player, ability) - ability);
-  const potentialFactor = age <= 23 ? Math.min(1.25, 1 + potentialGap * 0.06) : 1;
-  const raw = baseValue * ageFactor * potentialFactor;
-  return Math.max(300_000, roundTo(raw, 50_000));
+  const potentialFactor = age <= 23 ? Math.min(1.2, 1 + potentialGap * 0.05) : 1;
+  const raw = baseValue * ageFactor * roleFactor * potentialFactor;
+  return Math.max(MIN_MARKET_VALUE, roundMarketValue(raw));
 }
 
 /** Market value of a player in a career, using his developed ability and age. */
@@ -414,7 +447,7 @@ export function minimumAcceptableFee(
   const temperament = 0.95 + (hashString(`${save.careerSeed}:${player.id}:fee`) % 16) / 100;
   const raw =
     marketValueForSave(save, player) * contractFactor * keyPremium * clubFactor * temperament;
-  return Math.max(50000, roundTo(raw, 10000));
+  return Math.max(25000, roundTo(raw, 10000));
 }
 
 export interface BidCredibility {

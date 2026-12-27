@@ -127,23 +127,39 @@ Used for: birth dates (`P569`) for players whose season-page squad list has no d
 - 553 players have `foot: null`: squad sources rarely list preferred foot.
 - 384 players have only a broad position (`DEF`, `MID`, `FWD` or `GK`) documented; 193 have at least one specific position code. Specific vs broad depends on the source format.
 
-## Estimates (`heuristic-v1`)
+## Estimates (`heuristic-v2`)
 
-All values under `estimated` are deterministic estimates. They are not official ratings and no external rating provider was used.
+All values under `estimated` are deterministic project estimates. They are not official ratings and no external rating provider (for example Transfermarkt) was used, copied or scraped.
 
-- **Seed**: SHA-256 of the player id and a purpose string (for example `role`, `ability`, `attributes`, `hidden`), so regenerating the same player id gives the same values.
+The estimates are rebuilt by `node scripts/recalibrate-serie-a-estimates.mjs`, which updates the JSON files and the CSV copies together.
+
+- **Seed / hash**: FNV-1a of the player id and a purpose string (for example `ability-v2`, `potential-v2`, `attributes-v2`), so regenerating the same player id gives the same values.
 - **Role**: if `documented.positions` contains specific role codes, the first specific code becomes `role` and the remaining distinct codes become `alternateRoles`. If only a broad group is documented:
   - `GK` → `GK` (100%).
   - `DEF` → `CB` 48%, `RB` 20%, `LB` 20%, `RWB` 6%, `LWB` 6%.
   - `MID` → `CM` 36%, `DM` 24%, `AM` 20%, `RM` 10%, `LM` 10%.
   - `FWD` → `ST` 56%, `RW` 22%, `LW` 22%.
-- **Current ability (1–20)**: club base tier + age adjustment + deterministic noise (mean 0, standard deviation 0.85), clamped to 7–19 and rounded. Age adjustment: −2.0 (≤19), −1.3 (≤21), −0.7 (≤23), 0.0 (≤26), +0.2 (≤29), −0.2 (≤32), −0.9 (≤34), −1.8 (35+). Age is computed at the snapshot date; unknown birth dates use 25.
-- **Visible attributes (1–20)**: derived from `currentAbility` using role-specific weights, plus deterministic noise (standard deviation 0.9), with age adjustments (older players lose pace/acceleration/stamina; young players lose mental attributes), rounded and clamped to 1–20. Goalkeeper-only attributes are strongly reduced for outfield roles.
-- **Hidden attributes (1–20)**: random integers 8–16 (injury proneness 5–15); potential is current ability plus an age-based bonus (4–6 for ≤20, 2–4 for ≤23, 0–2 for ≤27, 0 above).
+- **Current ability (1–20)**: two layers.
+  - Curated rating for 573 of 577 Serie A players (the notable players of every club), set by the project from public career status at the snapshot (starter or backup, role, age, level shown at the club).
+  - Deterministic fallback for the other players: club tier (`6.5 + reputation × 0.32`) + age adjustment + small noise, clamped to 6–17. Age adjustment: −2.0 (≤19), −1.3 (≤21), −0.7 (≤23), 0.0 (≤26), +0.2 (≤29), −0.2 (≤32), −0.9 (≤34), −1.8 (35+). Age is computed at the snapshot date; unknown birth dates use 25.
+- **Visible attributes (1–20)**: derived from `currentAbility` with the engine role weights (`ROLE_WEIGHTS`), age effects (pace/acceleration/stamina/agility drop from age 30) and a clear split: goalkeeper attributes are 1–6 for outfield roles, and goalkeeper roles have reduced outfield attributes.
+- **Hidden attributes (1–20)**: professionalism, consistency, ambition, adaptability, injury proneness and pressure handling keep the original deterministic draw (8–16; injury proneness 5–15). Potential = current ability + age-based bonus (4–6 for ≤20, 2–4 for ≤23, 0–2 for ≤27, 0 above), capped at 20.
 - **Club `squadStrength`**: mean of the squad's `currentAbility`, rounded to one decimal.
 - **Club `reputation`**: hand-set tier value 1–20 used as game context, not a sourced fact.
 
-Known limitation: because ability is driven by a club tier plus noise, individual top ratings can look surprising (for example a backup goalkeeper may receive a high value). This is acceptable for a deterministic v0.1 heuristic but is a candidate for a future curated or statistical model, tracked by changing `estimated.method`.
+### Extended market pool (`heuristic-market-v2`)
+
+- **Club `reputation`**: curated project tiers for the notable clubs of the top leagues (for example 19 for Manchester City, Liverpool, Real Madrid, Barcelona, Bayern Munich and Paris Saint-Germain; 13 for smaller top-flight clubs), plus a deterministic fallback inside the league range for all other clubs (Serie C 5–9, Serie B 9–13, Eredivisie/Primeira 12–14, top leagues 11–14). The `previousPosition` field in the compact market pool is a placeholder (10 for many clubs), so it is not used for reputation.
+- **Current ability (1–20)**: league base (Serie C 4.8, Serie B 7.0, Eredivisie 9.0, Primeira Liga 9.2, Ligue 1 9.9, Bundesliga 10.2, La Liga 10.3, Premier League 10.6) + club reputation compared to the league average + age curve + deterministic talent spread (0–3) + star bonus (+3 for 0–6% of the squad, only at high-reputation clubs), clamped to 4–19.
+- **Attributes and potential**: same role-based attribute builder as the Serie A estimates; potential bonus by age (up to +4–7 for teenagers).
+
+### Market values and wages
+
+- **Market value** (`estimateMarketValue` in `src/local/transfers.ts`): Transfermarkt-like curve made of `30,000 × 1.65^(ability−1)` × age factor × role factor × potential premium (young players only, up to +20%). Age factor runs from 1.35 (20 or younger) to 12% (over 35). Role factor: strikers 1.2, wingers/attacking midfielders 1.1, centre-backs 0.9, full-backs 0.95, goalkeepers 0.75, others around 1. Values are rounded to realistic steps (25k, 100k, 500k) with a €50k floor.
+- **Weekly wage**: market value / 380, rounded to €100 and at least €500.
+- These values and wages are project estimates, not figures copied from any market-value website.
+
+Known limitation: individual ratings and values remain deterministic estimates. Public market-value sites (for example Transfermarkt) publish proprietary community estimates, not open data, so their figures are not used.
 
 ## Known data notes and decisions
 

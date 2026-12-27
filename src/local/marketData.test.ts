@@ -137,7 +137,7 @@ describe("extended transfer market pool", () => {
     expect(arsenal).toBeDefined();
     if (arsenal) {
       expect(arsenal.documented.leagueId).toBe("premier-league");
-      expect(arsenal.estimated.method).toBe("heuristic-market-v1");
+      expect(arsenal.estimated.method).toBe("heuristic-market-v2");
       expect(getSquad(arsenal.id).some((player) => player.documented.name === "David Raya")).toBe(
         true,
       );
