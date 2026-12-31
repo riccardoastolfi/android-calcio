@@ -18,7 +18,12 @@ import {
 import type { PlayerDevelopment } from "./dataset";
 import type { StoredMatchResult } from "./fixtures";
 import { ensureObjectiveState, type SeasonObjective } from "./objectives";
-import { ensureTransferState, type TransferSaveState } from "./transfers";
+import {
+  ensureMinimumUserSquad,
+  ensureTransferState,
+  type TransferSaveState,
+} from "./transfers";
+import { ensureProgressState, type CareerProgressState } from "./gamification";
 import { ensureFreeAgentPool, type GeneratedFreeAgent } from "./freeAgents";
 import { ensureCustomization, type ClubCustomization } from "./customization";
 import { ensureYouthState, type YouthProspect } from "./youth";
@@ -118,6 +123,8 @@ export interface LocalCareerSave extends TransferSaveState {
   freeAgentPool?: GeneratedFreeAgent[];
   /** Kit, sponsor and stadium chosen by the manager. */
   customization?: ClubCustomization;
+  /** Manager XP, counters and unlocked badges. */
+  progress?: CareerProgressState;
 }
 
 /** Format marker of the save export file. */
@@ -179,6 +186,8 @@ export function normalizeCareerSave(save: LocalCareerSave): LocalCareerSave {
     ensureFreeAgentPool,
     ensureTrainingFocus,
     ensureCustomization,
+    ensureMinimumUserSquad,
+    ensureProgressState,
   ].reduce((current, step) => step(current), save);
 }
 

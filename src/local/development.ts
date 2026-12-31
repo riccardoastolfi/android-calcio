@@ -32,7 +32,8 @@ import {
   SERIE_A_CLUB_IDS,
   type PlayerDevelopment,
 } from "./dataset";
-import { resolveLoansAtSeasonEnd } from "./transfers";
+import { ensureMinimumUserSquad, resolveLoansAtSeasonEnd } from "./transfers";
+import { applySeasonProgress } from "./gamification";
 import { resetDisciplineForNewSeason } from "./discipline";
 import {
   computeStandings,
@@ -592,7 +593,7 @@ export function startNextSeason(
 
   const nextHistory = [...(save.seasonHistory ?? []), historyEntry];
   const managerOffers = generateManagerOffers(save, userPosition, season);
-  const nextSave: LocalCareerSave = {
+  const baseNextSave: LocalCareerSave = {
     ...save,
     season: nextSeason,
     matchday: 1,
@@ -622,6 +623,13 @@ export function startNextSeason(
     trainingReport: undefined,
     updatedAt: new Date().toISOString(),
   };
+
+  const cupWinners = cupWinnersOf(seasonBase.cups);
+  const nextSave = applySeasonProgress(ensureMinimumUserSquad(baseNextSave), {
+    champion: championClubId === save.clubId,
+    cupsWon: cupWinners.filter((winner) => winner.clubId === save.clubId).length,
+    objectiveReached: objectiveVerdict.reached,
+  });
 
   const report: SeasonReport = {
     season,

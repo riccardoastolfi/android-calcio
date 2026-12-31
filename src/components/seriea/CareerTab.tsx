@@ -12,6 +12,11 @@ import {
 import { CUP_LABELS } from "../../local/cups";
 import { formatSeasonLabel } from "../../local/fixtures";
 import { computeCareerSummary } from "../../local/history";
+import {
+  careerBadges,
+  managerLevel,
+  progressOf,
+} from "../../local/gamification";
 import type { LocalCareerSave } from "../../local/storage";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
@@ -39,6 +44,10 @@ export default function CareerTab({
   const offers = save.managerOffers ?? [];
   const history = save.seasonHistory ?? [];
   const summary = computeCareerSummary(history, save.clubId);
+  const progress = progressOf(save);
+  const level = managerLevel(progress.xp);
+  const badges = careerBadges(save, progress);
+  const earnedBadges = badges.filter((badge) => badge.earned).length;
   const summaryCards = [
     {
       label: "Stagioni concluse",
@@ -121,6 +130,88 @@ export default function CareerTab({
                   : "Obiettivo non assegnato"}
               </p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Livello del mister <small>Esperienza e obiettivi</small>
+        </div>
+        <div className="cm-panel-body">
+          <div className="flex items-center gap-3" style={{ marginBottom: 12 }}>
+            <div
+              aria-hidden="true"
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: "50%",
+                display: "grid",
+                placeItems: "center",
+                background: "linear-gradient(180deg, #ffe98b, #c79a1d)",
+                color: "#2b2003",
+                fontWeight: 900,
+                fontSize: 20,
+                border: "2px solid #6f550b",
+                flex: "0 0 auto",
+              }}
+            >
+              {level.level}
+            </div>
+            <div style={{ flex: 1, minWidth: 160 }}>
+              <strong style={{ display: "block", fontSize: 15 }}>{level.title}</strong>
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={level.xpForNextLevel}
+                aria-valuenow={level.xpIntoLevel}
+                aria-label="Esperienza verso il prossimo livello"
+                style={{
+                  height: 10,
+                  borderRadius: 999,
+                  background: "rgba(0, 0, 0, 0.35)",
+                  border: "1px solid #4d6b23",
+                  overflow: "hidden",
+                  margin: "4px 0",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.round(level.progress * 100)}%`,
+                    height: "100%",
+                    background: "linear-gradient(90deg, #b9e36a, #ffe36a)",
+                  }}
+                />
+              </div>
+              <p className="cm-note" style={{ margin: 0 }}>
+                Livello {level.level} · {level.xpIntoLevel}/{level.xpForNextLevel} XP ·{" "}
+                {progress.xp} XP totali
+              </p>
+            </div>
+          </div>
+          <p className="cm-stat-label" style={{ marginBottom: 6 }}>
+            Obiettivi sbloccati {earnedBadges}/{badges.length}
+          </p>
+          <div className="cm-scout-grid">
+            {badges.map((badge) => (
+              <div
+                key={badge.id}
+                className="cm-statcard"
+                title={badge.description}
+                style={badge.earned ? undefined : { opacity: 0.45 }}
+              >
+                <p
+                  className="cm-stat-label"
+                  style={{ display: "flex", alignItems: "center", gap: 6 }}
+                >
+                  <span aria-hidden="true" style={{ fontSize: 18 }}>
+                    {badge.icon}
+                  </span>{" "}
+                  {badge.title}
+                </p>
+                <p className="cm-stat-detail">{badge.description}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>

@@ -128,10 +128,16 @@ import {
 } from "../local/careerExtras";
 import {
   createTransferStateForCareer,
+  ensureMinimumUserSquad,
   expireUserContracts,
   formatEuro,
   generateIncomingOffers,
 } from "../local/transfers";
+import {
+  applyMatchProgress,
+  managerLevel,
+  progressOf,
+} from "../local/gamification";
 import "../seriea-cm.css";
 
 type CareerTab =
@@ -224,28 +230,37 @@ function finalizeMatchdaySave(
       updated,
       goalsFor > goalsAgainst ? "win" : goalsFor < goalsAgainst ? "loss" : "draw",
     );
+    updated = applyMatchProgress(updated, { goalsFor, goalsAgainst });
   }
   updated = applyWeeklyTraining(updated, input.matchday);
   if (updated.matchday > input.totalMatchdays) {
     updated = expireUserContracts(updated);
+    // Refill the squad with free agents if too many contracts expired,
+    // so the next match (cup or new season) can always be played.
+    updated = ensureMinimumUserSquad(updated);
   } else {
     updated = generateIncomingOffers(updated);
   }
   updated = playCupRoundsForMatchday(updated, input.matchday, {
     holdUserRound: true,
   });
-  updated = {
-    ...updated,
-    lineup: sanitizeLineupForClub({
-      clubId: updated.clubId,
-      formation: updated.tactics.formation,
-      lineup: updated.lineup,
-      playerClubs: updated.playerClubs,
-      discipline: updated.discipline,
-      playerDevelopment: updated.playerDevelopment,
-      injuries: updated.injuries,
-    }),
-  };
+  try {
+    updated = {
+      ...updated,
+      lineup: sanitizeLineupForClub({
+        clubId: updated.clubId,
+        formation: updated.tactics.formation,
+        lineup: updated.lineup,
+        playerClubs: updated.playerClubs,
+        discipline: updated.discipline,
+        playerDevelopment: updated.playerDevelopment,
+        injuries: updated.injuries,
+      }),
+    };
+  } catch (error) {
+    // Keep the previous lineup: never lose a played matchday for this.
+    console.error("[serie-a] Lineup refresh failed:", error);
+  }
   return updated;
 }
 
@@ -1262,6 +1277,7 @@ export default function SerieASeason() {
   const pendingCup = getPendingUserCupMatch(activeSave);
   const seasonOver = activeSave.matchday > totalMatchdays;
   const seasonLabel = formatSeasonLabel(activeSave.season ?? 1);
+  const managerLevelInfo = managerLevel(progressOf(activeSave).xp);
   const headerStatus = seasonOver
     ? "Stagione conclusa"
     : positionRow && positionRow.played > 0
@@ -1336,6 +1352,9 @@ export default function SerieASeason() {
           </div>
           <div className="cm-top-meta right">
             <strong>Mister {activeSave.managerName}</strong>
+            <span className="cm-save-status" title="Livello allenatore">
+              Liv. {managerLevelInfo.level} · {managerLevelInfo.title}
+            </span>
             <span
               className={`cm-save-status${saveStatus.ok ? "" : " is-error"}`}
               role="status"

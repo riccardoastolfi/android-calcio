@@ -1499,3 +1499,87 @@ export function expireUserContracts(save: LocalCareerSave): LocalCareerSave {
     lineup,
   };
 }
+
+/** Minimum senior players the user's squad must have to play a season. */
+export const MIN_SQUAD_FOR_SEASON = 14;
+
+/**
+ * Fill the user's squad when it has too few players to play (for example
+ * after many contracts expired without renewals). The club signs free
+ * agents until it reaches the minimum. The lineup is rebuilt for the new
+ * signings, so the career can always continue.
+ */
+export function ensureMinimumUserSquad(
+  save: LocalCareerSave,
+  minCount = MIN_SQUAD_FOR_SEASON,
+): LocalCareerSave {
+  const squad = getSquadForClub(
+    save.clubId,
+    save.playerClubs,
+    save.playerDevelopment,
+  );
+  if (squad.length >= minCount) return save;
+
+  const season = seasonOf(save);
+  const candidates = getFreeAgents(save).filter(
+    (player) => !squad.some((member) => member.id === player.id),
+  );
+  const keepersNeeded = Math.max(
+    0,
+    2 - squad.filter((player) => player.documented.positionGroup === "GK").length,
+  );
+  const keepers = candidates
+    .filter((player) => player.documented.positionGroup === "GK")
+    .sort((a, b) => effectivePlayerAbility(b, save.playerDevelopment) - effectivePlayerAbility(a, save.playerDevelopment))
+    .slice(0, keepersNeeded);
+  const outfield = candidates
+    .filter((player) => player.documented.positionGroup !== "GK")
+    .sort((a, b) => effectivePlayerAbility(b, save.playerDevelopment) - effectivePlayerAbility(a, save.playerDevelopment));
+  const picks = [...keepers, ...outfield].slice(0, minCount - squad.length);
+  if (picks.length === 0) return save;
+
+  const playerClubs: PlayerClubOverrides = { ...save.playerClubs };
+  const contracts = { ...save.contracts };
+  const transferLog = [...save.transferLog];
+  for (const player of picks) {
+    playerClubs[player.id] = save.clubId;
+    const wage = estimateWage(estimateMarketValue(player));
+    const contractEnd = `${seasonStartYear(season) + 2}-06-30`;
+    contracts[player.id] = {
+      wage,
+      contractEnd,
+      transferListed: false,
+    };
+    transferLog.push({
+      id: `log-${transferLog.length + 1}-free-agent-${player.id}`,
+      type: "free-agent",
+      playerId: player.id,
+      playerName: player.documented.name,
+      otherClubId: null,
+      fee: 0,
+      wage,
+      contractEnd,
+      matchday: save.matchday,
+    });
+  }
+
+  const next: LocalCareerSave = {
+    ...save,
+    playerClubs,
+    contracts,
+    transferLog,
+  };
+  let lineup = next.lineup;
+  try {
+    lineup = buildAutoLineup(
+      next.clubId,
+      next.tactics.formation,
+      next.playerClubs,
+      undefined,
+      next.playerDevelopment,
+    );
+  } catch {
+    lineup = next.lineup;
+  }
+  return { ...next, lineup };
+}
