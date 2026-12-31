@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useSettingsStore } from "./store/settingsStore";
 import i18n, { changeAppLanguage } from "./i18n";
 import InstallPrompt from "./components/InstallPrompt";
+import AppErrorBoundary from "./components/AppErrorBoundary";
 import "./App.css";
 
 const Settings = lazy(() => import("./pages/Settings"));
@@ -54,15 +55,17 @@ function App() {
 
   return (
     <BrowserRouter>
-      <Suspense fallback={<LazyFallback />}>
-        <Routes>
-          <Route path="/" element={<SerieASeason />} />
-          <Route path="/serie-a" element={<SerieASeason />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-      <InstallPrompt />
+      <AppErrorBoundary>
+        <Suspense fallback={<LazyFallback />}>
+          <Routes>
+            <Route path="/" element={<SerieASeason />} />
+            <Route path="/serie-a" element={<SerieASeason />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+        <InstallPrompt />
+      </AppErrorBoundary>
     </BrowserRouter>
   );
 }
