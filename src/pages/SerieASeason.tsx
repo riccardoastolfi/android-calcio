@@ -89,6 +89,13 @@ import {
   type TrainingFocus,
 } from "../local/development";
 import { initialFreeAgentState } from "../local/freeAgents";
+import {
+  customizationOf,
+  customizedClub,
+  defaultCustomizationForClub,
+  normalizeCustomization,
+  type ClubCustomization,
+} from "../local/customization";
 import { createSeasonObjective } from "../local/objectives";
 import { computeReminders, type CareerReminder } from "../local/reminders";
 import { createInitialYouth, promoteYouthProspect } from "../local/youth";
@@ -272,8 +279,14 @@ export default function SerieASeason() {
   const [arcadeMatch, setArcadeMatch] = useState<ArcadeMatchState | null>(null);
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [marketSection, setMarketSection] = useState<MarketSection>("overview");
+  const savesRef = useRef(saves);
+  savesRef.current = saves;
   const arcadeGameRef = useRef<ArcadeGameState | null>(null);
   const arcadeFinishedRef = useRef(false);
+  // Sessions whose second half was already started or played: ignores
+  // repeated taps on the 60' break button.
+  const secondHalfStartRef = useRef<MatchSession | null>(null);
+  const secondHalfResumeRef = useRef<MatchSession | null>(null);
 
   const clearArcade = () => {
     arcadeGameRef.current = null;
@@ -304,7 +317,9 @@ export default function SerieASeason() {
   const activeSave = activeSaveId
     ? saves.find((save) => save.id === activeSaveId) ?? null
     : null;
-  const activeClub = activeSave ? getClub(activeSave.clubId) : undefined;
+  const activeClub = activeSave
+    ? customizedClub(activeSave, activeSave.clubId) ?? getClub(activeSave.clubId)
+    : undefined;
 
   const standings = useMemo(
     () => computeStandings(SERIE_A_CLUB_IDS, fixtures, activeSave?.results ?? {}),
@@ -353,6 +368,7 @@ export default function SerieASeason() {
       managerOffers: [],
       loans: [],
       youth: createInitialYouth({ clubId, season: 1, careerSeed }),
+      customization: defaultCustomizationForClub(clubId),
       ...transferState,
       freeAgentPool: freeAgentState.freeAgentPool,
       playerClubs: {
@@ -432,6 +448,13 @@ export default function SerieASeason() {
   const handleDeclineOffers = () => {
     if (!activeSave) return;
     replaceActiveSave(declineManagerOffers(activeSave));
+  };
+
+  const handleSaveCustomization = (customization: ClubCustomization) => {
+    if (!activeSave) return;
+    updateActiveSave({
+      customization: normalizeCustomization(activeSave.clubId, customization),
+    });
   };
 
   const handlePromoteYouth = (prospectId: string): string | null => {
@@ -518,8 +541,8 @@ export default function SerieASeason() {
           }
         : {}),
     });
-    const homeClub = getClub(fixture.homeId);
-    const awayClub = getClub(fixture.awayId);
+    const homeClub = customizedClub(current, fixture.homeId);
+    const awayClub = customizedClub(current, fixture.awayId);
     if (!homeClub || !awayClub) {
       throw new Error("Club della partita non trovato");
     }
@@ -664,39 +687,42 @@ export default function SerieASeason() {
       current.awayInput,
       true,
     );
-    if (current.kind === "cup" && current.cupCompetition) {
-      const competition = current.cupCompetition;
-      const fixtureId = current.fixture.id;
-      setSaves((previous) =>
-        previous.map((save) =>
-          save.id === activeSaveId
-            ? recordUserCupResult(save, {
-                competition,
-                fixtureId,
-                userResult: userStored,
-                matchDetail: result,
-              })
-            : save,
-        ),
-      );
-    } else {
-      const { matchday, fixture, otherResults, otherMatches } = current;
-      setSaves((previous) =>
-        previous.map((save) =>
-          save.id === activeSaveId
-            ? finalizeMatchdaySave(save, {
-                matchday,
-                results: {
-                  ...otherResults,
-                  [fixture.id]: userStored,
-                },
-                matches: [...otherMatches, result],
-                totalMatchdays,
-              })
-            : save,
-        ),
-      );
-      setLastSimulation({ matchday, detail: result });
+    const baseSave = savesRef.current.find((save) => save.id === activeSaveId);
+    try {
+      if (baseSave && current.kind === "cup" && current.cupCompetition) {
+        const competition = current.cupCompetition;
+        const fixtureId = current.fixture.id;
+        const nextSave = recordUserCupResult(baseSave, {
+          competition,
+          fixtureId,
+          userResult: userStored,
+          matchDetail: result,
+        });
+        setSaves((previous) =>
+          previous.map((save) =>
+            save.id === activeSaveId ? nextSave : save,
+          ),
+        );
+      } else if (baseSave) {
+        const { matchday, fixture, otherResults, otherMatches } = current;
+        const nextSave = finalizeMatchdaySave(baseSave, {
+          matchday,
+          results: {
+            ...otherResults,
+            [fixture.id]: userStored,
+          },
+          matches: [...otherMatches, result],
+          totalMatchdays,
+        });
+        setSaves((previous) =>
+          previous.map((save) =>
+            save.id === activeSaveId ? nextSave : save,
+          ),
+        );
+        setLastSimulation({ matchday, detail: result });
+      }
+    } catch (error) {
+      console.error("[serie-a] Arcade result save failed:", error);
     }
     setArcadeMatch((previous) =>
       previous ? { ...previous, finished: true } : previous,
@@ -936,16 +962,15 @@ export default function SerieASeason() {
         },
       });
       const matchday = current.matchday;
+      const nextSave = finalizeMatchdaySave(current, {
+        matchday,
+        results: simulation.results,
+        matches,
+        totalMatchdays,
+      });
       setSaves((previous) =>
         previous.map((save) =>
-          save.id === activeSaveId
-            ? finalizeMatchdaySave(save, {
-                matchday,
-                results: simulation.results,
-                matches,
-                totalMatchdays,
-              })
-            : save,
+          save.id === activeSaveId ? nextSave : save,
         ),
       );
       setLastSimulation({ matchday, detail: simulation.userDetail });
@@ -1012,7 +1037,20 @@ export default function SerieASeason() {
   const handleStartSecondHalf = () => {
     const current = liveMatch;
     if (!current || current.phase !== "half-time") return;
-    playSecondHalfUntil(current.session, 60);
+    // Ignore a second tap while the second half is already starting.
+    if (secondHalfStartRef.current === current.session) return;
+    secondHalfStartRef.current = current.session;
+    try {
+      playSecondHalfUntil(current.session, 60);
+    } catch (error) {
+      secondHalfStartRef.current = null;
+      console.error("[serie-a] Second half start failed:", error);
+      setLiveMatch({
+        ...current,
+        message: "Impossibile iniziare il secondo tempo. Riprova.",
+      });
+      return;
+    }
     setLiveMatch({
       ...current,
       phase: "second-half",
@@ -1025,71 +1063,95 @@ export default function SerieASeason() {
   const handleResumeSecondHalf = () => {
     const current = liveMatch;
     if (!current || current.phase !== "second-half" || !activeSaveId) return;
-    const fullResult = playSecondHalf(current.session);
+    // Ignore repeated taps: the session can play the second half only once.
+    if (secondHalfResumeRef.current === current.session) return;
+    secondHalfResumeRef.current = current.session;
+    let fullResult: MatchResult;
+    try {
+      fullResult = playSecondHalf(current.session);
+    } catch (error) {
+      secondHalfResumeRef.current = null;
+      console.error("[serie-a] Second half resume failed:", error);
+      setLiveMatch({
+        ...current,
+        message: "Impossibile continuare la partita. Riprova.",
+      });
+      return;
+    }
+    const snapshot = getMatchSnapshot(current.session);
+    const userPlayers = getMatchTeamPlayers(current.session, current.userClubId);
     const userStored = storedResultFromMatch(
       fullResult,
       current.homeInput,
       current.awayInput,
       true,
     );
-    if (current.kind === "cup" && current.cupCompetition) {
-      const competition = current.cupCompetition;
-      let resultNote: string | null = null;
-      if (fullResult.homeGoals === fullResult.awayGoals) {
-        const penalties = cupShootout(current.fixture.id, current.cupSeed ?? "");
-        const home =
-          getClub(current.fixture.homeId)?.documented.abbreviation ??
-          current.fixture.homeId;
-        const away =
-          getClub(current.fixture.awayId)?.documented.abbreviation ??
-          current.fixture.awayId;
-        resultNote = `Parità: rigori ${home} ${penalties.home} - ${penalties.away} ${away}.`;
+    const baseSave = savesRef.current.find((save) => save.id === activeSaveId);
+    const isCup = current.kind === "cup" && Boolean(current.cupCompetition);
+    let resultNote: string | null = null;
+    if (isCup && fullResult.homeGoals === fullResult.awayGoals) {
+      const penalties = cupShootout(current.fixture.id, current.cupSeed ?? "");
+      const home =
+        getClub(current.fixture.homeId)?.documented.abbreviation ??
+        current.fixture.homeId;
+      const away =
+        getClub(current.fixture.awayId)?.documented.abbreviation ??
+        current.fixture.awayId;
+      resultNote = `Parità: rigori ${home} ${penalties.home} - ${penalties.away} ${away}.`;
+    }
+    try {
+      if (isCup && baseSave && current.cupCompetition) {
+        const competition = current.cupCompetition;
+        const nextSave = recordUserCupResult(baseSave, {
+          competition,
+          fixtureId: current.fixture.id,
+          userResult: userStored,
+          matchDetail: fullResult,
+        });
+        setSaves((previous) =>
+          previous.map((save) =>
+            save.id === activeSaveId ? nextSave : save,
+          ),
+        );
+      } else if (!isCup && baseSave) {
+        const matchday = current.matchday;
+        const nextSave = finalizeMatchdaySave(baseSave, {
+          matchday,
+          results: {
+            ...current.otherResults,
+            [current.fixture.id]: userStored,
+          },
+          matches: [...current.otherMatches, fullResult],
+          totalMatchdays,
+        });
+        setSaves((previous) =>
+          previous.map((save) =>
+            save.id === activeSaveId ? nextSave : save,
+          ),
+        );
       }
-      setSaves((previous) =>
-        previous.map((save) =>
-          save.id === activeSaveId
-            ? recordUserCupResult(save, {
-                competition,
-                fixtureId: current.fixture.id,
-                userResult: userStored,
-                matchDetail: fullResult,
-              })
-            : save,
-        ),
-      );
+    } catch (error) {
+      // The match is finished: show full time even if saving the result fails.
+      console.error("[serie-a] Match result save failed:", error);
+    }
+    if (isCup) {
       setLiveMatch({
         ...current,
         phase: "full-time",
-        snapshot: getMatchSnapshot(current.session),
-        userPlayers: getMatchTeamPlayers(current.session, current.userClubId),
+        snapshot,
+        userPlayers,
         message: null,
         playerRatings: userStored.players ?? [],
         resultNote,
       });
       return;
     }
-    const matchday = current.matchday;
-    setSaves((previous) =>
-      previous.map((save) =>
-        save.id === activeSaveId
-          ? finalizeMatchdaySave(save, {
-              matchday,
-              results: {
-                ...current.otherResults,
-                [current.fixture.id]: userStored,
-              },
-              matches: [...current.otherMatches, fullResult],
-              totalMatchdays,
-            })
-          : save,
-      ),
-    );
-    setLastSimulation({ matchday, detail: fullResult });
+    setLastSimulation({ matchday: current.matchday, detail: fullResult });
     setLiveMatch({
       ...current,
       phase: "full-time",
-      snapshot: getMatchSnapshot(current.session),
-      userPlayers: getMatchTeamPlayers(current.session, current.userClubId),
+      snapshot,
+      userPlayers,
       message: null,
       playerRatings: userStored.players ?? [],
     });
@@ -1383,6 +1445,9 @@ export default function SerieASeason() {
           <div className="cm-sidebar-block">
             <strong>Serie A {seasonLabel}</strong>
             {activeClub.documented.stadium}
+            {activeSave && customizationOf(activeSave).sponsor
+              ? ` · Sponsor ${customizationOf(activeSave).sponsor}`
+              : ""}
           </div>
         </aside>
 
@@ -1461,6 +1526,7 @@ export default function SerieASeason() {
                 userPlayers={liveMatch.userPlayers}
                 userTactics={activeSave.tactics}
                 message={liveMatch.message}
+                save={activeSave}
                 playerRatings={liveMatch.playerRatings}
                 unavailableNext={unavailableNext}
                 onSubstitute={handleSubstitute}
@@ -1521,6 +1587,7 @@ export default function SerieASeason() {
               save={activeSave}
               onAcceptOffer={handleAcceptOffer}
               onDeclineOffers={handleDeclineOffers}
+              onSaveCustomization={handleSaveCustomization}
             />
           )}
         </main>

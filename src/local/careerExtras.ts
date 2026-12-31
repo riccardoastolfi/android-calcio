@@ -32,6 +32,7 @@ import {
   estimatePlayerPotential,
   formatEuro,
 } from "./transfers";
+import { defaultCustomizationForClub } from "./customization";
 import { createInitialYouth } from "./youth";
 
 function clamp(value: number, min: number, max: number): number {
@@ -563,6 +564,7 @@ export function acceptManagerOffer(
     transferBudget: finances.transferBudget,
     wageBudget: finances.wageBudget,
     objective: createSeasonObjective({ clubId, season }),
+    customization: defaultCustomizationForClub(clubId),
     youth: createInitialYouth({ clubId, season, careerSeed: save.careerSeed }),
     managerOffers: [],
     press: undefined,

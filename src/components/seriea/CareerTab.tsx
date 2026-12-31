@@ -1,5 +1,10 @@
 import { getClub } from "../../local/dataset";
 import {
+  customizationOf,
+  customizedClub,
+  type ClubCustomization,
+} from "../../local/customization";
+import {
   computeCareerGoals,
   moraleLabel,
   moraleOf,
@@ -10,19 +15,23 @@ import { computeCareerSummary } from "../../local/history";
 import type { LocalCareerSave } from "../../local/storage";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
+import ClubCustomizationPanel from "./ClubCustomizationPanel";
 
 interface CareerTabProps {
   save: LocalCareerSave;
   onAcceptOffer: (clubId: string) => void;
   onDeclineOffers: () => void;
+  onSaveCustomization: (customization: ClubCustomization) => void;
 }
 
 export default function CareerTab({
   save,
   onAcceptOffer,
   onDeclineOffers,
+  onSaveCustomization,
 }: CareerTabProps) {
-  const club = getClub(save.clubId);
+  const club = customizedClub(save, save.clubId) ?? getClub(save.clubId);
+  const customization = customizationOf(save);
   const seasonLabel = formatSeasonLabel(save.season ?? 1);
   const goals = computeCareerGoals(save);
   const doneCount = goals.filter((goal) => goal.done).length;
@@ -78,6 +87,10 @@ export default function CareerTab({
                 </span>
               </p>
               <p className="cm-stat-detail">Mister {save.managerName}</p>
+              <p className="cm-stat-detail">
+                {club?.documented.stadium ?? customization.stadium}
+                {customization.sponsor ? ` · Sponsor ${customization.sponsor}` : ""}
+              </p>
             </div>
             <div className="cm-statcard">
               <p className="cm-stat-label">Morale squadra</p>
@@ -109,6 +122,20 @@ export default function CareerTab({
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Personalizza club <small>Maglia, sponsor e stadio</small>
+        </div>
+        <div className="cm-panel-body">
+          <ClubCustomizationPanel
+            key={`${save.id}-${save.clubId}`}
+            club={club}
+            customization={customization}
+            onSave={onSaveCustomization}
+          />
         </div>
       </section>
 

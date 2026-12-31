@@ -23,6 +23,7 @@ import {
   getSquadForClub,
   SERIE_A_CLUB_IDS,
 } from "../../local/dataset";
+import { customizedClub } from "../../local/customization";
 import {
   getPlayerDiscipline,
   YELLOW_SUSPENSION_THRESHOLD,
@@ -289,8 +290,12 @@ export default function MatchdayTab({
   const userFixture = currentFixtures.find(
     (fixture) => fixture.homeId === save.clubId || fixture.awayId === save.clubId,
   );
-  const userHomeClub = userFixture ? getClub(userFixture.homeId) : undefined;
-  const userAwayClub = userFixture ? getClub(userFixture.awayId) : undefined;
+  const userHomeClub = userFixture
+    ? customizedClub(save, userFixture.homeId)
+    : undefined;
+  const userAwayClub = userFixture
+    ? customizedClub(save, userFixture.awayId)
+    : undefined;
 
   const userSquad = getSquadForClub(
     save.clubId,
@@ -384,8 +389,12 @@ export default function MatchdayTab({
   const pressNeeded = !hasPressThisMatchday(save) && save.matchday <= totalMatchdays;
   const youthCount = save.youth?.length ?? 0;
   const unavailableCount = suspendedPlayers.length + injuredPlayers.length;
-  const lastHomeClub = lastUserFixture ? getClub(lastUserFixture.homeId) : undefined;
-  const lastAwayClub = lastUserFixture ? getClub(lastUserFixture.awayId) : undefined;
+  const lastHomeClub = lastUserFixture
+    ? customizedClub(save, lastUserFixture.homeId)
+    : undefined;
+  const lastAwayClub = lastUserFixture
+    ? customizedClub(save, lastUserFixture.awayId)
+    : undefined;
 
   return (
     <div className="space-y-2.5">

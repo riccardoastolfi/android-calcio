@@ -20,6 +20,7 @@ import type { StoredMatchResult } from "./fixtures";
 import { ensureObjectiveState, type SeasonObjective } from "./objectives";
 import { ensureTransferState, type TransferSaveState } from "./transfers";
 import { ensureFreeAgentPool, type GeneratedFreeAgent } from "./freeAgents";
+import { ensureCustomization, type ClubCustomization } from "./customization";
 import { ensureYouthState, type YouthProspect } from "./youth";
 
 /** localStorage key for the local-first Serie A careers. */
@@ -115,6 +116,8 @@ export interface LocalCareerSave extends TransferSaveState {
   loans?: ActiveLoan[];
   /** Generated free agents of the career (stored to register their records). */
   freeAgentPool?: GeneratedFreeAgent[];
+  /** Kit, sponsor and stadium chosen by the manager. */
+  customization?: ClubCustomization;
 }
 
 /** Format marker of the save export file. */
@@ -175,6 +178,7 @@ export function normalizeCareerSave(save: LocalCareerSave): LocalCareerSave {
     ensureYouthState,
     ensureFreeAgentPool,
     ensureTrainingFocus,
+    ensureCustomization,
   ].reduce((current, step) => step(current), save);
 }
 

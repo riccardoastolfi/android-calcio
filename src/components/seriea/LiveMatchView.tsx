@@ -6,6 +6,8 @@ import type {
   Tactics,
 } from "../../engine";
 import { getClub, getPlayerName } from "../../local/dataset";
+import { customizedClub } from "../../local/customization";
+import type { LocalCareerSave } from "../../local/storage";
 import type {
   LocalFixture,
   StoredPlayerRating,
@@ -44,6 +46,8 @@ interface LiveMatchViewProps {
     reason: string;
   }[];
   matchKey?: object;
+  /** Career save: applies the manager's kit colours and stadium name. */
+  save?: LocalCareerSave;
   onSubstitute: (playerOutId: string, playerInId: string) => void;
   onStartSecondHalf: () => void;
   onResumeSecondHalf: () => void;
@@ -242,14 +246,19 @@ export default function LiveMatchView({
   playerRatings,
   unavailableNext,
   matchKey,
+  save,
   onSubstitute,
   onStartSecondHalf,
   onResumeSecondHalf,
   onUpdateTactics,
   onClose,
 }: LiveMatchViewProps) {
-  const homeClub = getClub(fixture.homeId);
-  const awayClub = getClub(fixture.awayId);
+  const homeClub = save
+    ? customizedClub(save, fixture.homeId)
+    : getClub(fixture.homeId);
+  const awayClub = save
+    ? customizedClub(save, fixture.awayId)
+    : getClub(fixture.awayId);
   const [outId, setOutId] = useState("");
   const [inId, setInId] = useState("");
   const initialPlayback: PlaybackKind =
