@@ -117,7 +117,11 @@ export default function CareerLanding({
             <p>Carriera locale · dati reali · calciomercato</p>
           </div>
           <div className="cm-top-meta right">
-            <strong>Android Calcio</strong>
+            <img
+              className="cm-brand-logo"
+              src="/android-calcio-logo.svg"
+              alt="Android Calcio"
+            />
             <div className="cm-top-actions">
               <TextSizeControl compact />
               <button

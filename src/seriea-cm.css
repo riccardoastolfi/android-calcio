@@ -79,6 +79,15 @@
   text-align: right;
 }
 
+.cm-brand-logo {
+  display: block;
+  width: 190px;
+  max-width: 100%;
+  height: auto;
+  margin-left: auto;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
+}
+
 .cm-titlebar {
   background: linear-gradient(180deg, #ff685b 0%, #ee2a1c 42%, #b50f08 56%, #d61f12 100%);
   border: 1px solid #6f0a05;
@@ -1571,6 +1580,11 @@
 
   .cm-top-meta.right {
     text-align: center;
+  }
+
+  .cm-brand-logo {
+    margin: 0 auto;
+    width: 170px;
   }
 
   .cm-titlebar {
