@@ -22,6 +22,7 @@ import {
 import { leagueInfo, leagueOfClub } from "./leagues";
 import { lifeOf, stadiumAttendance } from "./managerLife";
 import { formatEuro, userWageSpend } from "./transfers";
+import type { MatchResult } from "../engine";
 import type { LocalCareerSave } from "./storage";
 
 function clamp(value: number, min: number, max: number): number {
@@ -634,6 +635,7 @@ export function playFriendly(
   message: string;
   save: LocalCareerSave;
   result?: FriendlyResult;
+  detail?: MatchResult | null;
 } {
   const opponent = getClub(opponentId);
   if (!opponent || opponent.id === save.clubId) {
@@ -753,6 +755,7 @@ export function playFriendly(
     ok: true,
     message: `Amichevole: ${scoreLine}. ${outcomeText}`,
     result,
+    detail: simulation.detail,
     save: {
       ...save,
       teamMorale,

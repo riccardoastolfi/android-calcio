@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getClub } from "../../local/dataset";
+import { getClub, getPlayerName } from "../../local/dataset";
 import {
   canChooseRitiro,
   chooseRitiro,
@@ -21,15 +21,23 @@ import {
   type StaffRole,
 } from "../../local/clubLife";
 import { formatEuro } from "../../local/transfers";
+import type { StoredPlayerRating } from "../../local/fixtures";
 import type { LocalCareerSave } from "../../local/storage";
+import type { MatchRecapData } from "./MatchRecap";
 
 interface ClubTabProps {
   save: LocalCareerSave;
   onReplaceSave: (save: LocalCareerSave) => void;
+  /** Show the recap screen after an end-of-match action (friendly). */
+  onShowRecap?: (recap: MatchRecapData) => void;
 }
 
 /** Club management: summer camp, friendlies, staff and money balance. */
-export default function ClubTab({ save, onReplaceSave }: ClubTabProps) {
+export default function ClubTab({
+  save,
+  onReplaceSave,
+  onShowRecap,
+}: ClubTabProps) {
   const [ritiroMessage, setRitiroMessage] = useState<string | null>(null);
   const [staffMessage, setStaffMessage] = useState<string | null>(null);
   const [friendliesMessage, setFriendliesMessage] = useState<string | null>(null);
@@ -67,7 +75,54 @@ export default function ClubTab({ save, onReplaceSave }: ClubTabProps) {
     }
     const result = playFriendly(save, opponentId);
     setFriendliesMessage(result.message);
-    if (result.ok) onReplaceSave(result.save);
+    if (!result.ok) return;
+    onReplaceSave(result.save);
+    if (!onShowRecap || !result.result) return;
+    const friendly = result.result;
+    const detail = result.detail ?? null;
+    const homeId = friendly.home ? save.clubId : friendly.opponentId;
+    const awayId = friendly.home ? friendly.opponentId : save.clubId;
+    const homeGoals = friendly.home ? friendly.goalsFor : friendly.goalsAgainst;
+    const awayGoals = friendly.home ? friendly.goalsAgainst : friendly.goalsFor;
+    const scorers = detail
+      ? detail.events
+          .filter((event) => event.type === "goal")
+          .map((event) => ({
+            minute: event.minute,
+            extraMinute: event.extraMinute,
+            playerId: event.playerId,
+            playerName: getPlayerName(event.playerId) ?? "Sconosciuto",
+            teamId: event.teamId,
+          }))
+      : [];
+    const ratings: StoredPlayerRating[] = detail?.players
+      ? Object.values(detail.players)
+          .filter((entry) => entry.minutes > 0)
+          .map((entry) => ({
+            playerId: entry.playerId,
+            teamId: entry.teamId,
+            started: entry.started,
+            minutes: entry.minutes,
+            rating: entry.rating,
+            goals: entry.goals,
+            assists: entry.assists,
+            yellowCards: entry.yellowCards,
+            redCards: entry.redCards,
+          }))
+      : [];
+    onShowRecap({
+      kind: "friendly",
+      label: "Amichevole · Pre-stagione",
+      homeId,
+      awayId,
+      homeGoals,
+      awayGoals,
+      scorers,
+      detail,
+      ratings,
+      userClubId: save.clubId,
+      note: "Amichevole di preparazione: il morale della squadra cambia in base al risultato.",
+    });
   };
 
   return (

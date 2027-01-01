@@ -43,6 +43,7 @@ import GuideModal, { GUIDE_STORAGE_KEY } from "../components/seriea/GuideModal";
 import LiveMatchView from "../components/seriea/LiveMatchView";
 import MarketTab, { type MarketSection } from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
+import MatchRecap, { type MatchRecapData } from "../components/seriea/MatchRecap";
 import PlayerActionProvider from "../components/seriea/PlayerActionProvider";
 import RemindersModal from "../components/seriea/RemindersModal";
 import SquadTab from "../components/seriea/SquadTab";
@@ -339,6 +340,7 @@ export default function SerieASeason() {
     matchday: number;
     detail: MatchResult | null;
   } | null>(null);
+  const [recap, setRecap] = useState<MatchRecapData | null>(null);
   const [seasonReport, setSeasonReport] = useState<SeasonReport | null>(null);
   const [saveStatus, setSaveStatus] = useState(() => ({
     ok: true,
@@ -357,6 +359,8 @@ export default function SerieASeason() {
   // repeated taps on the 60' break button.
   const secondHalfStartRef = useRef<MatchSession | null>(null);
   const secondHalfResumeRef = useRef<MatchSession | null>(null);
+  // Recap to show after closing the full-time screen of a played match.
+  const pendingRecapRef = useRef<MatchRecapData | null>(null);
 
   const clearArcade = () => {
     arcadeGameRef.current = null;
@@ -410,6 +414,24 @@ export default function SerieASeason() {
       activeSave ? computeReminders(activeSave, { totalMatchdays }) : [],
     [activeSave, totalMatchdays],
   );
+
+  const buildLeagueStanding = (
+    save: LocalCareerSave,
+  ): MatchRecapData["standing"] => {
+    const rows = computeStandings(
+      activeLeague.clubIds,
+      activeLeague.fixtures,
+      save.results,
+    );
+    const index = rows.findIndex((row) => row.clubId === save.clubId);
+    if (index < 0) return null;
+    return {
+      position: index + 1,
+      points: rows[index].points,
+      played: rows[index].played,
+      leagueName: activeLeague.name,
+    };
+  };
 
   const handleStart = (managerName: string, clubId: string) => {
     const club = getClub(clubId);
@@ -465,6 +487,8 @@ export default function SerieASeason() {
     const startedSave = applySeasonFinances(newSave);
     setSaves((previous) => [startedSave, ...previous]);
     setLastSimulation(null);
+    setRecap(null);
+    pendingRecapRef.current = null;
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(null);
@@ -593,6 +617,8 @@ export default function SerieASeason() {
     if (activeSaveId === saveId) {
       setActiveSaveId(null);
       setLastSimulation(null);
+      setRecap(null);
+      pendingRecapRef.current = null;
       setLiveMatch(null);
       clearArcade();
       setSeasonReport(null);
@@ -843,6 +869,32 @@ export default function SerieASeason() {
             save.id === activeSaveId ? nextSave : save,
           ),
         );
+        const cup = (nextSave.cups ?? []).find(
+          (item) =>
+            item.competition === competition &&
+            (item.season ?? 1) === (nextSave.season ?? 1),
+        );
+        const cupResult = cup?.results[fixtureId];
+        const won = cupResult?.winnerId === baseSave.clubId;
+        const noteParts = [won ? "Passi il turno!" : "Sei eliminato dalla coppa."];
+        if (cupResult?.penalties) {
+          noteParts.push(
+            `Rigori: ${cupResult.penalties.home} - ${cupResult.penalties.away}.`,
+          );
+        }
+        pendingRecapRef.current = {
+          kind: "cup",
+          label: current.setup.stageLabel ?? CUP_LABELS[competition],
+          homeId: current.fixture.homeId,
+          awayId: current.fixture.awayId,
+          homeGoals: userStored.homeGoals,
+          awayGoals: userStored.awayGoals,
+          scorers: userStored.scorers,
+          detail: result,
+          ratings: userStored.players ?? [],
+          userClubId: baseSave.clubId,
+          note: noteParts.join(" "),
+        };
       } else if (baseSave) {
         const { matchday, fixture, otherResults, otherMatches } = current;
         const nextSave = finalizeMatchdaySave(baseSave, {
@@ -860,6 +912,19 @@ export default function SerieASeason() {
           ),
         );
         setLastSimulation({ matchday, detail: result });
+        pendingRecapRef.current = {
+          kind: "league",
+          label: `Giornata ${matchday} di ${totalMatchdays} · ${activeLeague.name}`,
+          homeId: fixture.homeId,
+          awayId: fixture.awayId,
+          homeGoals: userStored.homeGoals,
+          awayGoals: userStored.awayGoals,
+          scorers: userStored.scorers,
+          detail: result,
+          ratings: userStored.players ?? [],
+          userClubId: baseSave.clubId,
+          standing: buildLeagueStanding(nextSave),
+        };
       }
     } catch (error) {
       console.error("[serie-a] Arcade result save failed:", error);
@@ -870,7 +935,10 @@ export default function SerieASeason() {
   };
 
   const handleArcadeClose = () => {
+    const nextRecap = pendingRecapRef.current;
+    pendingRecapRef.current = null;
     clearArcade();
+    if (nextRecap) setRecap(nextRecap);
   };
 
   const handleSimulate = () => {
@@ -1002,11 +1070,41 @@ export default function SerieASeason() {
   const handleQuickSimulateCup = (competition: CupCompetition) => {
     const current = activeSave;
     if (!current || isSimulating || liveMatch || arcadeMatch) return;
-    if (!getPendingUserCupMatch(current, competition)) return;
+    const pending = getPendingUserCupMatch(current, competition);
+    if (!pending) return;
     setIsSimulating(true);
     try {
       const { save: base } = ensureUsableLineup(current);
-      replaceActiveSave(playPendingUserCupMatch(base, competition));
+      const nextSave = playPendingUserCupMatch(base, competition);
+      replaceActiveSave(nextSave);
+      const cup = (nextSave.cups ?? []).find(
+        (item) =>
+          item.competition === competition &&
+          (item.season ?? 1) === (nextSave.season ?? 1),
+      );
+      const cupResult = cup?.results[pending.fixture.id];
+      if (cupResult) {
+        const won = cupResult.winnerId === base.clubId;
+        const noteParts = [won ? "Passi il turno!" : "Sei eliminato dalla coppa."];
+        if (cupResult.penalties) {
+          noteParts.push(
+            `Rigori: ${cupResult.penalties.home} - ${cupResult.penalties.away}.`,
+          );
+        }
+        setRecap({
+          kind: "cup",
+          label: `${CUP_LABELS[competition]} · ${pending.roundLabel}`,
+          homeId: pending.fixture.homeId,
+          awayId: pending.fixture.awayId,
+          homeGoals: cupResult.homeGoals,
+          awayGoals: cupResult.awayGoals,
+          scorers: cupResult.scorers,
+          detail: null,
+          ratings: cupResult.players ?? [],
+          userClubId: base.clubId,
+          note: noteParts.join(" "),
+        });
+      }
     } catch (error) {
       console.error("[serie-a] Cup quick simulation failed:", error);
       alert("Simulazione non riuscita. Riprova.");
@@ -1053,6 +1151,28 @@ export default function SerieASeason() {
         ),
       );
       setLastSimulation({ matchday, detail: simulation.userDetail });
+      const userFixture = fixturesForMatchday(fixtures, matchday).find(
+        (fixture) =>
+          fixture.homeId === base.clubId || fixture.awayId === base.clubId,
+      );
+      const userResult = userFixture
+        ? simulation.results[userFixture.id]
+        : undefined;
+      if (userFixture && userResult) {
+        setRecap({
+          kind: "league",
+          label: `Giornata ${matchday} di ${totalMatchdays} · ${activeLeague.name}`,
+          homeId: userFixture.homeId,
+          awayId: userFixture.awayId,
+          homeGoals: userResult.homeGoals,
+          awayGoals: userResult.awayGoals,
+          scorers: userResult.scorers,
+          detail: simulation.userDetail,
+          ratings: userResult.players ?? [],
+          userClubId: base.clubId,
+          standing: buildLeagueStanding(nextSave),
+        });
+      }
     } catch (error) {
       console.error("[serie-a] Quick simulation failed:", error);
       alert("Simulazione non riuscita. Riprova.");
@@ -1192,6 +1312,30 @@ export default function SerieASeason() {
             save.id === activeSaveId ? nextSave : save,
           ),
         );
+        const cup = (nextSave.cups ?? []).find(
+          (item) =>
+            item.competition === competition &&
+            (item.season ?? 1) === (nextSave.season ?? 1),
+        );
+        const cupResult = cup?.results[current.fixture.id];
+        const won = cupResult?.winnerId === baseSave.clubId;
+        const noteParts = [
+          won ? "Passi il turno!" : "Sei eliminato dalla coppa.",
+        ];
+        if (resultNote) noteParts.push(resultNote);
+        pendingRecapRef.current = {
+          kind: "cup",
+          label: current.cupRoundLabel ?? CUP_LABELS[competition],
+          homeId: current.fixture.homeId,
+          awayId: current.fixture.awayId,
+          homeGoals: userStored.homeGoals,
+          awayGoals: userStored.awayGoals,
+          scorers: userStored.scorers,
+          detail: fullResult,
+          ratings: userStored.players ?? [],
+          userClubId: baseSave.clubId,
+          note: noteParts.join(" "),
+        };
       } else if (!isCup && baseSave) {
         const matchday = current.matchday;
         const nextSave = finalizeMatchdaySave(baseSave, {
@@ -1208,6 +1352,19 @@ export default function SerieASeason() {
             save.id === activeSaveId ? nextSave : save,
           ),
         );
+        pendingRecapRef.current = {
+          kind: "league",
+          label: `Giornata ${matchday} di ${totalMatchdays} · ${activeLeague.name}`,
+          homeId: current.fixture.homeId,
+          awayId: current.fixture.awayId,
+          homeGoals: userStored.homeGoals,
+          awayGoals: userStored.awayGoals,
+          scorers: userStored.scorers,
+          detail: fullResult,
+          ratings: userStored.players ?? [],
+          userClubId: baseSave.clubId,
+          standing: buildLeagueStanding(nextSave),
+        };
       }
     } catch (error) {
       // The match is finished: show full time even if saving the result fails.
@@ -1246,6 +1403,8 @@ export default function SerieASeason() {
     );
     replaceActiveSave(next);
     setLastSimulation(null);
+    setRecap(null);
+    pendingRecapRef.current = null;
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(report);
@@ -1277,6 +1436,8 @@ export default function SerieASeason() {
         onLoad={(saveId) => {
           setActiveSaveId(saveId);
           setLastSimulation(null);
+          setRecap(null);
+          pendingRecapRef.current = null;
           setLiveMatch(null);
           clearArcade();
           setSeasonReport(null);
@@ -1315,6 +1476,8 @@ export default function SerieASeason() {
   const backToCareers = () => {
     setActiveSaveId(null);
     setLastSimulation(null);
+    setRecap(null);
+    pendingRecapRef.current = null;
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(null);
@@ -1634,7 +1797,12 @@ export default function SerieASeason() {
                 onStartSecondHalf={handleStartSecondHalf}
                 onResumeSecondHalf={handleResumeSecondHalf}
                 onUpdateTactics={handleUpdateTactics}
-                onClose={() => setLiveMatch(null)}
+                onClose={() => {
+                  const nextRecap = pendingRecapRef.current;
+                  pendingRecapRef.current = null;
+                  setLiveMatch(null);
+                  if (nextRecap) setRecap(nextRecap);
+                }}
               />
             ) : (
               <MatchdayTab
@@ -1689,7 +1857,11 @@ export default function SerieASeason() {
           )}
 
           {tab === "club" && (
-            <ClubTab save={activeSave} onReplaceSave={replaceActiveSave} />
+            <ClubTab
+              save={activeSave}
+              onReplaceSave={replaceActiveSave}
+              onShowRecap={setRecap}
+            />
           )}
 
           {tab === "career" && (
@@ -1741,6 +1913,16 @@ export default function SerieASeason() {
           }
           onGo={handleGoReminder}
           onClose={() => setRemindersOpen(false)}
+        />
+      )}
+
+      {recap && (
+        <MatchRecap
+          data={recap}
+          onContinue={() => {
+            setRecap(null);
+            window.scrollTo({ top: 0 });
+          }}
         />
       )}
 
