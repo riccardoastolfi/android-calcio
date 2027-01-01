@@ -12,6 +12,16 @@ export interface MatchRecapStanding {
   points: number;
   played: number;
   leagueName: string;
+  /** Position before this matchday, when known. */
+  previousPosition?: number | null;
+}
+
+export interface MatchRecapOtherResult {
+  fixtureId: string;
+  homeId: string;
+  awayId: string;
+  homeGoals: number;
+  awayGoals: number;
 }
 
 export interface MatchRecapData {
@@ -28,6 +38,8 @@ export interface MatchRecapData {
   userClubId: string;
   note?: string | null;
   standing?: MatchRecapStanding | null;
+  /** Other results of the same matchday (league matches). */
+  otherResults?: readonly MatchRecapOtherResult[];
 }
 
 const SITUATION_LABELS: Record<ShotSituation, string> = {
@@ -183,11 +195,52 @@ export default function MatchRecap({
 
           {data.standing && (
             <p className="cm-recap-line">
-              Dopo la giornata: <strong>{data.standing.position}° posto</strong> in{" "}
-              {data.standing.leagueName} con <strong>{data.standing.points} punti</strong>{" "}
-              in {data.standing.played}{" "}
+              {typeof data.standing.previousPosition === "number" ? (
+                <>
+                  Classifica: prima <strong>{data.standing.previousPosition}°</strong>, ora{" "}
+                  <strong>{data.standing.position}°</strong>{" "}
+                  {data.standing.position < data.standing.previousPosition
+                    ? "(▲)"
+                    : data.standing.position > data.standing.previousPosition
+                      ? "(▼)"
+                      : "(=)"}{" "}
+                </>
+              ) : (
+                <>
+                  Dopo la giornata: <strong>{data.standing.position}° posto</strong>{" "}
+                </>
+              )}
+              in {data.standing.leagueName} con{" "}
+              <strong>{data.standing.points} punti</strong> in {data.standing.played}{" "}
               {data.standing.played === 1 ? "partita" : "partite"}.
             </p>
+          )}
+
+          {data.otherResults && data.otherResults.length > 0 && (
+            <div className="cm-recap-others">
+              <p className="cm-stat-label" style={{ margin: "0 0 4px" }}>
+                Altri risultati
+              </p>
+              <ul>
+                {data.otherResults.map((result) => {
+                  const otherHome = getClub(result.homeId);
+                  const otherAway = getClub(result.awayId);
+                  return (
+                    <li key={result.fixtureId}>
+                      <span className="cm-recap-other-team">
+                        {otherHome?.documented.name ?? result.homeId}
+                      </span>
+                      <span className="cm-recap-other-score">
+                        {result.homeGoals} - {result.awayGoals}
+                      </span>
+                      <span className="cm-recap-other-away">
+                        {otherAway?.documented.name ?? result.awayId}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
 
           {data.scorers.length > 0 ? (

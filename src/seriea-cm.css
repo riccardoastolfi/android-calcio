@@ -2236,3 +2236,130 @@ html[data-cm-text-size="large"] .cm-app {
   font-size: 15px;
   padding: 8px 24px;
 }
+
+/* Other results of the matchday inside the match recap */
+.cm-recap-others ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.cm-recap-others li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(14, 36, 12, 0.35);
+}
+
+.cm-recap-other-team {
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-recap-other-score {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--cm-yellow);
+  white-space: nowrap;
+}
+
+.cm-recap-other-away {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Playable penalty shootout */
+.cm-shootout-score {
+  min-width: 96px;
+  text-align: center;
+}
+
+.cm-shootout-goal {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: min(100%, 460px);
+  margin: 0 auto;
+  padding: 14px 8px 10px;
+  border: 3px solid #eef5dd;
+  border-bottom-width: 6px;
+  border-radius: 6px 6px 0 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 5px, transparent 5px 10px),
+    rgba(14, 36, 12, 0.5);
+}
+
+.cm-shootout-zone {
+  min-height: 84px;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--cm-cream);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cm-shootout-zone:hover,
+.cm-shootout-zone:focus-visible {
+  border-color: var(--cm-yellow);
+  background: rgba(255, 227, 106, 0.18);
+  color: var(--cm-yellow);
+}
+
+.cm-shootout-meter {
+  position: relative;
+  width: min(100%, 460px);
+  height: 22px;
+  margin: 0 auto;
+  border: 1px solid #9ab27c;
+  border-radius: 999px;
+  background: rgba(14, 36, 12, 0.8);
+  overflow: hidden;
+}
+
+.cm-shootout-meter-green {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 55%;
+  width: 37%;
+  background: rgba(120, 220, 90, 0.55);
+}
+
+.cm-shootout-meter-marker {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  margin-left: -3px;
+  background: var(--cm-yellow);
+  box-shadow: 0 0 8px rgba(255, 227, 106, 0.9);
+}
+
+.cm-shootout-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.cm-shootout-shoot {
+  min-width: 150px;
+  padding: 10px 24px;
+  font-size: 16px;
+}
+
+.cm-shootout-kicks {
+  max-height: 180px;
+  overflow-y: auto;
+}

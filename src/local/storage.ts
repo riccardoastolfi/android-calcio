@@ -29,6 +29,11 @@ import { ensureClubLife, type ClubLifeState } from "./clubLife";
 import { ensureFreeAgentPool, type GeneratedFreeAgent } from "./freeAgents";
 import { ensureCustomization, type ClubCustomization } from "./customization";
 import { ensureYouthState, type YouthProspect } from "./youth";
+import {
+  ensureGenerationsState,
+  type GeneratedRegen,
+  type RetiredPlayer,
+} from "./generations";
 
 /** localStorage key for the local-first Serie A careers. */
 export const LOCAL_CAREERS_STORAGE_KEY = "ofm.serieA202627.careers.v1";
@@ -123,6 +128,10 @@ export interface LocalCareerSave extends TransferSaveState {
   loans?: ActiveLoan[];
   /** Generated free agents of the career (stored to register their records). */
   freeAgentPool?: GeneratedFreeAgent[];
+  /** Players who retired at the end of a season. */
+  retiredPlayers?: RetiredPlayer[];
+  /** Young players generated to replace retired AI players. */
+  regenPool?: GeneratedRegen[];
   /** Kit, sponsor and stadium chosen by the manager. */
   customization?: ClubCustomization;
   /** Manager XP, counters and unlocked badges. */
@@ -190,6 +199,7 @@ export function normalizeCareerSave(save: LocalCareerSave): LocalCareerSave {
     ensureObjectiveState,
     ensureYouthState,
     ensureFreeAgentPool,
+    ensureGenerationsState,
     ensureTrainingFocus,
     ensureCustomization,
     ensureMinimumUserSquad,

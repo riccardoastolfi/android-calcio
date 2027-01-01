@@ -1384,6 +1384,27 @@ function SeasonReportPanel({
           In crescita: {improved.length} · In calo: {declined.length} · Stabili:{" "}
           {stable.length}.
         </p>
+        {report.retiredPlayers && report.retiredPlayers.length > 0 && (
+          <div
+            className="cm-banner cm-banner-info"
+            role="status"
+            style={{ marginTop: 8 }}
+          >
+            <strong>Ritiri nella tua rosa:</strong>{" "}
+            {report.retiredPlayers
+              .map((entry) => `${entry.name} (${entry.age} anni)`)
+              .join(" · ")}
+            .
+          </div>
+        )}
+        {typeof report.leagueRetirements === "number" &&
+          report.leagueRetirements > 0 && (
+            <p className="cm-note" style={{ margin: "6px 0 0" }}>
+              Hanno chiuso la carriera {report.leagueRetirements} giocatori in
+              tutto il campionato. Nuovi giovani nei club:{" "}
+              {report.newRegens ?? 0}.
+            </p>
+          )}
         <p className="cm-note" style={{ margin: "4px 0 0" }}>
           Prossimo obiettivo: <strong>{report.nextObjective.label}</strong>{" "}
           ({report.nextObjective.description}) · Allenamento:{" "}

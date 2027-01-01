@@ -44,11 +44,13 @@ import LiveMatchView from "../components/seriea/LiveMatchView";
 import MarketTab, { type MarketSection } from "../components/seriea/MarketTab";
 import MatchdayTab from "../components/seriea/MatchdayTab";
 import MatchRecap, { type MatchRecapData } from "../components/seriea/MatchRecap";
+import PenaltyShootout from "../components/seriea/PenaltyShootout";
 import PlayerActionProvider from "../components/seriea/PlayerActionProvider";
 import RemindersModal from "../components/seriea/RemindersModal";
 import SquadTab from "../components/seriea/SquadTab";
 import StandingsTab from "../components/seriea/StandingsTab";
 import TacticsTab from "../components/seriea/TacticsTab";
+import SoundToggle from "../components/seriea/SoundToggle";
 import TextSizeControl from "../components/seriea/TextSizeControl";
 import {
   buildAutoLineup,
@@ -66,12 +68,12 @@ import {
   CUP_LABELS,
   createCupsForSeason,
   cupRoundSeed,
-  cupShootout,
   getPendingUserCupMatch,
   playCupRoundsForMatchday,
   playPendingUserCupMatch,
   recordUserCupResult,
   type CupCompetition,
+  type CupPenalties,
 } from "../local/cups";
 import {
   applyMatchdayDiscipline,
@@ -200,6 +202,16 @@ interface LiveMatchState {
   cupRoundLabel?: string;
   cupSeed?: string;
   resultNote?: string | null;
+}
+
+interface PendingShootout {
+  save: LocalCareerSave;
+  competition: CupCompetition;
+  fixture: LocalFixture;
+  /** Short line with the cup and the round. */
+  label: string;
+  userResult: StoredMatchResult;
+  detail: MatchResult;
 }
 
 interface ArcadeMatchState {
@@ -361,6 +373,9 @@ export default function SerieASeason() {
   const secondHalfResumeRef = useRef<MatchSession | null>(null);
   // Recap to show after closing the full-time screen of a played match.
   const pendingRecapRef = useRef<MatchRecapData | null>(null);
+  // Playable penalty shootout to show after a drawn cup tie.
+  const [shootout, setShootout] = useState<PendingShootout | null>(null);
+  const pendingShootoutRef = useRef<PendingShootout | null>(null);
 
   const clearArcade = () => {
     arcadeGameRef.current = null;
@@ -417,6 +432,7 @@ export default function SerieASeason() {
 
   const buildLeagueStanding = (
     save: LocalCareerSave,
+    previous?: LocalCareerSave,
   ): MatchRecapData["standing"] => {
     const rows = computeStandings(
       activeLeague.clubIds,
@@ -425,12 +441,94 @@ export default function SerieASeason() {
     );
     const index = rows.findIndex((row) => row.clubId === save.clubId);
     if (index < 0) return null;
+    let previousPosition: number | null = null;
+    if (previous) {
+      const beforeRows = computeStandings(
+        activeLeague.clubIds,
+        activeLeague.fixtures,
+        previous.results,
+      );
+      const beforeIndex = beforeRows.findIndex(
+        (row) => row.clubId === save.clubId,
+      );
+      if (beforeIndex >= 0) previousPosition = beforeIndex + 1;
+    }
     return {
       position: index + 1,
       points: rows[index].points,
       played: rows[index].played,
       leagueName: activeLeague.name,
+      previousPosition,
     };
+  };
+
+  const otherResultsFor = (
+    results: Record<string, StoredMatchResult>,
+    matchday: number,
+    excludeFixtureId: string,
+  ): NonNullable<MatchRecapData["otherResults"]> =>
+    fixturesForMatchday(fixtures, matchday).flatMap((fixture) => {
+      if (fixture.id === excludeFixtureId) return [];
+      const result = results[fixture.id];
+      if (!result) return [];
+      return [
+        {
+          fixtureId: fixture.id,
+          homeId: fixture.homeId,
+          awayId: fixture.awayId,
+          homeGoals: result.homeGoals,
+          awayGoals: result.awayGoals,
+        },
+      ];
+    });
+
+  const finishCupFromShootout = (
+    pending: PendingShootout,
+    penalties: CupPenalties,
+  ) => {
+    const baseSave = pending.save;
+    try {
+      const nextSave = recordUserCupResult(baseSave, {
+        competition: pending.competition,
+        fixtureId: pending.fixture.id,
+        userResult: pending.userResult,
+        matchDetail: pending.detail,
+        penalties,
+      });
+      setSaves((previous) =>
+        previous.map((save) => (save.id === baseSave.id ? nextSave : save)),
+      );
+      const cup = (nextSave.cups ?? []).find(
+        (item) =>
+          item.competition === pending.competition &&
+          (item.season ?? 1) === (nextSave.season ?? 1),
+      );
+      const cupResult = cup?.results[pending.fixture.id];
+      const won = cupResult?.winnerId === baseSave.clubId;
+      const noteParts = [won ? "Passi il turno!" : "Sei eliminato dalla coppa."];
+      if (cupResult?.penalties) {
+        noteParts.push(
+          `Rigori: ${cupResult.penalties.home} - ${cupResult.penalties.away}.`,
+        );
+      }
+      setRecap({
+        kind: "cup",
+        label: pending.label,
+        homeId: pending.fixture.homeId,
+        awayId: pending.fixture.awayId,
+        homeGoals: pending.userResult.homeGoals,
+        awayGoals: pending.userResult.awayGoals,
+        scorers: pending.userResult.scorers,
+        detail: pending.detail,
+        ratings: pending.userResult.players ?? [],
+        userClubId: baseSave.clubId,
+        note: noteParts.join(" "),
+      });
+    } catch (error) {
+      console.error("[serie-a] Cup shootout save failed:", error);
+    }
+    setShootout(null);
+    window.scrollTo({ top: 0 });
   };
 
   const handleStart = (managerName: string, clubId: string) => {
@@ -489,6 +587,8 @@ export default function SerieASeason() {
     setLastSimulation(null);
     setRecap(null);
     pendingRecapRef.current = null;
+    setShootout(null);
+    pendingShootoutRef.current = null;
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(null);
@@ -619,6 +719,8 @@ export default function SerieASeason() {
       setLastSimulation(null);
       setRecap(null);
       pendingRecapRef.current = null;
+      setShootout(null);
+      pendingShootoutRef.current = null;
       setLiveMatch(null);
       clearArcade();
       setSeasonReport(null);
@@ -858,43 +960,56 @@ export default function SerieASeason() {
       if (baseSave && current.kind === "cup" && current.cupCompetition) {
         const competition = current.cupCompetition;
         const fixtureId = current.fixture.id;
-        const nextSave = recordUserCupResult(baseSave, {
-          competition,
-          fixtureId,
-          userResult: userStored,
-          matchDetail: result,
-        });
-        setSaves((previous) =>
-          previous.map((save) =>
-            save.id === activeSaveId ? nextSave : save,
-          ),
-        );
-        const cup = (nextSave.cups ?? []).find(
-          (item) =>
-            item.competition === competition &&
-            (item.season ?? 1) === (nextSave.season ?? 1),
-        );
-        const cupResult = cup?.results[fixtureId];
-        const won = cupResult?.winnerId === baseSave.clubId;
-        const noteParts = [won ? "Passi il turno!" : "Sei eliminato dalla coppa."];
-        if (cupResult?.penalties) {
-          noteParts.push(
-            `Rigori: ${cupResult.penalties.home} - ${cupResult.penalties.away}.`,
+        if (userStored.homeGoals === userStored.awayGoals) {
+          // Draw: the user plays the penalty shootout after the full-time screen.
+          pendingShootoutRef.current = {
+            save: baseSave,
+            competition,
+            fixture: current.fixture,
+            label: current.setup.stageLabel ?? CUP_LABELS[competition],
+            userResult: userStored,
+            detail: result,
+          };
+          pendingRecapRef.current = null;
+        } else {
+          const nextSave = recordUserCupResult(baseSave, {
+            competition,
+            fixtureId,
+            userResult: userStored,
+            matchDetail: result,
+          });
+          setSaves((previous) =>
+            previous.map((save) =>
+              save.id === activeSaveId ? nextSave : save,
+            ),
           );
+          const cup = (nextSave.cups ?? []).find(
+            (item) =>
+              item.competition === competition &&
+              (item.season ?? 1) === (nextSave.season ?? 1),
+          );
+          const cupResult = cup?.results[fixtureId];
+          const won = cupResult?.winnerId === baseSave.clubId;
+          const noteParts = [won ? "Passi il turno!" : "Sei eliminato dalla coppa."];
+          if (cupResult?.penalties) {
+            noteParts.push(
+              `Rigori: ${cupResult.penalties.home} - ${cupResult.penalties.away}.`,
+            );
+          }
+          pendingRecapRef.current = {
+            kind: "cup",
+            label: current.setup.stageLabel ?? CUP_LABELS[competition],
+            homeId: current.fixture.homeId,
+            awayId: current.fixture.awayId,
+            homeGoals: userStored.homeGoals,
+            awayGoals: userStored.awayGoals,
+            scorers: userStored.scorers,
+            detail: result,
+            ratings: userStored.players ?? [],
+            userClubId: baseSave.clubId,
+            note: noteParts.join(" "),
+          };
         }
-        pendingRecapRef.current = {
-          kind: "cup",
-          label: current.setup.stageLabel ?? CUP_LABELS[competition],
-          homeId: current.fixture.homeId,
-          awayId: current.fixture.awayId,
-          homeGoals: userStored.homeGoals,
-          awayGoals: userStored.awayGoals,
-          scorers: userStored.scorers,
-          detail: result,
-          ratings: userStored.players ?? [],
-          userClubId: baseSave.clubId,
-          note: noteParts.join(" "),
-        };
       } else if (baseSave) {
         const { matchday, fixture, otherResults, otherMatches } = current;
         const nextSave = finalizeMatchdaySave(baseSave, {
@@ -923,7 +1038,12 @@ export default function SerieASeason() {
           detail: result,
           ratings: userStored.players ?? [],
           userClubId: baseSave.clubId,
-          standing: buildLeagueStanding(nextSave),
+          standing: buildLeagueStanding(nextSave, baseSave),
+          otherResults: otherResultsFor(
+            nextSave.results,
+            matchday,
+            fixture.id,
+          ),
         };
       }
     } catch (error) {
@@ -935,6 +1055,14 @@ export default function SerieASeason() {
   };
 
   const handleArcadeClose = () => {
+    const nextShootout = pendingShootoutRef.current;
+    pendingShootoutRef.current = null;
+    if (nextShootout) {
+      pendingRecapRef.current = null;
+      clearArcade();
+      setShootout(nextShootout);
+      return;
+    }
     const nextRecap = pendingRecapRef.current;
     pendingRecapRef.current = null;
     clearArcade();
@@ -1170,7 +1298,12 @@ export default function SerieASeason() {
           detail: simulation.userDetail,
           ratings: userResult.players ?? [],
           userClubId: base.clubId,
-          standing: buildLeagueStanding(nextSave),
+          standing: buildLeagueStanding(nextSave, base),
+          otherResults: otherResultsFor(
+            nextSave.results,
+            matchday,
+            userFixture.id,
+          ),
         });
       }
     } catch (error) {
@@ -1287,55 +1420,63 @@ export default function SerieASeason() {
     );
     const baseSave = savesRef.current.find((save) => save.id === activeSaveId);
     const isCup = current.kind === "cup" && Boolean(current.cupCompetition);
+    const isCupDraw =
+      isCup && fullResult.homeGoals === fullResult.awayGoals;
     let resultNote: string | null = null;
-    if (isCup && fullResult.homeGoals === fullResult.awayGoals) {
-      const penalties = cupShootout(current.fixture.id, current.cupSeed ?? "");
-      const home =
-        getClub(current.fixture.homeId)?.documented.abbreviation ??
-        current.fixture.homeId;
-      const away =
-        getClub(current.fixture.awayId)?.documented.abbreviation ??
-        current.fixture.awayId;
-      resultNote = `Parità: rigori ${home} ${penalties.home} - ${penalties.away} ${away}.`;
+    if (isCupDraw) {
+      resultNote = "Parità: si va ai calci di rigore.";
     }
     try {
       if (isCup && baseSave && current.cupCompetition) {
         const competition = current.cupCompetition;
-        const nextSave = recordUserCupResult(baseSave, {
-          competition,
-          fixtureId: current.fixture.id,
-          userResult: userStored,
-          matchDetail: fullResult,
-        });
-        setSaves((previous) =>
-          previous.map((save) =>
-            save.id === activeSaveId ? nextSave : save,
-          ),
-        );
-        const cup = (nextSave.cups ?? []).find(
-          (item) =>
-            item.competition === competition &&
-            (item.season ?? 1) === (nextSave.season ?? 1),
-        );
-        const cupResult = cup?.results[current.fixture.id];
-        const won = cupResult?.winnerId === baseSave.clubId;
-        const noteParts = [
-          won ? "Passi il turno!" : "Sei eliminato dalla coppa.",
-        ];
-        if (resultNote) noteParts.push(resultNote);
-        pendingRecapRef.current = {
-          kind: "cup",
-          label: current.cupRoundLabel ?? CUP_LABELS[competition],
-          homeId: current.fixture.homeId,
-          awayId: current.fixture.awayId,
-          homeGoals: userStored.homeGoals,
-          awayGoals: userStored.awayGoals,
-          scorers: userStored.scorers,
-          detail: fullResult,
-          ratings: userStored.players ?? [],
-          userClubId: baseSave.clubId,
-          note: noteParts.join(" "),
-        };
+        if (isCupDraw) {
+          // The shootout is played after the full-time screen.
+          pendingShootoutRef.current = {
+            save: baseSave,
+            competition,
+            fixture: current.fixture,
+            label: current.cupRoundLabel ?? CUP_LABELS[competition],
+            userResult: userStored,
+            detail: fullResult,
+          };
+          pendingRecapRef.current = null;
+        } else {
+          const nextSave = recordUserCupResult(baseSave, {
+            competition,
+            fixtureId: current.fixture.id,
+            userResult: userStored,
+            matchDetail: fullResult,
+          });
+          setSaves((previous) =>
+            previous.map((save) =>
+              save.id === activeSaveId ? nextSave : save,
+            ),
+          );
+          const cup = (nextSave.cups ?? []).find(
+            (item) =>
+              item.competition === competition &&
+              (item.season ?? 1) === (nextSave.season ?? 1),
+          );
+          const cupResult = cup?.results[current.fixture.id];
+          const won = cupResult?.winnerId === baseSave.clubId;
+          const noteParts = [
+            won ? "Passi il turno!" : "Sei eliminato dalla coppa.",
+          ];
+          if (resultNote) noteParts.push(resultNote);
+          pendingRecapRef.current = {
+            kind: "cup",
+            label: current.cupRoundLabel ?? CUP_LABELS[competition],
+            homeId: current.fixture.homeId,
+            awayId: current.fixture.awayId,
+            homeGoals: userStored.homeGoals,
+            awayGoals: userStored.awayGoals,
+            scorers: userStored.scorers,
+            detail: fullResult,
+            ratings: userStored.players ?? [],
+            userClubId: baseSave.clubId,
+            note: noteParts.join(" "),
+          };
+        }
       } else if (!isCup && baseSave) {
         const matchday = current.matchday;
         const nextSave = finalizeMatchdaySave(baseSave, {
@@ -1363,7 +1504,12 @@ export default function SerieASeason() {
           detail: fullResult,
           ratings: userStored.players ?? [],
           userClubId: baseSave.clubId,
-          standing: buildLeagueStanding(nextSave),
+          standing: buildLeagueStanding(nextSave, baseSave),
+          otherResults: otherResultsFor(
+            nextSave.results,
+            matchday,
+            current.fixture.id,
+          ),
         };
       }
     } catch (error) {
@@ -1405,6 +1551,8 @@ export default function SerieASeason() {
     setLastSimulation(null);
     setRecap(null);
     pendingRecapRef.current = null;
+    setShootout(null);
+    pendingShootoutRef.current = null;
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(report);
@@ -1438,6 +1586,8 @@ export default function SerieASeason() {
           setLastSimulation(null);
           setRecap(null);
           pendingRecapRef.current = null;
+          setShootout(null);
+          pendingShootoutRef.current = null;
           setLiveMatch(null);
           clearArcade();
           setSeasonReport(null);
@@ -1478,6 +1628,8 @@ export default function SerieASeason() {
     setLastSimulation(null);
     setRecap(null);
     pendingRecapRef.current = null;
+    setShootout(null);
+    pendingShootoutRef.current = null;
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(null);
@@ -1626,6 +1778,7 @@ export default function SerieASeason() {
                   </button>
                 </>
               )}
+              <SoundToggle />
               <TextSizeControl compact />
             </div>
           </div>
@@ -1798,10 +1951,13 @@ export default function SerieASeason() {
                 onResumeSecondHalf={handleResumeSecondHalf}
                 onUpdateTactics={handleUpdateTactics}
                 onClose={() => {
+                  const nextShootout = pendingShootoutRef.current;
                   const nextRecap = pendingRecapRef.current;
+                  pendingShootoutRef.current = null;
                   pendingRecapRef.current = null;
                   setLiveMatch(null);
-                  if (nextRecap) setRecap(nextRecap);
+                  if (nextShootout) setShootout(nextShootout);
+                  else if (nextRecap) setRecap(nextRecap);
                 }}
               />
             ) : (
@@ -1913,6 +2069,17 @@ export default function SerieASeason() {
           }
           onGo={handleGoReminder}
           onClose={() => setRemindersOpen(false)}
+        />
+      )}
+
+      {shootout && (
+        <PenaltyShootout
+          save={shootout.save}
+          fixture={shootout.fixture}
+          label={shootout.label}
+          userClubId={shootout.save.clubId}
+          seed={`${shootout.save.careerSeed}:shootout:${shootout.fixture.id}:${shootout.save.season ?? 1}`}
+          onComplete={(penalties) => finishCupFromShootout(shootout, penalties)}
         />
       )}
 

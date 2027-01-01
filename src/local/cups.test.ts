@@ -246,6 +246,27 @@ describe("local cups", () => {
     expect(cup.nextRound).toBe(2);
   });
 
+  it("uses the penalties taken by the user in the playable shootout", () => {
+    let save = makeCareer("inter");
+    save = playCupRoundsForMatchday(save, 8, { holdUserRound: true });
+    save = playCupRoundsForMatchday(save, 13, { holdUserRound: true });
+    save = { ...save, matchday: 14 };
+    const pending = getPendingUserCupMatch(save, "coppa-italia")!;
+    const userIsHome = pending.fixture.homeId === "inter";
+    const penalties = userIsHome ? { home: 5, away: 4 } : { home: 3, away: 5 };
+    const done = recordUserCupResult(save, {
+      competition: "coppa-italia",
+      fixtureId: pending.fixture.id,
+      userResult: { homeGoals: 2, awayGoals: 2, scorers: [] },
+      penalties,
+    });
+    const cup = done.cups!.find((item) => item.competition === "coppa-italia")!;
+    const result = cup.results[pending.fixture.id];
+    expect(result.penalties).toEqual(penalties);
+    expect(result.winnerId).toBe("inter");
+    expect(cup.nextRound).toBe(2);
+  });
+
   it("closes the pending cup rounds at the end of the season", () => {
     let save = makeCareer("inter");
     save = playCupRoundsForMatchday(save, 8, { holdUserRound: true });

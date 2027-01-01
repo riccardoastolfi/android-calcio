@@ -26,6 +26,12 @@ import { FORMATION_NAMES, type FormationName, type MatchResult, type Mentality }
 import { PlayerLink } from "./PlayerLink";
 import ShareMatchButton from "./ShareMatchButton";
 import type { MatchShareData } from "./shareCard";
+import {
+  playGoalCheer,
+  playWhistle,
+  startCrowdLoop,
+  stopCrowdLoop,
+} from "../../lib/matchAudio";
 import "../../seriea-arcade.css";
 
 interface ArcadeMatchViewProps {
@@ -280,6 +286,41 @@ export default function ArcadeMatchView({
   const [userMentality, setUserMentality] = useState<Mentality>(
     () => game.teams[setup.userTeamIndex].mentality,
   );
+
+  // Match sounds: crowd ambience, goal cheer and referee whistle.
+  const prevGoalKeyRef = useRef<string | null>(null);
+  const prevPhaseRef = useRef<HudState["phase"] | null>(null);
+
+  useEffect(() => {
+    if (paused || hud.phase === "fulltime") {
+      stopCrowdLoop();
+      return;
+    }
+    startCrowdLoop();
+    return () => stopCrowdLoop();
+  }, [paused, hud.phase === "fulltime"]);
+
+  useEffect(() => {
+    if (hud.goalKey && hud.goalKey !== prevGoalKeyRef.current) {
+      playGoalCheer();
+    }
+    prevGoalKeyRef.current = hud.goalKey;
+  }, [hud.goalKey]);
+
+  useEffect(() => {
+    const previous = prevPhaseRef.current;
+    prevPhaseRef.current = hud.phase;
+    if (previous === hud.phase) return;
+    if (previous === null) {
+      if (hud.phase === "playing") playWhistle("start");
+      return;
+    }
+    if (hud.phase === "halftime" || hud.phase === "fulltime") {
+      playWhistle("end");
+    } else if (previous === "halftime") {
+      playWhistle("start");
+    }
+  }, [hud.phase]);
 
   // Canvas size follows its container.
   useEffect(() => {

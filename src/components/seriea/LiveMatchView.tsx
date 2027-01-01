@@ -19,6 +19,12 @@ import { PlayerLink } from "./PlayerLink";
 import ShareMatchButton from "./ShareMatchButton";
 import { describeMatchEvent, MATCH_STAT_ROWS } from "./matchCommentary";
 import {
+  playGoalCheer,
+  playWhistle,
+  startCrowdLoop,
+  stopCrowdLoop,
+} from "../../lib/matchAudio";
+import {
   formatMinute,
   MENTALITY_LABELS,
   ROLE_LABELS,
@@ -349,6 +355,27 @@ export default function LiveMatchView({
         : [],
     [commentary, elapsed],
   );
+
+  // Match sounds: crowd ambience while the commentary plays, whistle and cheer.
+  const soundBeatRef = useRef(0);
+  useEffect(() => {
+    if (!playback) return;
+    soundBeatRef.current = 0;
+    startCrowdLoop();
+    return () => stopCrowdLoop();
+  }, [playback]);
+
+  useEffect(() => {
+    if (!playback) return;
+    if (visibleBeats.length <= soundBeatRef.current) return;
+    const fresh = visibleBeats.slice(soundBeatRef.current);
+    soundBeatRef.current = visibleBeats.length;
+    for (const beat of fresh) {
+      if (beat.kind === "kickoff") playWhistle("start");
+      else if (beat.kind === "end") playWhistle("end");
+      else if (beat.event?.type === "goal") playGoalCheer();
+    }
+  }, [playback, visibleBeats]);
 
   const liveScore = useMemo(() => {
     const score = commentary

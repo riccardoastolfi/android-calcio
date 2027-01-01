@@ -39,6 +39,7 @@ import {
 } from "./fixtures";
 import { leagueOfClubInfo } from "./leagues";
 import type { ActiveLoan, LocalCareerSave } from "./storage";
+import { isRetiredPlayer, type RetiredPlayer } from "./generations";
 
 export const SEASON_START_YEAR = 2026;
 export const SEASON_END_YEAR = 2027;
@@ -457,13 +458,20 @@ export function userWageSpend(save: TransferSaveState): number {
   ).reduce((sum, player) => sum + getContract(save, player.id).wage, 0);
 }
 
-export function getFreeAgents(save: TransferSaveState): PlayerRecord[] {
+export function getFreeAgents(
+  save: TransferSaveState & { retiredPlayers?: readonly RetiredPlayer[] },
+): PlayerRecord[] {
   const freeAgents: PlayerRecord[] = getAllPlayers()
-    .filter((player) => getPlayerClubId(player, save.playerClubs) === null)
+    .filter(
+      (player) =>
+        getPlayerClubId(player, save.playerClubs) === null &&
+        !isRetiredPlayer(save, player.id),
+    )
     .map((player) => applyPlayerDevelopment(player, save.playerDevelopment));
   const seen = new Set(freeAgents.map((player) => player.id));
   for (const entry of save.freeAgentPool ?? []) {
     if (seen.has(entry.id)) continue;
+    if (isRetiredPlayer(save, entry.id)) continue;
     const player = getPlayer(entry.id);
     if (!player) continue;
     if (getPlayerClubId(player, save.playerClubs) !== null) continue;

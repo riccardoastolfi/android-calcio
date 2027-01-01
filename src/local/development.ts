@@ -22,6 +22,12 @@ import {
 import { advanceFreeAgentsForNextSeason } from "./freeAgents";
 import { advanceYouthForNextSeason } from "./youth";
 import {
+  collectExtraPlayers,
+  generateRegensForRetirements,
+  processSeasonRetirements,
+  type RetiredPlayer,
+} from "./generations";
+import {
   buildAutoLineup,
   effectivePlayerAbility,
   getAllPlayers,
@@ -179,6 +185,12 @@ export interface SeasonReport {
   movedToClubId?: string;
   /** True when the board sacked the manager at the end of the season. */
   fired?: { position: number; targetPosition: number; message: string };
+  /** Players of the manager's squad who retired at the end of the season. */
+  retiredPlayers?: RetiredPlayer[];
+  /** Total retirements of the season across all clubs. */
+  leagueRetirements?: number;
+  /** Young replacements generated for the AI clubs. */
+  newRegens?: number;
 }
 
 export interface SeasonCompletion {
@@ -426,13 +438,9 @@ export function startNextSeason(
   const userRow = userIndex >= 0 ? standings[userIndex] : undefined;
   const championClubId = standings[0]?.clubId ?? save.clubId;
 
-  const basePlayers = getAllPlayers();
-  const basePlayerIds = new Set(basePlayers.map((player) => player.id));
-  const extraPlayers = getSquadForClub(
-    save.clubId,
-    save.playerClubs,
-    developmentBefore,
-  ).filter((player) => !basePlayerIds.has(player.id));
+  // Every extra player stored in the save (free agents, promoted youth,
+  // generated regens) also develops and can retire.
+  const extraPlayers = collectExtraPlayers(save);
 
   const { development, changes } = developPlayers({
     season,
@@ -644,9 +652,30 @@ export function startNextSeason(
     season: nextSeason,
     careerSeed: save.careerSeed,
   });
+  // Retirements and young replacements for the next season.
+  const retireResult = processSeasonRetirements({
+    save,
+    season,
+    playerClubs: freeAgentsNext.playerClubs,
+    development,
+    extras: extraPlayers,
+  });
+  const regenResult = generateRegensForRetirements({
+    save,
+    season,
+    retired: retireResult.retired,
+    playerClubs: retireResult.playerClubs,
+    development,
+  });
+  const nextPlayerClubs = regenResult.playerClubs;
+  const retiredIds = new Set(retireResult.retired.map((entry) => entry.playerId));
+  const nextFreeAgentPool = freeAgentsNext.freeAgentPool.filter(
+    (agent) => !retiredIds.has(agent.id),
+  );
+  const nextRegenPool = [...(save.regenPool ?? []), ...regenResult.regens];
   const remainingSquad = getSquadForClub(
     save.clubId,
-    loansResolved.playerClubs,
+    nextPlayerClubs,
     development,
   );
   // Save the ability of every player of the squad for the new season.
@@ -668,7 +697,7 @@ export function startNextSeason(
         clubId: save.clubId,
         formation: save.tactics.formation,
         lineup,
-        playerClubs: loansResolved.playerClubs,
+        playerClubs: nextPlayerClubs,
         discipline,
         playerDevelopment: development,
       });
@@ -676,7 +705,7 @@ export function startNextSeason(
       lineup = buildAutoLineup(
         save.clubId,
         save.tactics.formation,
-        loansResolved.playerClubs,
+        nextPlayerClubs,
         discipline,
         development,
       );
@@ -706,10 +735,12 @@ export function startNextSeason(
     youth: nextYouth,
     offers: [],
     lineup,
-    playerClubs: freeAgentsNext.playerClubs,
+    playerClubs: nextPlayerClubs,
     contracts: loansResolved.contracts,
     loans: loansResolved.loans,
-    freeAgentPool: freeAgentsNext.freeAgentPool,
+    freeAgentPool: nextFreeAgentPool,
+    regenPool: nextRegenPool,
+    retiredPlayers: [...(save.retiredPlayers ?? []), ...retireResult.retired],
     abilityHistory,
     managerOffers,
     press: undefined,
@@ -763,6 +794,11 @@ export function startNextSeason(
     trainingFocus,
     youthCount: nextSave.youth?.length ?? nextYouth.length,
     managerOffers: outcome ? [] : managerOffers,
+    retiredPlayers: retireResult.retired.filter(
+      (entry) => entry.clubId === save.clubId,
+    ),
+    leagueRetirements: retireResult.retired.length,
+    newRegens: regenResult.regens.length,
     ...(outcome ? { outcome, movedToClubId: nextClubId } : {}),
   };
 

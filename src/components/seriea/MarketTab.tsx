@@ -44,6 +44,7 @@ import {
   type TransferLogEntry,
 } from "../../local/transfers";
 import { recommendedTransfers } from "../../local/marketAdvice";
+import { isRetiredPlayer } from "../../local/generations";
 import {
   SCOUT_COST,
   scoutStatus,
@@ -879,6 +880,7 @@ function BuyPlayers({
     return getAllPlayers()
       .map((player) => applyPlayerDevelopment(player, save.playerDevelopment))
       .filter((player) => {
+        if (isRetiredPlayer(save, player.id)) return false;
         const clubId = getPlayerClubId(player, save.playerClubs);
         if (clubId === null || clubId === save.clubId) return false;
         const club = getClub(clubId);

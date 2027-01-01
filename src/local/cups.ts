@@ -369,6 +369,7 @@ function attachCupWinner(
   fixture: CupFixture,
   result: StoredMatchResult,
   seed: string,
+  penaltiesOverride?: CupPenalties,
 ): CupMatchResult {
   if (result.homeGoals !== result.awayGoals) {
     return {
@@ -377,7 +378,14 @@ function attachCupWinner(
         result.homeGoals > result.awayGoals ? fixture.homeId : fixture.awayId,
     };
   }
-  const penalties = shootout(fixture.id, seed);
+  const override = penaltiesOverride;
+  const penalties =
+    override &&
+    override.home !== override.away &&
+    override.home >= 0 &&
+    override.away >= 0
+      ? override
+      : shootout(fixture.id, seed);
   return {
     ...result,
     winnerId: penalties.home > penalties.away ? fixture.homeId : fixture.awayId,
@@ -635,6 +643,8 @@ function finishPendingCupRound(
     fixtureId: string;
     userResult: StoredMatchResult;
     matchDetail?: MatchResult | null;
+    /** Penalties taken by the user in the playable shootout of a drawn tie. */
+    penalties?: CupPenalties;
   },
 ): LocalCareerSave {
   const pending = getPendingUserCupMatch(save, competition);
@@ -647,7 +657,12 @@ function finishPendingCupRound(
   for (const fixture of round.fixtures) {
     if (results[fixture.id]) continue;
     if (provided && fixture.id === provided.fixtureId) {
-      results[fixture.id] = attachCupWinner(fixture, provided.userResult, seed);
+      results[fixture.id] = attachCupWinner(
+        fixture,
+        provided.userResult,
+        seed,
+        provided.penalties,
+      );
       if (provided.matchDetail) matchDetails.push(provided.matchDetail);
       continue;
     }
@@ -698,6 +713,8 @@ export function recordUserCupResult(
     fixtureId: string;
     userResult: StoredMatchResult;
     matchDetail?: MatchResult | null;
+    /** Penalties taken by the user in the playable shootout of a drawn tie. */
+    penalties?: CupPenalties;
   },
 ): LocalCareerSave {
   return finishPendingCupRound(save, input.competition, input);
