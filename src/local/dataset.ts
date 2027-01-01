@@ -19,6 +19,7 @@ import { ATTRIBUTE_KEYS, type AttributeKey } from "../engine/types";
 import type { DisciplineState } from "./discipline";
 import type { InjuryState } from "./injuries";
 import { seasonReferenceDate } from "./fixtures";
+import { applyWeatherToTeamInput, type WeatherKind } from "./weather";
 import type {
   LocalFixture,
   LocalScorer,
@@ -378,6 +379,8 @@ export interface BuildTeamParams {
   playerDevelopment?: PlayerDevelopment;
   /** Squad morale (0-100) applied to every player for the match. */
   morale?: number;
+  /** Individual player morale (playerId -> 0-100). Overrides the squad morale. */
+  playerMorale?: Record<string, number>;
 }
 
 /** Build an engine team input for a club from the real dataset. */
@@ -418,6 +421,15 @@ export function buildTeamForMatch(params: BuildTeamParams): SimTeamInput {
     const morale = Math.max(0, Math.min(100, params.morale));
     input.players = input.players.map((player) => ({ ...player, morale }));
   }
+  if (params.playerMorale) {
+    const individual = params.playerMorale;
+    input.players = input.players.map((player) => {
+      const value = individual[player.id];
+      return typeof value === "number" && Number.isFinite(value)
+        ? { ...player, morale: Math.max(0, Math.min(100, value)) }
+        : player;
+    });
+  }
   return input;
 }
 
@@ -441,6 +453,10 @@ export interface SimulateFixtureParams {
   playerDevelopment?: PlayerDevelopment;
   /** Morale (0-100) applied to the user's team in this match. */
   userMorale?: number;
+  /** Individual player morale of the user's squad (playerId -> 0-100). */
+  playerMorale?: Record<string, number>;
+  /** Weather effects applied to both teams. */
+  weather?: WeatherKind;
   /** Called with the full engine result of every simulated match. */
   onMatchDetail?: (match: MatchResult) => void;
 }
@@ -463,6 +479,7 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
         ...(params.userMorale !== undefined ? { morale: params.userMorale } : {}),
+        ...(params.playerMorale ? { playerMorale: params.playerMorale } : {}),
       })
     : buildTeamForMatch({
         clubId: fixture.homeId,
@@ -481,6 +498,7 @@ function buildFixtureTeamInputs(params: SimulateFixtureParams): {
         injuries: params.injuries,
         playerDevelopment: params.playerDevelopment,
         ...(params.userMorale !== undefined ? { morale: params.userMorale } : {}),
+        ...(params.playerMorale ? { playerMorale: params.playerMorale } : {}),
       })
     : buildTeamForMatch({
         clubId: fixture.awayId,
@@ -540,7 +558,9 @@ export function simulateLocalFixture(params: SimulateFixtureParams): FixtureSimu
   const { fixture } = params;
   const homeIsUser = fixture.homeId === params.userClubId;
   const awayIsUser = fixture.awayId === params.userClubId;
-  const { home, away } = buildFixtureTeamInputs(params);
+  const { home: baseHome, away: baseAway } = buildFixtureTeamInputs(params);
+  const home = applyWeatherToTeamInput(baseHome, params.weather);
+  const away = applyWeatherToTeamInput(baseAway, params.weather);
   const match = simulateMatch(home, away, {
     seed: `${params.seed}:${fixture.id}`,
   });
@@ -569,10 +589,12 @@ export function createUserMatchSession(
   params: SimulateFixtureParams,
 ): UserMatchSession {
   const { home, away } = buildFixtureTeamInputs(params);
-  const session = startMatch(home, away, {
+  const homeInput = applyWeatherToTeamInput(home, params.weather);
+  const awayInput = applyWeatherToTeamInput(away, params.weather);
+  const session = startMatch(homeInput, awayInput, {
     seed: `${params.seed}:${params.fixture.id}`,
   });
-  return { session, fixture: params.fixture, homeInput: home, awayInput: away };
+  return { session, fixture: params.fixture, homeInput, awayInput };
 }
 
 /** Simulate all fixtures of a matchday except the user's own match. */
@@ -594,6 +616,8 @@ export function simulateOtherMatchdayFixtures(
       injuries: params.injuries,
       playerDevelopment: params.playerDevelopment,
       ...(params.userMorale !== undefined ? { userMorale: params.userMorale } : {}),
+      ...(params.playerMorale ? { playerMorale: params.playerMorale } : {}),
+      ...(params.weather ? { weather: params.weather } : {}),
       onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;
@@ -613,6 +637,8 @@ export interface SimulateMatchdayParams {
   injuries?: InjuryState;
   playerDevelopment?: PlayerDevelopment;
   userMorale?: number;
+  playerMorale?: Record<string, number>;
+  weather?: WeatherKind;
   onMatchDetail?: (match: MatchResult) => void;
 }
 
@@ -639,6 +665,8 @@ export function simulateLocalMatchday(params: SimulateMatchdayParams): MatchdayS
       injuries: params.injuries,
       playerDevelopment: params.playerDevelopment,
       ...(params.userMorale !== undefined ? { userMorale: params.userMorale } : {}),
+      ...(params.playerMorale ? { playerMorale: params.playerMorale } : {}),
+      ...(params.weather ? { weather: params.weather } : {}),
       onMatchDetail: params.onMatchDetail,
     });
     results[fixture.id] = simulation.result;

@@ -49,6 +49,15 @@ import {
   moraleOf,
   PRESS_OPTIONS,
 } from "../../local/careerExtras";
+import {
+  fanFace,
+  hasMeetingThisMatchday,
+  lifeOf,
+  MEETING_TONES,
+  stadiumAttendance,
+  type MeetingTone,
+} from "../../local/managerLife";
+import { weatherForMatchday } from "../../local/weather";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
 import PlayerRatings from "./PlayerRatings";
@@ -78,6 +87,8 @@ interface MatchdayTabProps {
   onQuickSimulateCup?: (competition: CupCompetition) => void;
   /** Answer of the pre-match press conference. */
   onPressAnswer?: (answer: PressAnswer) => void;
+  /** Tone of the pre-match team meeting. */
+  onMeetingTone?: (tone: MeetingTone) => void;
 }
 
 const SITUATION_LABELS: Record<ShotSituation, string> = {
@@ -165,6 +176,7 @@ export default function MatchdayTab({
   onStartCupMatch,
   onQuickSimulateCup,
   onPressAnswer,
+  onMeetingTone,
 }: MatchdayTabProps) {
   if (save.matchday > totalMatchdays) {
     const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results);
@@ -387,6 +399,16 @@ export default function MatchdayTab({
   const trainingFocus = save.trainingFocus ?? "balanced";
   const morale = moraleOf(save);
   const pressNeeded = !hasPressThisMatchday(save) && save.matchday <= totalMatchdays;
+  const weather = weatherForMatchday(save.careerSeed, save.season ?? 1, save.matchday);
+  const life = lifeOf(save);
+  const fans = fanFace(life.fanMood);
+  const meetingDone = hasMeetingThisMatchday(save);
+  const meetingTone = meetingDone
+    ? MEETING_TONES.find((tone) => tone.id === life.meeting?.tone)
+    : undefined;
+  const userIsHome = userFixture?.homeId === save.clubId;
+  const stadiumCapacity = customizedClub(save, save.clubId)?.documented.stadiumCapacity ?? 0;
+  const attendance = stadiumAttendance(stadiumCapacity, life.stadiumLevel, life.fanMood);
   const youthCount = save.youth?.length ?? 0;
   const unavailableCount = suspendedPlayers.length + injuredPlayers.length;
   const lastHomeClub = lastUserFixture
@@ -696,6 +718,78 @@ export default function MatchdayTab({
           onQuickSimulateCup={onQuickSimulateCup}
           onPlayArcadeCup={onPlayArcadeCup}
         />
+      )}
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Meteo e tifosi <small>Giornata {save.matchday}</small>
+        </div>
+        <div className="cm-panel-body">
+          <div className="cm-scout-grid">
+            <div className="cm-statcard">
+              <p className="cm-stat-label">Meteo</p>
+              <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                <span aria-hidden="true">{weather.icon}</span> {weather.label}
+              </p>
+              <p className="cm-stat-detail">{weather.effect}</p>
+            </div>
+            <div className="cm-statcard">
+              <p className="cm-stat-label">Tifosi</p>
+              <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                <span aria-hidden="true">{fans.icon}</span> {life.fanMood}/100
+              </p>
+              <p className="cm-stat-detail">
+                {fans.label}
+                {userIsHome
+                  ? ` · ${attendance.toLocaleString("it-IT")} spettatori allo stadio`
+                  : " · oggi si gioca in trasferta"}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {onMeetingTone && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Riunione con i giocatori{" "}
+            <small>
+              Morale squadra: {moraleLabel(morale)} ({morale}/100)
+            </small>
+          </div>
+          <div className="cm-panel-body">
+            {meetingDone && meetingTone ? (
+              <div className="cm-banner cm-banner-success" role="status">
+                <strong>
+                  {meetingTone.icon} {meetingTone.label}:
+                </strong>{" "}
+                {meetingTone.text} Un giocatore risponde: {meetingTone.reply}
+              </div>
+            ) : (
+              <>
+                <p style={{ margin: "0 0 8px", fontSize: 13 }}>
+                  Parla con la squadra prima della partita. Il tono che scegli
+                  cambia il morale.
+                </p>
+                <div className="flex flex-col gap-2">
+                  {MEETING_TONES.map((tone) => (
+                    <button
+                      key={tone.id}
+                      type="button"
+                      className="cm-btn cm-btn-sm"
+                      style={{ textAlign: "left", whiteSpace: "normal" }}
+                      onClick={() => onMeetingTone(tone.id)}
+                    >
+                      <span aria-hidden="true">{tone.icon}</span>{" "}
+                      <strong>{tone.label}</strong> · {tone.text} (+{tone.moraleDelta}{" "}
+                      morale)
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
       )}
 
       {pressNeeded && onPressAnswer && (

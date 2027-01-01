@@ -34,6 +34,7 @@ import {
 } from "./dataset";
 import { ensureMinimumUserSquad, resolveLoansAtSeasonEnd } from "./transfers";
 import { applySeasonProgress } from "./gamification";
+import { applyLifeSeason, ensureManagerLife } from "./managerLife";
 import { resetDisciplineForNewSeason } from "./discipline";
 import {
   computeStandings,
@@ -625,11 +626,18 @@ export function startNextSeason(
   };
 
   const cupWinners = cupWinnersOf(seasonBase.cups);
-  const nextSave = applySeasonProgress(ensureMinimumUserSquad(baseNextSave), {
+  const seasonResult = {
     champion: championClubId === save.clubId,
     cupsWon: cupWinners.filter((winner) => winner.clubId === save.clubId).length,
     objectiveReached: objectiveVerdict.reached,
-  });
+  };
+  const nextSave = applySeasonProgress(
+    applyLifeSeason(
+      ensureManagerLife(ensureMinimumUserSquad(baseNextSave)),
+      seasonResult,
+    ),
+    seasonResult,
+  );
 
   const report: SeasonReport = {
     season,

@@ -17,6 +17,20 @@ import {
   managerLevel,
   progressOf,
 } from "../../local/gamification";
+import {
+  avatarOf,
+  fanFace,
+  lifeOf,
+  MANAGER_AVATARS,
+  MANAGER_TALENTS,
+  MAX_STADIUM_LEVEL,
+  QUIZ_REWARD_XP,
+  quizViewForSave,
+  STADIUM_LEVELS,
+  stadiumAttendance,
+  unlockedAvatars,
+  type ManagerTalent,
+} from "../../local/managerLife";
 import type { LocalCareerSave } from "../../local/storage";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
@@ -27,6 +41,10 @@ interface CareerTabProps {
   onAcceptOffer: (clubId: string) => void;
   onDeclineOffers: () => void;
   onSaveCustomization: (customization: ClubCustomization) => void;
+  onSetAvatar?: (avatarId: string) => void;
+  onSetTalent?: (talent: ManagerTalent) => void;
+  onUpgradeStadium?: () => void;
+  onAnswerQuiz?: (optionIndex: number) => void;
 }
 
 export default function CareerTab({
@@ -34,6 +52,10 @@ export default function CareerTab({
   onAcceptOffer,
   onDeclineOffers,
   onSaveCustomization,
+  onSetAvatar,
+  onSetTalent,
+  onUpgradeStadium,
+  onAnswerQuiz,
 }: CareerTabProps) {
   const club = customizedClub(save, save.clubId) ?? getClub(save.clubId);
   const customization = customizationOf(save);
@@ -48,6 +70,21 @@ export default function CareerTab({
   const level = managerLevel(progress.xp);
   const badges = careerBadges(save, progress);
   const earnedBadges = badges.filter((badge) => badge.earned).length;
+  const life = lifeOf(save);
+  const avatar = avatarOf(life);
+  const unlockedAvatarIds = new Set(unlockedAvatars(level.level).map((item) => item.id));
+  const quiz = quizViewForSave(save);
+  const quizEntry = life.quiz;
+  const quizAnswered =
+    quiz.answered &&
+    quizEntry !== undefined &&
+    quizEntry.season === quiz.season &&
+    quizEntry.matchday === quiz.matchday;
+  const quizCorrect = quizAnswered ? quizEntry.correct : null;
+  const nextStadium = STADIUM_LEVELS[life.stadiumLevel];
+  const fans = fanFace(life.fanMood);
+  const capacity = club?.documented.stadiumCapacity ?? 0;
+  const attendance = stadiumAttendance(capacity, life.stadiumLevel, life.fanMood);
   const summaryCards = [
     {
       label: "Stagioni concluse",
@@ -213,6 +250,180 @@ export default function CareerTab({
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Il tuo mister <small>Avatar, talento e quiz</small>
+        </div>
+        <div className="cm-panel-body space-y-2.5">
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" style={{ fontSize: 34 }}>
+              {avatar.icon}
+            </span>
+            <div>
+              <strong style={{ display: "block", fontSize: 14 }}>{avatar.label}</strong>
+              <span className="cm-note">Mister {save.managerName}</span>
+            </div>
+          </div>
+          <p className="cm-stat-label">Scegli il tuo avatar</p>
+          <div className="flex flex-wrap gap-2">
+            {MANAGER_AVATARS.map((item) => {
+              const locked = !unlockedAvatarIds.has(item.id);
+              const selected = item.id === life.avatar;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => onSetAvatar?.(item.id)}
+                  className={`cm-btn cm-btn-sm${selected ? " cm-btn-gold" : ""}`}
+                  style={{ opacity: locked ? 0.45 : 1 }}
+                  title={
+                    locked
+                      ? `Si sblocca al livello ${item.minLevel}`
+                      : item.label
+                  }
+                >
+                  <span aria-hidden="true">{item.icon}</span> {item.label}
+                  {locked ? ` · Liv. ${item.minLevel}` : selected ? " · attivo" : ""}
+                </button>
+              );
+            })}
+          </div>
+          <p className="cm-stat-label">Talento dell'allenatore</p>
+          <div className="flex flex-col gap-2">
+            {MANAGER_TALENTS.map((talent) => {
+              const selected = life.talent === talent.id;
+              return (
+                <button
+                  key={talent.id}
+                  type="button"
+                  onClick={() => onSetTalent?.(talent.id)}
+                  className={`cm-btn cm-btn-sm${selected ? " cm-btn-gold" : ""}`}
+                  style={{ textAlign: "left", whiteSpace: "normal" }}
+                >
+                  <span aria-hidden="true">{talent.icon}</span>{" "}
+                  <strong>{talent.label}</strong>
+                  {selected ? " · attivo" : ""} — {talent.description}
+                </button>
+              );
+            })}
+          </div>
+          <div className="cm-statcard">
+            <p className="cm-stat-label">Quiz del mister</p>
+            <p style={{ margin: "4px 0 8px", fontSize: 13 }}>
+              {quiz.question}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {quiz.options.map((option, index) => {
+                const isCorrectAnswer =
+                  quizAnswered && index === quiz.correct;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={quizAnswered}
+                    onClick={() => onAnswerQuiz?.(index)}
+                    className={`cm-btn cm-btn-sm${
+                      isCorrectAnswer ? " cm-btn-gold" : ""
+                    }`}
+                  >
+                    {option}
+                  </button>
+                );
+              })}
+            </div>
+            {quizAnswered && (
+              <p className="cm-note" style={{ margin: "8px 0 0" }}>
+                {quizCorrect
+                  ? `Giusto! Hai guadagnato ${QUIZ_REWARD_XP} XP.`
+                  : `Sbagliato! La risposta giusta è «${quiz.options[quiz.correct]}». Domani riprova!`}
+              </p>
+            )}
+            {!quizAnswered && (
+              <p className="cm-note" style={{ margin: "8px 0 0" }}>
+                Rispondi bene e guadagni {QUIZ_REWARD_XP} XP.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Stadio e tifosi <small>Stelle: {life.stars} ⭐</small>
+        </div>
+        <div className="cm-panel-body space-y-2.5">
+          <div className="cm-scout-grid">
+            <div className="cm-statcard">
+              <p className="cm-stat-label">Stelle del club</p>
+              <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                ⭐ {life.stars}
+              </p>
+              <p className="cm-stat-detail">
+                Si guadagnano vincendo partite, coppe e obiettivi.
+              </p>
+            </div>
+            <div className="cm-statcard">
+              <p className="cm-stat-label">Tifosi</p>
+              <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                <span aria-hidden="true">{fans.icon}</span> {life.fanMood}/100
+              </p>
+              <p className="cm-stat-detail">{fans.label}</p>
+            </div>
+            <div className="cm-statcard">
+              <p className="cm-stat-label">Stadio</p>
+              <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                {life.stadiumLevel === 0
+                  ? "Base"
+                  : STADIUM_LEVELS[life.stadiumLevel - 1]?.label}
+              </p>
+              <p className="cm-stat-detail">
+                Livello {life.stadiumLevel}/{MAX_STADIUM_LEVEL} ·{" "}
+                {customization.stadium || club?.documented.stadium}
+              </p>
+            </div>
+            <div className="cm-statcard">
+              <p className="cm-stat-label">Spettatori stimati</p>
+              <p className="cm-stat-value" style={{ fontSize: 15 }}>
+                {attendance.toLocaleString("it-IT")}
+              </p>
+              <p className="cm-stat-detail">
+                su {capacity.toLocaleString("it-IT")} posti
+              </p>
+            </div>
+          </div>
+          <div
+            aria-label="Livello dello stadio"
+            style={{ fontSize: 22, letterSpacing: 4 }}
+          >
+            🏟️{" "}
+            {STADIUM_LEVELS.map((upgrade) =>
+              upgrade.level <= life.stadiumLevel ? upgrade.icon : "⬜",
+            )}
+          </div>
+          {nextStadium ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="cm-btn cm-btn-sm cm-btn-gold"
+                disabled={life.stars < nextStadium.cost}
+                onClick={() => onUpgradeStadium?.()}
+              >
+                Potenzia stadio: {nextStadium.icon} {nextStadium.label} (
+                {nextStadium.cost} ⭐)
+              </button>
+              <span className="cm-note" style={{ margin: 0 }}>
+                {nextStadium.description}
+              </span>
+            </div>
+          ) : (
+            <p className="cm-note" style={{ margin: 0 }}>
+              Stadio al massimo! 🎉
+            </p>
+          )}
         </div>
       </section>
 

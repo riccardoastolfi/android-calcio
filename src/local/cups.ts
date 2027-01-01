@@ -21,6 +21,8 @@ import { accumulateMatchdayStats } from "./development";
 import type { SeasonHistoryEntry } from "./development";
 import { normalizeSeason, type LocalFixture, type StoredMatchResult } from "./fixtures";
 import type { LocalCareerSave } from "./storage";
+import { applyLifeCupResult, lifeOf } from "./managerLife";
+import { weatherForMatchday } from "./weather";
 
 export type CupCompetition = "coppa-italia" | "champions" | "europa" | "conference";
 
@@ -404,6 +406,8 @@ function simulateCupFixture(params: {
     playerClubs: save.playerClubs,
     playerDevelopment: save.playerDevelopment,
     injuries: save.injuries,
+    playerMorale: lifeOf(save).playerMorale,
+    weather: weatherForMatchday(save.careerSeed, save.season ?? 1, params.matchday).kind,
     onMatchDetail: (match) => {
       matchDetails.push(match);
     },
@@ -660,8 +664,10 @@ function finishPendingCupRound(
   );
   const seasonStats = accumulateMatchdayStats(save.seasonStats, matchDetails);
   const season = normalizeSeason(save.season);
+  const userWonMatch = results[pending.fixture.id]?.winnerId === save.clubId;
+  const nextSave = applyLifeCupResult(save, userWonMatch);
   return {
-    ...save,
+    ...nextSave,
     cups: (save.cups ?? []).map((item) =>
       item.competition === cup.competition &&
       normalizeSeason(item.season) === season

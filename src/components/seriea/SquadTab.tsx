@@ -31,6 +31,7 @@ import {
   TRAINING_INTENSITY_ORDER,
 } from "../../local/careerExtras";
 import type { TrainingIntensity, TrainingReport } from "../../local/storage";
+import { moraleFace } from "../../local/managerLife";
 import { formatSeasonLabel } from "../../local/fixtures";
 import {
   getPlayerInjury,
@@ -71,6 +72,7 @@ interface SquadTabProps {
   trainingIntensity?: TrainingIntensity;
   onTrainingIntensityChange?: (intensity: TrainingIntensity) => void;
   trainingReport?: TrainingReport;
+  playerMorale?: Record<string, number>;
   seasonStats?: SeasonStatsState;
   abilityHistory?: Record<string, { season: number; ability: number }[]>;
   lineup?: Record<string, string>;
@@ -95,6 +97,7 @@ export default function SquadTab({
   trainingIntensity = "medium",
   onTrainingIntensityChange,
   trainingReport,
+  playerMorale,
   seasonStats,
   abilityHistory,
   lineup,
@@ -515,7 +518,8 @@ export default function SquadTab({
         <p className="cm-note" style={{ marginBottom: 6 }}>
           Dati anagrafici e ruoli di base sono documentati. Ruolo di gioco,
           abilità, valore e attributi sono stime del motore locale. Clicca una
-          riga per aprire la scheda del giocatore.
+          riga per aprire la scheda del giocatore. La faccina accanto al nome
+          mostra il morale del giocatore: più è felice, meglio rende in campo.
         </p>
         <div className="cm-subtabs" style={{ display: "inline-flex" }}>
           <button
@@ -594,6 +598,20 @@ export default function SquadTab({
                     </td>
                     <td style={{ fontWeight: 700 }}>
                       {player.documented.name}
+                      {playerMorale &&
+                        (() => {
+                          const value = playerMorale[player.id] ?? 70;
+                          const face = moraleFace(value);
+                          return (
+                            <span
+                              title={`Morale: ${value}/100 (${face.label})`}
+                              aria-label={`Morale ${face.label}`}
+                              style={{ marginLeft: 6, fontSize: 14 }}
+                            >
+                              {face.icon}
+                            </span>
+                          );
+                        })()}
                     </td>
                     <td className="cm-sm-hide">
                       {ROLE_LABELS[player.estimated.role]}

@@ -138,6 +138,20 @@ import {
   managerLevel,
   progressOf,
 } from "../local/gamification";
+import {
+  answerManagerQuiz,
+  applyLifeMatchday,
+  emptyLife,
+  holdTeamMeeting,
+  lifeOf,
+  MANAGER_AVATARS,
+  setManagerAvatar,
+  setManagerTalent,
+  upgradeStadium,
+  type ManagerTalent,
+  type MeetingTone,
+} from "../local/managerLife";
+import { applyWeatherToTeamInput, weatherForMatchday } from "../local/weather";
 import "../seriea-cm.css";
 
 type CareerTab =
@@ -231,6 +245,19 @@ function finalizeMatchdaySave(
       goalsFor > goalsAgainst ? "win" : goalsFor < goalsAgainst ? "loss" : "draw",
     );
     updated = applyMatchProgress(updated, { goalsFor, goalsAgainst });
+    const userPlayerStats = Object.values(userMatch.players ?? {}).filter(
+      (entry) => entry.teamId === save.clubId && entry.minutes > 0,
+    );
+    updated = applyLifeMatchday(updated, {
+      outcome: goalsFor > goalsAgainst ? "win" : goalsFor < goalsAgainst ? "loss" : "draw",
+      goalsFor,
+      goalsAgainst,
+      isHome,
+      playedPlayerIds: userPlayerStats.map((entry) => entry.playerId),
+      scorers: userPlayerStats
+        .filter((entry) => entry.goals > 0)
+        .map((entry) => entry.playerId),
+    });
   }
   updated = applyWeeklyTraining(updated, input.matchday);
   if (updated.matchday > input.totalMatchdays) {
@@ -384,6 +411,7 @@ export default function SerieASeason() {
       loans: [],
       youth: createInitialYouth({ clubId, season: 1, careerSeed }),
       customization: defaultCustomizationForClub(clubId),
+      life: emptyLife(),
       ...transferState,
       freeAgentPool: freeAgentState.freeAgentPool,
       playerClubs: {
@@ -472,6 +500,33 @@ export default function SerieASeason() {
     });
   };
 
+  const handleSetAvatar = (avatarId: string) => {
+    if (!activeSave) return;
+    replaceActiveSave(setManagerAvatar(activeSave, avatarId));
+  };
+
+  const handleSetTalent = (talent: ManagerTalent) => {
+    if (!activeSave) return;
+    replaceActiveSave(setManagerTalent(activeSave, talent));
+  };
+
+  const handleUpgradeStadium = () => {
+    if (!activeSave) return;
+    const result = upgradeStadium(activeSave);
+    if (result.ok) replaceActiveSave(result.save);
+    else alert(result.message);
+  };
+
+  const handleMeetingTone = (tone: MeetingTone) => {
+    if (!activeSave) return;
+    replaceActiveSave(holdTeamMeeting(activeSave, tone));
+  };
+
+  const handleQuizAnswer = (optionIndex: number) => {
+    if (!activeSave) return;
+    replaceActiveSave(answerManagerQuiz(activeSave, optionIndex).save);
+  };
+
   const handlePromoteYouth = (prospectId: string): string | null => {
     if (!activeSave) return null;
     const result = promoteYouthProspect(activeSave, prospectId);
@@ -532,7 +587,13 @@ export default function SerieASeason() {
   }) => {
     const { current, fixture } = params;
     const homeIsUser = fixture.homeId === current.clubId;
-    const homeInput = buildTeamForMatch({
+    const weather = weatherForMatchday(
+      current.careerSeed,
+      current.season ?? 1,
+      params.matchday,
+    ).kind;
+    const individualMorale = lifeOf(current).playerMorale;
+    const homeBase = buildTeamForMatch({
       clubId: fixture.homeId,
       playerClubs: current.playerClubs,
       discipline: current.discipline,
@@ -543,10 +604,11 @@ export default function SerieASeason() {
             tactics: current.tactics,
             lineup: params.usableLineup,
             morale: moraleOf(current),
+            playerMorale: individualMorale,
           }
         : {}),
     });
-    const awayInput = buildTeamForMatch({
+    const awayBase = buildTeamForMatch({
       clubId: fixture.awayId,
       playerClubs: current.playerClubs,
       discipline: current.discipline,
@@ -557,9 +619,12 @@ export default function SerieASeason() {
             tactics: current.tactics,
             lineup: params.usableLineup,
             morale: moraleOf(current),
+            playerMorale: individualMorale,
           }
         : {}),
     });
+    const homeInput = applyWeatherToTeamInput(homeBase, weather);
+    const awayInput = applyWeatherToTeamInput(awayBase, weather);
     const homeClub = customizedClub(current, fixture.homeId);
     const awayClub = customizedClub(current, fixture.awayId);
     if (!homeClub || !awayClub) {
@@ -633,6 +698,8 @@ export default function SerieASeason() {
         discipline: base.discipline,
         injuries: base.injuries,
         playerDevelopment: base.playerDevelopment,
+        playerMorale: lifeOf(base).playerMorale,
+        weather: weatherForMatchday(base.careerSeed, base.season ?? 1, base.matchday).kind,
         onMatchDetail: (match: MatchResult) => {
           otherMatches.push(match);
         },
@@ -778,6 +845,8 @@ export default function SerieASeason() {
         discipline: base.discipline,
         injuries: base.injuries,
         playerDevelopment: base.playerDevelopment,
+        playerMorale: lifeOf(base).playerMorale,
+        weather: weatherForMatchday(base.careerSeed, base.season ?? 1, base.matchday).kind,
         onMatchDetail: (match: MatchResult) => {
           otherMatches.push(match);
         },
@@ -843,6 +912,8 @@ export default function SerieASeason() {
         discipline: base.discipline,
         injuries: base.injuries,
         playerDevelopment: base.playerDevelopment,
+        playerMorale: lifeOf(base).playerMorale,
+        weather: weatherForMatchday(base.careerSeed, base.season ?? 1, matchday).kind,
       });
       playFirstHalf(created.session);
       setLiveMatch({
@@ -909,6 +980,8 @@ export default function SerieASeason() {
         discipline: base.discipline,
         injuries: base.injuries,
         playerDevelopment: base.playerDevelopment,
+        playerMorale: lifeOf(base).playerMorale,
+        weather: weatherForMatchday(base.careerSeed, base.season ?? 1, base.matchday).kind,
         onMatchDetail: (match: MatchResult) => {
           matches.push(match);
         },
@@ -1215,6 +1288,9 @@ export default function SerieASeason() {
   const seasonOver = activeSave.matchday > totalMatchdays;
   const seasonLabel = formatSeasonLabel(activeSave.season ?? 1);
   const managerLevelInfo = managerLevel(progressOf(activeSave).xp);
+  const activeLife = lifeOf(activeSave);
+  const activeAvatar =
+    MANAGER_AVATARS.find((item) => item.id === activeLife.avatar) ?? MANAGER_AVATARS[0];
   const headerStatus = seasonOver
     ? "Stagione conclusa"
     : positionRow && positionRow.played > 0
@@ -1288,9 +1364,15 @@ export default function SerieASeason() {
             <p>{headerStatus}</p>
           </div>
           <div className="cm-top-meta right">
-            <strong>Mister {activeSave.managerName}</strong>
+            <strong>
+              <span aria-hidden="true">{activeAvatar.icon}</span> Mister{" "}
+              {activeSave.managerName}
+            </strong>
             <span className="cm-save-status" title="Livello allenatore">
               Liv. {managerLevelInfo.level} · {managerLevelInfo.title}
+            </span>
+            <span className="cm-save-status" title="Stelle del club">
+              ⭐ {activeLife.stars}
             </span>
             <span
               className={`cm-save-status${saveStatus.ok ? "" : " is-error"}`}
@@ -1417,6 +1499,7 @@ export default function SerieASeason() {
               discipline={activeSave.discipline}
               injuries={activeSave.injuries}
               contracts={activeSave.contracts}
+              playerMorale={activeLife.playerMorale}
               trainingFocus={activeSave.trainingFocus ?? "balanced"}
               onTrainingFocusChange={handleTrainingFocusChange}
               trainingIntensity={activeSave.trainingIntensity ?? "medium"}
@@ -1510,6 +1593,7 @@ export default function SerieASeason() {
                 onStartCupMatch={handleStartCupMatch}
                 onQuickSimulateCup={handleQuickSimulateCup}
                 onPressAnswer={handlePressAnswer}
+                onMeetingTone={handleMeetingTone}
               />
             ))}
 
@@ -1544,6 +1628,10 @@ export default function SerieASeason() {
               onAcceptOffer={handleAcceptOffer}
               onDeclineOffers={handleDeclineOffers}
               onSaveCustomization={handleSaveCustomization}
+              onSetAvatar={handleSetAvatar}
+              onSetTalent={handleSetTalent}
+              onUpgradeStadium={handleUpgradeStadium}
+              onAnswerQuiz={handleQuizAnswer}
             />
           )}
         </main>

@@ -175,6 +175,18 @@ export function progressOf(save: LocalCareerSave): CareerProgressState {
   return sanitizeProgress(save.progress) ?? emptyProgress();
 }
 
+/** Add XP (for example from the manager quiz) and refresh the badges. */
+export function addCareerXp(save: LocalCareerSave, amount: number): LocalCareerSave {
+  const gain = Math.max(0, Math.floor(amount));
+  if (gain === 0) return save;
+  const progress = progressOf(save);
+  const next: CareerProgressState = { ...progress, xp: progress.xp + gain };
+  return {
+    ...save,
+    progress: { ...next, badges: unlockedBadgeIds(save, next) },
+  };
+}
+
 /** Add the progress field to older saves, starting from the season history. */
 export function ensureProgressState(save: LocalCareerSave): LocalCareerSave {
   const existing = sanitizeProgress(save.progress);
