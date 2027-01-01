@@ -4,6 +4,7 @@ import { useSettingsStore } from "./store/settingsStore";
 import i18n, { changeAppLanguage } from "./i18n";
 import InstallPrompt from "./components/InstallPrompt";
 import AppErrorBoundary from "./components/AppErrorBoundary";
+import SplashScreen from "./components/SplashScreen";
 import "./App.css";
 
 const Settings = lazy(() => import("./pages/Settings"));
@@ -56,6 +57,7 @@ function App() {
   return (
     <BrowserRouter>
       <AppErrorBoundary>
+        <SplashScreen />
         <Suspense fallback={<LazyFallback />}>
           <Routes>
             <Route path="/" element={<SerieASeason />} />

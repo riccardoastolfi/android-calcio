@@ -1,11 +1,12 @@
 /* OpenFoot Manager service worker: app shell cache + network-first navigation. */
 
-const CACHE_NAME = "openfoot-shell-v2";
+const CACHE_NAME = "openfoot-shell-v3";
 const PRECACHE = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
   "/android-calcio-logo.svg",
+  "/sigla.mp3",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
