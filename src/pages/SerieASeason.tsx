@@ -498,20 +498,24 @@ export default function SerieASeason() {
     Object.keys(lineup).length === Object.keys(current.lineup).length &&
     Object.keys(lineup).every((slotId) => lineup[slotId] === current.lineup[slotId]);
 
-  const ensureUsableLineup = (current: LocalCareerSave): Record<string, string> => {
+  const ensureUsableLineup = (
+    current: LocalCareerSave,
+  ): { save: LocalCareerSave; lineup: Record<string, string> } => {
+    // A thin squad (contracts expired, players sold) must never block a match.
+    const base = ensureMinimumUserSquad(current);
     const usableLineup = sanitizeLineupForClub({
-      clubId: current.clubId,
-      formation: current.tactics.formation,
-      lineup: current.lineup,
-      playerClubs: current.playerClubs,
-      discipline: current.discipline,
-      playerDevelopment: current.playerDevelopment,
-      injuries: current.injuries,
+      clubId: base.clubId,
+      formation: base.tactics.formation,
+      lineup: base.lineup,
+      playerClubs: base.playerClubs,
+      discipline: base.discipline,
+      playerDevelopment: base.playerDevelopment,
+      injuries: base.injuries,
     });
-    if (!lineupsMatch(usableLineup, current)) {
-      updateActiveSave({ lineup: usableLineup });
+    if (base !== current || !lineupsMatch(usableLineup, base)) {
+      replaceActiveSave({ ...base, lineup: usableLineup });
     }
-    return usableLineup;
+    return { save: { ...base, lineup: usableLineup }, lineup: usableLineup };
   };
 
   const startArcadeSession = (params: {
@@ -614,28 +618,28 @@ export default function SerieASeason() {
       if (!userFixture) {
         throw new Error("Fixture della squadra non trovata");
       }
-      const usableLineup = ensureUsableLineup(current);
+      const { save: base, lineup: usableLineup } = ensureUsableLineup(current);
       const otherMatches: MatchResult[] = [];
-      const seed = `${current.careerSeed}:s${current.season ?? 1}`;
+      const seed = `${base.careerSeed}:s${base.season ?? 1}`;
       const otherResults = simulateOtherMatchdayFixtures({
         fixtures,
-        matchday: current.matchday,
-        userClubId: current.clubId,
-        userTactics: current.tactics,
+        matchday: base.matchday,
+        userClubId: base.clubId,
+        userTactics: base.tactics,
         userLineup: usableLineup,
         seed,
-        userMorale: moraleOf(current),
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        injuries: current.injuries,
-        playerDevelopment: current.playerDevelopment,
+        userMorale: moraleOf(base),
+        playerClubs: base.playerClubs,
+        discipline: base.discipline,
+        injuries: base.injuries,
+        playerDevelopment: base.playerDevelopment,
         onMatchDetail: (match: MatchResult) => {
           otherMatches.push(match);
         },
         excludeFixtureId: userFixture.id,
       });
       startArcadeSession({
-        current,
+        current: base,
         fixture: userFixture,
         usableLineup,
         kind: "league",
@@ -659,8 +663,8 @@ export default function SerieASeason() {
     if (!pending) return;
     setIsSimulating(true);
     try {
-      const usableLineup = ensureUsableLineup(current);
-      const matchday = Math.max(1, current.matchday - 1);
+      const { save: base, lineup: usableLineup } = ensureUsableLineup(current);
+      const matchday = Math.max(1, base.matchday - 1);
       const fixture: LocalFixture = {
         id: pending.fixture.id,
         matchday,
@@ -673,7 +677,7 @@ export default function SerieASeason() {
         pending.roundIndex,
       );
       startArcadeSession({
-        current,
+        current: base,
         fixture,
         usableLineup,
         kind: "cup",
@@ -760,36 +764,20 @@ export default function SerieASeason() {
       if (!userFixture) {
         throw new Error("Fixture della squadra non trovata");
       }
-      const usableLineup = sanitizeLineupForClub({
-        clubId: current.clubId,
-        formation: current.tactics.formation,
-        lineup: current.lineup,
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        playerDevelopment: current.playerDevelopment,
-        injuries: current.injuries,
-      });
-      const lineupChanged =
-        Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
-        Object.keys(usableLineup).some(
-          (slotId) => usableLineup[slotId] !== current.lineup[slotId],
-        );
-      if (lineupChanged) {
-        updateActiveSave({ lineup: usableLineup });
-      }
+      const { save: base, lineup: usableLineup } = ensureUsableLineup(current);
       const otherMatches: MatchResult[] = [];
       const params = {
         fixtures,
-        matchday: current.matchday,
-        userClubId: current.clubId,
-        userTactics: current.tactics,
+        matchday: base.matchday,
+        userClubId: base.clubId,
+        userTactics: base.tactics,
         userLineup: usableLineup,
-        seed: `${current.careerSeed}:s${current.season ?? 1}`,
-        userMorale: moraleOf(current),
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        injuries: current.injuries,
-        playerDevelopment: current.playerDevelopment,
+        seed: `${base.careerSeed}:s${base.season ?? 1}`,
+        userMorale: moraleOf(base),
+        playerClubs: base.playerClubs,
+        discipline: base.discipline,
+        injuries: base.injuries,
+        playerDevelopment: base.playerDevelopment,
         onMatchDetail: (match: MatchResult) => {
           otherMatches.push(match);
         },
@@ -831,24 +819,8 @@ export default function SerieASeason() {
     if (!pending) return;
     setIsSimulating(true);
     try {
-      const usableLineup = sanitizeLineupForClub({
-        clubId: current.clubId,
-        formation: current.tactics.formation,
-        lineup: current.lineup,
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        playerDevelopment: current.playerDevelopment,
-        injuries: current.injuries,
-      });
-      const lineupChanged =
-        Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
-        Object.keys(usableLineup).some(
-          (slotId) => usableLineup[slotId] !== current.lineup[slotId],
-        );
-      if (lineupChanged) {
-        updateActiveSave({ lineup: usableLineup });
-      }
-      const matchday = Math.max(1, current.matchday - 1);
+      const { save: base, lineup: usableLineup } = ensureUsableLineup(current);
+      const matchday = Math.max(1, base.matchday - 1);
       const fixture: LocalFixture = {
         id: pending.fixture.id,
         matchday,
@@ -856,21 +828,21 @@ export default function SerieASeason() {
         awayId: pending.fixture.awayId,
       };
       const seed = cupRoundSeed(
-        { careerSeed: current.careerSeed, season: current.season ?? 1 },
+        { careerSeed: base.careerSeed, season: base.season ?? 1 },
         competition,
         pending.roundIndex,
       );
       const created = createUserMatchSession({
         fixture,
-        userClubId: current.clubId,
-        userTactics: current.tactics,
+        userClubId: base.clubId,
+        userTactics: base.tactics,
         userLineup: usableLineup,
         seed,
-        userMorale: moraleOf(current),
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        injuries: current.injuries,
-        playerDevelopment: current.playerDevelopment,
+        userMorale: moraleOf(base),
+        playerClubs: base.playerClubs,
+        discipline: base.discipline,
+        injuries: base.injuries,
+        playerDevelopment: base.playerDevelopment,
       });
       playFirstHalf(created.session);
       setLiveMatch({
@@ -908,26 +880,7 @@ export default function SerieASeason() {
     if (!getPendingUserCupMatch(current, competition)) return;
     setIsSimulating(true);
     try {
-      const usableLineup = sanitizeLineupForClub({
-        clubId: current.clubId,
-        formation: current.tactics.formation,
-        lineup: current.lineup,
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        playerDevelopment: current.playerDevelopment,
-        injuries: current.injuries,
-      });
-      const lineupChanged =
-        Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
-        Object.keys(usableLineup).some(
-          (slotId) => usableLineup[slotId] !== current.lineup[slotId],
-        );
-      const base = lineupChanged
-        ? { ...current, lineup: usableLineup }
-        : current;
-      if (lineupChanged) {
-        updateActiveSave({ lineup: usableLineup });
-      }
+      const { save: base } = ensureUsableLineup(current);
       replaceActiveSave(playPendingUserCupMatch(base, competition));
     } catch (error) {
       console.error("[serie-a] Cup quick simulation failed:", error);
@@ -942,42 +895,26 @@ export default function SerieASeason() {
     if (!current || isSimulating || liveMatch || arcadeMatch || current.matchday > totalMatchdays) return;
     setIsSimulating(true);
     try {
-      const usableLineup = sanitizeLineupForClub({
-        clubId: current.clubId,
-        formation: current.tactics.formation,
-        lineup: current.lineup,
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        playerDevelopment: current.playerDevelopment,
-        injuries: current.injuries,
-      });
-      const lineupChanged =
-        Object.keys(usableLineup).length !== Object.keys(current.lineup).length ||
-        Object.keys(usableLineup).some(
-          (slotId) => usableLineup[slotId] !== current.lineup[slotId],
-        );
-      if (lineupChanged) {
-        updateActiveSave({ lineup: usableLineup });
-      }
+      const { save: base, lineup: usableLineup } = ensureUsableLineup(current);
       const matches: MatchResult[] = [];
       const simulation = simulateLocalMatchday({
         fixtures,
-        matchday: current.matchday,
-        userClubId: current.clubId,
-        userTactics: current.tactics,
+        matchday: base.matchday,
+        userClubId: base.clubId,
+        userTactics: base.tactics,
         userLineup: usableLineup,
-        seed: `${current.careerSeed}:s${current.season ?? 1}`,
-        userMorale: moraleOf(current),
-        playerClubs: current.playerClubs,
-        discipline: current.discipline,
-        injuries: current.injuries,
-        playerDevelopment: current.playerDevelopment,
+        seed: `${base.careerSeed}:s${base.season ?? 1}`,
+        userMorale: moraleOf(base),
+        playerClubs: base.playerClubs,
+        discipline: base.discipline,
+        injuries: base.injuries,
+        playerDevelopment: base.playerDevelopment,
         onMatchDetail: (match: MatchResult) => {
           matches.push(match);
         },
       });
-      const matchday = current.matchday;
-      const nextSave = finalizeMatchdaySave(current, {
+      const matchday = base.matchday;
+      const nextSave = finalizeMatchdaySave(base, {
         matchday,
         results: simulation.results,
         matches,
