@@ -31,6 +31,7 @@ import {
   unlockedAvatars,
   type ManagerTalent,
 } from "../../local/managerLife";
+import { leagueOfClubInfo } from "../../local/leagues";
 import type { LocalCareerSave } from "../../local/storage";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
@@ -60,6 +61,7 @@ export default function CareerTab({
   const club = customizedClub(save, save.clubId) ?? getClub(save.clubId);
   const customization = customizationOf(save);
   const seasonLabel = formatSeasonLabel(save.season ?? 1);
+  const leagueName = leagueOfClubInfo(save.clubId).name;
   const goals = computeCareerGoals(save);
   const doneCount = goals.filter((goal) => goal.done).length;
   const morale = moraleOf(save);
@@ -118,7 +120,7 @@ export default function CareerTab({
     <div className="space-y-2.5">
       <section className="cm-panel">
         <div className="cm-panel-head">
-          Carriera del mister <small>Serie A {seasonLabel}</small>
+          Carriera del mister <small>{leagueName} {seasonLabel}</small>
         </div>
         <div className="cm-panel-body">
           <div className="cm-scout-grid">

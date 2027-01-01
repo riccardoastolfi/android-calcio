@@ -29,7 +29,6 @@ import {
   getPlayerName,
   getSquadForClub,
   sanitizeLineupForClub,
-  SERIE_A_CLUB_IDS,
   type PlayerDevelopment,
 } from "./dataset";
 import { ensureMinimumUserSquad, resolveLoansAtSeasonEnd } from "./transfers";
@@ -49,7 +48,9 @@ import {
   estimatePlayerPotential,
 } from "./transfers";
 import type { LocalCareerSave, ManagerOffer } from "./storage";
-import { generateManagerOffers } from "./careerExtras";
+import { acceptManagerOffer, generateManagerOffers } from "./careerExtras";
+import { leagueInfo, leagueOfClub } from "./leagues";
+import { applySeasonFinances, ensureClubLife, fireManager } from "./clubLife";
 
 export type TrainingFocus =
   | "balanced"
@@ -172,6 +173,12 @@ export interface SeasonReport {
   youthCount: number;
   /** Job offers received on the bench after the season. */
   managerOffers?: ManagerOffer[];
+  /** Promotion or relegation decided at the end of the season. */
+  outcome?: "promoted" | "relegated";
+  /** Club coached by the manager in the next season after a move. */
+  movedToClubId?: string;
+  /** True when the board sacked the manager at the end of the season. */
+  fired?: { position: number; targetPosition: number; message: string };
 }
 
 export interface SeasonCompletion {
@@ -399,17 +406,19 @@ export function startNextSeason(
 ): SeasonCompletion {
   const season = normalizeSeason(save.season);
   const nextSeason = season + 1;
+  const league = leagueInfo(leagueOfClub(save.clubId));
   // Close cup rounds still waiting for the user's match before archiving them.
-  const seasonBase = playCupRoundsForMatchday(
-    save,
-    Number.MAX_SAFE_INTEGER,
-  );
+  // Cups exist only for Serie A clubs.
+  const seasonBase =
+    league.id === "serie-a"
+      ? playCupRoundsForMatchday(save, Number.MAX_SAFE_INTEGER)
+      : save;
   const seasonStats = seasonBase.seasonStats ?? {};
   const developmentBefore = save.playerDevelopment ?? {};
   const trainingFocus = normalizeTrainingFocus(save.trainingFocus);
 
   const standings = computeStandings(
-    SERIE_A_CLUB_IDS,
+    league.clubIds,
     fixtures,
     save.results ?? {},
   );
@@ -503,12 +512,48 @@ export function startNextSeason(
       : null;
   const objective =
     save.objective ??
-    createSeasonObjective({ clubId: save.clubId, season, previousPosition });
+    createSeasonObjective({
+      clubId: save.clubId,
+      season,
+      previousPosition,
+      leagueId: league.id,
+    });
   const objectiveVerdict = evaluateSeasonObjective(objective, userPosition);
+  const cupWinners = cupWinnersOf(seasonBase.cups);
+  // Serie B: the top 3 managers move up to a Serie A club. Serie A: the
+  // bottom 3 managers go down to a Serie B club. Other leagues stay as they are.
+  let nextClubId = save.clubId;
+  let outcome: "promoted" | "relegated" | undefined;
+  if (league.id === "serie-b" && userPosition <= 3) {
+    const target = [...leagueInfo("serie-a").clubs].sort(
+      (a, b) =>
+        a.estimated.squadStrength - b.estimated.squadStrength ||
+        a.id.localeCompare(b.id),
+    )[0];
+    if (target) {
+      nextClubId = target.id;
+      outcome = "promoted";
+    }
+  } else if (
+    league.id === "serie-a" &&
+    userPosition >= league.clubs.length - 2
+  ) {
+    const target = [...leagueInfo("serie-b").clubs].sort(
+      (a, b) =>
+        b.estimated.squadStrength - a.estimated.squadStrength ||
+        a.id.localeCompare(b.id),
+    )[0];
+    if (target) {
+      nextClubId = target.id;
+      outcome = "relegated";
+    }
+  }
+  const nextLeague = leagueInfo(leagueOfClub(nextClubId));
   const nextObjective = createSeasonObjective({
-    clubId: save.clubId,
+    clubId: nextClubId,
     season: nextSeason,
-    previousPosition: userPosition,
+    previousPosition: outcome ? null : userPosition,
+    leagueId: nextLeague.id,
   });
   const nextYouth = advanceYouthForNextSeason({
     youth: save.youth ?? [],
@@ -535,7 +580,7 @@ export function startNextSeason(
     userTopScorerName,
     userTopScorerGoals: userTopScorer?.goals ?? 0,
     finalStandings: standings.map((row) => row.clubId),
-    cupWinners: cupWinnersOf(seasonBase.cups),
+    cupWinners,
     objective: {
       label: objective.label,
       targetPosition: objective.targetPosition,
@@ -544,6 +589,52 @@ export function startNextSeason(
     },
     trainingFocus,
   };
+
+  const seasonPlayed = Object.keys(save.results ?? {}).length > 0;
+  const relegatedZone =
+    !objectiveVerdict.reached && userPosition >= league.clubs.length - 2;
+  if (seasonPlayed && (objectiveVerdict.severity === "danger" || relegatedZone)) {
+    const firedRecord = {
+      season,
+      matchday: save.matchday,
+      position: userPosition,
+      targetPosition: objective.targetPosition,
+      message: `${objectiveVerdict.message} La società ti ha esonerato.`,
+    };
+    const firedSave = fireManager(
+      {
+        ...ensureClubLife(save),
+        seasonHistory: [...previousHistory, historyEntry],
+        objective,
+        updatedAt: new Date().toISOString(),
+      },
+      firedRecord,
+    );
+    const firedReport: SeasonReport = {
+      season,
+      seasonLabel: formatSeasonLabel(season),
+      nextSeasonLabel: formatSeasonLabel(nextSeason),
+      championClubId,
+      userPosition,
+      userPoints: historyEntry.userPoints,
+      topScorerName,
+      topScorerPlayerId: topScorer?.playerId ?? null,
+      topScorerGoals: historyEntry.topScorerGoals,
+      expiredCount,
+      squadChanges,
+      objectiveVerdict,
+      nextObjective,
+      trainingFocus,
+      youthCount: save.youth?.length ?? 0,
+      managerOffers: [],
+      fired: {
+        position: userPosition,
+        targetPosition: objective.targetPosition,
+        message: firedRecord.message,
+      },
+    };
+    return { save: firedSave, report: firedReport };
+  }
 
   const discipline = resetDisciplineForNewSeason(save.discipline);
   const loansResolved = resolveLoansAtSeasonEnd(save);
@@ -605,6 +696,7 @@ export function startNextSeason(
       season: nextSeason,
       careerSeed: save.careerSeed,
       history: nextHistory,
+      leagueId: nextLeague.id,
     }),
     seasonStats: {},
     playerDevelopment: development,
@@ -625,19 +717,34 @@ export function startNextSeason(
     updatedAt: new Date().toISOString(),
   };
 
-  const cupWinners = cupWinnersOf(seasonBase.cups);
   const seasonResult = {
     champion: championClubId === save.clubId,
     cupsWon: cupWinners.filter((winner) => winner.clubId === save.clubId).length,
     objectiveReached: objectiveVerdict.reached,
   };
-  const nextSave = applySeasonProgress(
+  let prepared = baseNextSave;
+  if (outcome) {
+    prepared = acceptManagerOffer(baseNextSave, nextClubId);
+    prepared = {
+      ...prepared,
+      objective: nextObjective,
+      cups: createCupsForSeason({
+        season: nextSeason,
+        careerSeed: save.careerSeed,
+        history: nextHistory,
+        leagueId: nextLeague.id,
+      }),
+      managerOffers: [],
+    };
+  }
+  let nextSave = applySeasonProgress(
     applyLifeSeason(
-      ensureManagerLife(ensureMinimumUserSquad(baseNextSave)),
+      ensureManagerLife(ensureMinimumUserSquad(ensureClubLife(prepared))),
       seasonResult,
     ),
     seasonResult,
   );
+  nextSave = applySeasonFinances(nextSave);
 
   const report: SeasonReport = {
     season,
@@ -654,8 +761,9 @@ export function startNextSeason(
     objectiveVerdict,
     nextObjective,
     trainingFocus,
-    youthCount: nextYouth.length,
-    managerOffers,
+    youthCount: nextSave.youth?.length ?? nextYouth.length,
+    managerOffers: outcome ? [] : managerOffers,
+    ...(outcome ? { outcome, movedToClubId: nextClubId } : {}),
   };
 
   return { save: nextSave, report };

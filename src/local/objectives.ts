@@ -2,8 +2,9 @@
  * Board objectives: every season the club asks the manager for a league
  * position. At the end of the season the board gives a verdict.
  */
-import { getClub, SERIE_A_CLUBS } from "./dataset";
+import { getClub } from "./dataset";
 import { normalizeSeason } from "./fixtures";
+import { leagueInfo, leagueOfClub } from "./leagues";
 import type { LocalCareerSave } from "./storage";
 
 export type ObjectiveKind =
@@ -37,32 +38,15 @@ export interface ObjectiveStatus {
   text: string;
 }
 
-const KIND_BY_TARGET: readonly { maxTarget: number; kind: ObjectiveKind; label: string }[] = [
-  { maxTarget: 1, kind: "title", label: "Vincere la Serie A" },
-  { maxTarget: 4, kind: "champions", label: "Qualificarsi in Champions League" },
-  { maxTarget: 7, kind: "europe", label: "Qualificarsi in Europa" },
-  { maxTarget: 10, kind: "top-half", label: "Chiudere nella prima metà" },
-  { maxTarget: 15, kind: "survival-comfortable", label: "Salvezza tranquilla" },
-  { maxTarget: 20, kind: "survival", label: "Salvarsi" },
-];
-
-function clampPosition(value: number): number {
-  if (!Number.isFinite(value)) return 20;
-  return Math.min(20, Math.max(1, Math.round(value)));
+function clampPosition(value: number, max = 20): number {
+  if (!Number.isFinite(value)) return max;
+  return Math.min(max, Math.max(1, Math.round(value)));
 }
 
-function objectiveKindForTarget(targetPosition: number): {
-  kind: ObjectiveKind;
-  label: string;
-} {
-  const target = clampPosition(targetPosition);
-  const found = KIND_BY_TARGET.find((entry) => target <= entry.maxTarget);
-  return found ?? KIND_BY_TARGET[KIND_BY_TARGET.length - 1];
-}
-
-/** 1-based rank of a club by estimated squad strength. */
-export function clubStrengthRank(clubId: string): number {
-  const ordered = [...SERIE_A_CLUBS].sort(
+/** 1-based rank of a club by estimated squad strength inside its league. */
+export function clubStrengthRank(clubId: string, leagueId?: string): number {
+  const league = leagueInfo(leagueId ?? leagueOfClub(clubId));
+  const ordered = [...league.clubs].sort(
     (a, b) =>
       b.estimated.squadStrength - a.estimated.squadStrength ||
       a.documented.name.localeCompare(b.documented.name, "it"),
@@ -71,13 +55,55 @@ export function clubStrengthRank(clubId: string): number {
   return index >= 0 ? index + 1 : ordered.length;
 }
 
-function baseTargetForRank(rank: number): number {
+function baseTargetForRank(rank: number, leagueId: string, size: number): number {
+  if (leagueId === "serie-b") {
+    if (rank <= 1) return 1;
+    if (rank <= 3) return 3;
+    if (rank <= 8) return 8;
+    if (rank <= 15) return 15;
+    return 17;
+  }
+  if (leagueId === "serie-a") {
+    if (rank <= 2) return 1;
+    if (rank <= 5) return 4;
+    if (rank <= 8) return 7;
+    if (rank <= 12) return 10;
+    if (rank <= 17) return 15;
+    return 17;
+  }
+  const half = Math.round(size / 2);
   if (rank <= 2) return 1;
   if (rank <= 5) return 4;
   if (rank <= 8) return 7;
-  if (rank <= 12) return 10;
-  if (rank <= 17) return 15;
-  return 17;
+  if (rank <= half) return half;
+  if (rank <= Math.round(size * 0.75)) return Math.round(size * 0.75);
+  return Math.max(1, size - 3);
+}
+
+function objectiveForTarget(
+  leagueId: string,
+  leagueName: string,
+  targetPosition: number,
+): { kind: ObjectiveKind; label: string } {
+  if (leagueId === "serie-b") {
+    if (targetPosition <= 1) return { kind: "title", label: "Vincere la Serie B" };
+    if (targetPosition <= 3) return { kind: "champions", label: "Promozione in Serie A" };
+    if (targetPosition <= 8) return { kind: "top-half", label: "Chiudere tra le prime 8" };
+    if (targetPosition <= 15) {
+      return { kind: "survival-comfortable", label: "Salvezza tranquilla" };
+    }
+    return { kind: "survival", label: "Salvarsi" };
+  }
+  if (targetPosition <= 1) return { kind: "title", label: `Vincere la ${leagueName}` };
+  if (targetPosition <= 4) {
+    return { kind: "champions", label: "Qualificarsi in Champions League" };
+  }
+  if (targetPosition <= 7) return { kind: "europe", label: "Qualificarsi in Europa" };
+  if (targetPosition <= 10) return { kind: "top-half", label: "Chiudere nella prima metà" };
+  if (targetPosition <= 15) {
+    return { kind: "survival-comfortable", label: "Salvezza tranquilla" };
+  }
+  return { kind: "survival", label: "Salvarsi" };
 }
 
 export function createSeasonObjective(params: {
@@ -85,20 +111,28 @@ export function createSeasonObjective(params: {
   season?: number;
   /** League position of the previous season, when available. */
   previousPosition?: number | null;
+  /** League of the club. Defaults to the club's own league. */
+  leagueId?: string;
 }): SeasonObjective {
   const season = normalizeSeason(params.season);
-  const baseTarget = baseTargetForRank(clubStrengthRank(params.clubId));
+  const league = leagueInfo(params.leagueId ?? leagueOfClub(params.clubId));
+  const size = league.clubs.length;
+  const baseTarget = baseTargetForRank(
+    clubStrengthRank(params.clubId, league.id),
+    league.id,
+    size,
+  );
   const previous =
     typeof params.previousPosition === "number" && params.previousPosition >= 1
-      ? clampPosition(params.previousPosition)
+      ? clampPosition(params.previousPosition, size)
       : null;
   // After a season above expectations, the board raises the bar.
   const targetPosition = previous !== null ? Math.min(baseTarget, previous) : baseTarget;
-  const { kind, label } = objectiveKindForTarget(targetPosition);
+  const { kind, label } = objectiveForTarget(league.id, league.name, targetPosition);
   const description =
     targetPosition === 1
-      ? "Primo posto in Serie A."
-      : `Almeno il ${targetPosition}° posto in Serie A.`;
+      ? `Primo posto in ${league.name}.`
+      : `Almeno il ${targetPosition}° posto in ${league.name}.`;
   return { season, kind, label, description, targetPosition };
 }
 
@@ -147,7 +181,7 @@ export function evaluateSeasonObjective(
     reached: false,
     severity: "danger",
     title: "Obiettivo mancato",
-    message: `La società è delusa: ${finalPosition}° posto contro un obiettivo di ${target}°. La panchina resta, ma la fiducia è in calo.`,
+    message: `La società è delusa: ${finalPosition}° posto contro un obiettivo di ${target}°. La fiducia è al minimo.`,
     position: finalPosition,
     targetPosition: target,
   };
@@ -193,6 +227,7 @@ export function ensureObjectiveState(save: LocalCareerSave): LocalCareerSave {
       clubId: save.clubId,
       season,
       previousPosition: lastEntry?.userPosition ?? null,
+      leagueId: leagueOfClub(save.clubId),
     }),
   };
 }

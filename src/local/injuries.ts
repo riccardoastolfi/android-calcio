@@ -124,6 +124,10 @@ export interface ApplyMatchdayInjuriesInput {
   careerSeed: string;
   season?: number;
   matchday: number;
+  /** Injury chance in percent of the normal value (staff medico). */
+  chancePercent?: number;
+  /** Matchdays removed from every new injury (staff fisioterapista). */
+  severityReduction?: number;
 }
 
 export interface ApplyMatchdayInjuriesResult {
@@ -156,10 +160,15 @@ export function applyMatchdayInjuries(
         `${input.careerSeed}:s${season}:injury:${input.matchday}:${stat.playerId}`,
       );
       const chance = Math.round(
-        (INJURY_CHANCE_PER_1000 * Math.min(90, stat.minutes)) / 90,
+        ((INJURY_CHANCE_PER_1000 * Math.min(90, stat.minutes)) / 90) *
+          (Math.max(0, input.chancePercent ?? 100) / 100),
       );
       if (hash % 1000 >= chance) continue;
-      const matchesOut = rollInjuryLength(hash >>> 11);
+      const reduction = Math.max(0, Math.floor(input.severityReduction ?? 0));
+      const matchesOut = Math.max(
+        1,
+        rollInjuryLength(hash >>> 11) - reduction,
+      );
       next[stat.playerId] = { matchesOut, label: injuryLabel(matchesOut) };
       newInjuries.push({ playerId: stat.playerId, matchesOut, label: injuryLabel(matchesOut) });
     }

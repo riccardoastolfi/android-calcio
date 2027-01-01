@@ -21,8 +21,8 @@ import {
   getPlayerClubId,
   getPlayerName,
   getSquadForClub,
-  SERIE_A_CLUB_IDS,
 } from "../../local/dataset";
+import { firedRecordOf, isSaveFired } from "../../local/clubLife";
 import { customizedClub } from "../../local/customization";
 import {
   getPlayerDiscipline,
@@ -68,6 +68,8 @@ import { formatMinute } from "./helpers";
 interface MatchdayTabProps {
   save: LocalCareerSave;
   fixtures: readonly LocalFixture[];
+  clubIds: readonly string[];
+  leagueName: string;
   totalMatchdays: number;
   isSimulating: boolean;
   lastSimulation: { matchday: number; detail: MatchResult | null } | null;
@@ -161,6 +163,8 @@ function describeEvent(event: MatchEvent): string | null {
 export default function MatchdayTab({
   save,
   fixtures,
+  clubIds,
+  leagueName,
   totalMatchdays,
   isSimulating,
   lastSimulation,
@@ -179,7 +183,7 @@ export default function MatchdayTab({
   onMeetingTone,
 }: MatchdayTabProps) {
   if (save.matchday > totalMatchdays) {
-    const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results);
+    const standings = computeStandings(clubIds, fixtures, save.results);
     const position = standings.findIndex((row) => row.clubId === save.clubId) + 1;
     const row = standings[position - 1];
     const club = getClub(save.clubId);
@@ -192,6 +196,8 @@ export default function MatchdayTab({
       save.objective ??
       createSeasonObjective({ clubId: save.clubId, season: save.season ?? 1 });
     const verdict = evaluateSeasonObjective(objective, position);
+    const fired = isSaveFired(save);
+    const firedRecord = firedRecordOf(save);
     const cupWinners = (save.cups ?? [])
       .filter((cup) => cup.winnerId !== null)
       .sort(
@@ -230,7 +236,7 @@ export default function MatchdayTab({
                 margin: 0,
               }}
             >
-              Stagione conclusa
+              {fired ? "Sei stato esonerato" : "Stagione conclusa"}
             </p>
             <p style={{ margin: "8px 0 0", fontSize: 13 }}>
               {club?.documented.name ?? save.clubId}: <strong>{position}° posto</strong>{" "}
@@ -243,6 +249,15 @@ export default function MatchdayTab({
             >
               <strong>{verdict.title}:</strong> {verdict.message}
             </div>
+            {fired && firedRecord && (
+              <div
+                className="cm-banner cm-banner-danger"
+                role="status"
+                style={{ marginTop: 8, textAlign: "left" }}
+              >
+                <strong>Esonerato:</strong> {firedRecord.message}
+              </div>
+            )}
             <p className="cm-note" style={{ margin: "6px auto 0", maxWidth: 520 }}>
               Obiettivo della stagione: {objective.label} ({objective.description})
             </p>
@@ -275,7 +290,7 @@ export default function MatchdayTab({
               className="flex flex-wrap justify-center gap-2"
               style={{ marginTop: 14 }}
             >
-              {onStartNextSeason && (
+              {onStartNextSeason && !fired && (
                 <button
                   type="button"
                   onClick={onStartNextSeason}
@@ -343,7 +358,7 @@ export default function MatchdayTab({
     lastSimulation && lastSimulation.matchday === lastMatchday
       ? lastSimulation.detail
       : null;
-  const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results);
+  const standings = computeStandings(clubIds, fixtures, save.results);
   const userPosition =
     standings.findIndex((row) => row.clubId === save.clubId) + 1;
   const objective =
@@ -431,7 +446,7 @@ export default function MatchdayTab({
         <div className="cm-panel-head">
           Quadro stagione{" "}
           <small>
-            {getClub(save.clubId)?.documented.name ?? save.clubId} · Serie A{" "}
+            {getClub(save.clubId)?.documented.name ?? save.clubId} · {leagueName}{" "}
             {seasonLabel}
           </small>
         </div>
@@ -908,7 +923,7 @@ export default function MatchdayTab({
           </section>
 
           <MiniStandings
-            standings={computeStandings(SERIE_A_CLUB_IDS, fixtures, save.results)}
+            standings={computeStandings(clubIds, fixtures, save.results)}
             userClubId={save.clubId}
             matchday={lastMatchday}
           />
@@ -1259,6 +1274,29 @@ function SeasonReportPanel({
           >
             <strong>{report.objectiveVerdict.title}:</strong>{" "}
             {report.objectiveVerdict.message}
+          </div>
+        )}
+        {report.fired && (
+          <div
+            className="cm-banner cm-banner-danger"
+            role="status"
+            style={{ marginBottom: 10 }}
+          >
+            <strong>Esonerato:</strong> {report.fired.message}
+          </div>
+        )}
+        {report.outcome && report.movedToClubId && (
+          <div
+            className="cm-banner cm-banner-success"
+            role="status"
+            style={{ marginBottom: 10 }}
+          >
+            <strong>
+              {report.outcome === "promoted" ? "Promosso!" : "Retrocesso."}
+            </strong>{" "}
+            {report.outcome === "promoted"
+              ? `Alleni ora il ${getClub(report.movedToClubId)?.documented.name ?? report.movedToClubId} in Serie A.`
+              : `Alleni ora il ${getClub(report.movedToClubId)?.documented.name ?? report.movedToClubId} in Serie B.`}
           </div>
         )}
         <p style={{ margin: 0, fontSize: 13 }}>

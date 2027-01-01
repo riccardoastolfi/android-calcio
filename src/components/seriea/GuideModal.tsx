@@ -10,7 +10,7 @@ interface GuideStep {
 const STEPS: readonly GuideStep[] = [
   {
     title: "Benvenuto in panchina",
-    text: "Alleni una squadra della Serie A 2026/27. Il tuo obiettivo stagionale è nella scheda Carriera. Tutto si salva in locale su questo dispositivo: puoi chiudere e riprendere quando vuoi.",
+    text: "Alleni una squadra di Serie A, Serie B o di un campionato estero nel 2026/27. Il tuo obiettivo stagionale è nella scheda Carriera. Tutto si salva in locale su questo dispositivo: puoi chiudere e riprendere quando vuoi.",
   },
   {
     title: "Gioca la giornata",
@@ -57,7 +57,7 @@ export default function GuideModal({ onClose }: GuideModalProps) {
           <div className="min-w-0">
             <h2>Guida alla prima carriera</h2>
             <p className="cm-reminders-sub">
-              Serie A 2026/27 · passo {step + 1} di {STEPS.length}
+              Android Calcio 2026/27 · passo {step + 1} di {STEPS.length}
             </p>
           </div>
           <button type="button" className="cm-btn cm-btn-sm" onClick={onClose}>

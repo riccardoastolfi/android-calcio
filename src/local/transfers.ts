@@ -37,6 +37,7 @@ import {
   seasonReferenceDate,
   seasonStartYear,
 } from "./fixtures";
+import { leagueOfClubInfo } from "./leagues";
 import type { ActiveLoan, LocalCareerSave } from "./storage";
 
 export const SEASON_START_YEAR = 2026;
@@ -1026,7 +1027,11 @@ export function generateIncomingOffers(save: LocalCareerSave): LocalCareerSave {
   const squadIds = new Set(userSquad.map((player) => player.id));
   const offers = save.offers.filter((offer) => squadIds.has(offer.playerId));
   const playerIdsWithOffer = new Set(offers.map((offer) => offer.playerId));
-  const buyers = SERIE_A_CLUBS.filter((club) => club.id !== save.clubId);
+  const buyers =
+    leagueOfClubInfo(save.clubId).clubs.filter((club) => club.id !== save.clubId)
+      .length > 0
+      ? leagueOfClubInfo(save.clubId).clubs.filter((club) => club.id !== save.clubId)
+      : SERIE_A_CLUBS.filter((club) => club.id !== save.clubId);
 
   for (const player of userSquad) {
     const contract = getContract(save, player.id);

@@ -9,6 +9,13 @@ import {
   sanitizeLineupForClub,
 } from "./dataset";
 import { formatSeasonLabel, normalizeSeason } from "./fixtures";
+import {
+  canChooseRitiro,
+  friendliesOfSeason,
+  isPreSeason,
+  isSaveFired,
+  MAX_FRIENDLIES,
+} from "./clubLife";
 import type { LocalCareerSave } from "./storage";
 import { getContract, isContractExpiringInSave } from "./transfers";
 
@@ -19,6 +26,7 @@ export type ReminderTab =
   | "market"
   | "cups"
   | "standings"
+  | "club"
   | "career";
 
 export type ReminderMarketSection = "overview" | "squad" | "buy" | "free";
@@ -52,7 +60,40 @@ export function computeReminders(
   const seasonOver = save.matchday > params.totalMatchdays;
   const reminders: CareerReminder[] = [];
 
-  if (seasonOver) {
+  if (!seasonOver && isPreSeason(save)) {
+    if (canChooseRitiro(save)) {
+      reminders.push({
+        id: "ritiro",
+        title: "Ritiro estivo",
+        detail:
+          "Scegli dove preparare la stagione: il ritiro dà morale a tutta la squadra.",
+        actionLabel: "Scegli il ritiro",
+        tab: "club",
+        tone: "info",
+      });
+    } else if (friendliesOfSeason(save).length < MAX_FRIENDLIES) {
+      reminders.push({
+        id: "friendlies",
+        title: "Amichevoli di preparazione",
+        detail: `Hai giocato ${friendliesOfSeason(save).length} amichevoli su ${MAX_FRIENDLIES}: puoi giocare le altre prima del campionato.`,
+        actionLabel: "Vai alle amichevoli",
+        tab: "club",
+        tone: "info",
+      });
+    }
+  }
+
+  if (isSaveFired(save)) {
+    reminders.push({
+      id: "fired",
+      title: "Sei stato esonerato",
+      detail:
+        "La società ha chiuso il rapporto: puoi tornare alle carriere e iniziarne una nuova.",
+      actionLabel: "Torna alle carriere",
+      tab: "matchday",
+      tone: "warning",
+    });
+  } else if (seasonOver) {
     reminders.push({
       id: "season-end",
       title: "Stagione conclusa",

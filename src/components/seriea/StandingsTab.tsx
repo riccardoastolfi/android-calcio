@@ -1,5 +1,5 @@
 import { CUP_SHORT_LABELS } from "../../local/cups";
-import { getClub, getPlayerName, SERIE_A_CLUB_IDS } from "../../local/dataset";
+import { getClub, getPlayerName } from "../../local/dataset";
 import type { DisciplineState } from "../../local/discipline";
 import type { SeasonHistoryEntry, SeasonStatsState } from "../../local/development";
 import {
@@ -19,6 +19,8 @@ import { PlayerLink } from "./PlayerLink";
 interface StandingsTabProps {
   fixtures: readonly LocalFixture[];
   results: Readonly<Record<string, StoredMatchResult>>;
+  clubIds: readonly string[];
+  leagueName: string;
   userClubId: string;
   season?: number;
   history?: readonly SeasonHistoryEntry[];
@@ -29,13 +31,15 @@ interface StandingsTabProps {
 export default function StandingsTab({
   fixtures,
   results,
+  clubIds,
+  leagueName,
   userClubId,
   season = 1,
   history = [],
   seasonStats,
   discipline,
 }: StandingsTabProps) {
-  const standings = computeStandings(SERIE_A_CLUB_IDS, fixtures, results);
+  const standings = computeStandings(clubIds, fixtures, results);
   const seasonLabel = formatSeasonLabel(season);
   const topScorers = currentSeasonTopScorers(seasonStats, 10);
   const topAssists = Object.entries(seasonStats ?? {})
@@ -82,7 +86,7 @@ export default function StandingsTab({
     <div className="space-y-2.5">
       <section className="cm-panel">
       <div className="cm-panel-head">
-        Classifica Serie A {seasonLabel}{" "}
+        Classifica {leagueName} {seasonLabel}{" "}
         <small>{standings.filter((row) => row.played > 0).length > 0 ? "Stagione in corso" : "Inizio stagione"}</small>
       </div>
       <div className="cm-table-wrap">

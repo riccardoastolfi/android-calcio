@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Award,
   Briefcase,
+  Building2,
   ClipboardList,
   Play,
   Trophy,
@@ -36,6 +37,7 @@ import ArcadeMatchView from "../components/seriea/ArcadeMatchView";
 import CareerLanding from "../components/seriea/CareerLanding";
 import CareerTab from "../components/seriea/CareerTab";
 import ClubBadge from "../components/seriea/ClubBadge";
+import ClubTab from "../components/seriea/ClubTab";
 import CupsTab from "../components/seriea/CupsTab";
 import GuideModal, { GUIDE_STORAGE_KEY } from "../components/seriea/GuideModal";
 import LiveMatchView from "../components/seriea/LiveMatchView";
@@ -55,7 +57,6 @@ import {
   getClub,
   getSquadForClub,
   sanitizeLineupForClub,
-  SERIE_A_CLUB_IDS,
   simulateLocalMatchday,
   simulateOtherMatchdayFixtures,
   storedResultFromMatch,
@@ -100,15 +101,29 @@ import { createSeasonObjective } from "../local/objectives";
 import { computeReminders, type CareerReminder } from "../local/reminders";
 import { createInitialYouth, promoteYouthProspect } from "../local/youth";
 import {
-  buildRoundRobinFixtures,
   computeStandings,
   fixturesForMatchday,
   formatSeasonLabel,
-  totalMatchdaysOf,
   type LocalFixture,
   type StoredMatchResult,
   type StoredPlayerRating,
 } from "../local/fixtures";
+import {
+  leagueInfo,
+  leagueOfClub,
+  leagueOfClubInfo,
+} from "../local/leagues";
+import {
+  applyMatchdayFinances,
+  applySeasonFinances,
+  clubLifeOf,
+  emptyClubLife,
+  isSaveFired,
+  maybeFireDuringSeason,
+  setIndividualTraining,
+  staffLevel,
+  type IndividualFocus,
+} from "../local/clubLife";
 import {
   createLocalId,
   loadLocalCareers,
@@ -161,6 +176,7 @@ type CareerTab =
   | "market"
   | "cups"
   | "standings"
+  | "club"
   | "career";
 
 interface LiveMatchState {
@@ -229,6 +245,8 @@ function finalizeMatchdaySave(
       careerSeed: save.careerSeed,
       season: save.season ?? 1,
       matchday: input.matchday,
+      chancePercent: 100 - 20 * staffLevel(save, "medico"),
+      severityReduction: staffLevel(save, "fisioterapista"),
     }).injuries,
     seasonStats: accumulateMatchdayStats(save.seasonStats, input.matches),
     updatedAt: new Date().toISOString(),
@@ -236,8 +254,10 @@ function finalizeMatchdaySave(
   const userMatch = input.matches.find(
     (match) => match.homeTeamId === save.clubId || match.awayTeamId === save.clubId,
   );
+  let userIsHome = false;
   if (userMatch) {
     const isHome = userMatch.homeTeamId === save.clubId;
+    userIsHome = isHome;
     const goalsFor = isHome ? userMatch.homeGoals : userMatch.awayGoals;
     const goalsAgainst = isHome ? userMatch.awayGoals : userMatch.homeGoals;
     updated = applyMoraleResult(
@@ -259,6 +279,10 @@ function finalizeMatchdaySave(
         .map((entry) => entry.playerId),
     });
   }
+  updated = applyMatchdayFinances(updated, {
+    isHome: userIsHome,
+    matchday: input.matchday,
+  });
   updated = applyWeeklyTraining(updated, input.matchday);
   if (updated.matchday > input.totalMatchdays) {
     updated = expireUserContracts(updated);
@@ -268,9 +292,12 @@ function finalizeMatchdaySave(
   } else {
     updated = generateIncomingOffers(updated);
   }
-  updated = playCupRoundsForMatchday(updated, input.matchday, {
-    holdUserRound: true,
-  });
+  if ((updated.cups?.length ?? 0) > 0) {
+    updated = playCupRoundsForMatchday(updated, input.matchday, {
+      holdUserRound: true,
+    });
+  }
+  updated = maybeFireDuringSeason(updated, input.totalMatchdays);
   try {
     updated = {
       ...updated,
@@ -298,6 +325,7 @@ const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
   { id: "market", label: "Mercato", icon: ArrowLeftRight },
   { id: "cups", label: "Coppe", icon: Award },
   { id: "standings", label: "Classifica", icon: Trophy },
+  { id: "club", label: "Club", icon: Building2 },
   { id: "career", label: "Carriera", icon: Briefcase },
 ];
 
@@ -336,9 +364,6 @@ export default function SerieASeason() {
     setArcadeMatch(null);
   };
 
-  const fixtures = useMemo(() => buildRoundRobinFixtures(SERIE_A_CLUB_IDS), []);
-  const totalMatchdays = useMemo(() => totalMatchdaysOf(fixtures), [fixtures]);
-
   useEffect(() => {
     const ok = saveLocalCareers(saves);
     setSaveStatus({ ok, at: new Date().toISOString() });
@@ -362,10 +387,22 @@ export default function SerieASeason() {
   const activeClub = activeSave
     ? customizedClub(activeSave, activeSave.clubId) ?? getClub(activeSave.clubId)
     : undefined;
+  const activeLeague = useMemo(
+    () =>
+      activeSave ? leagueOfClubInfo(activeSave.clubId) : leagueInfo("serie-a"),
+    [activeSave?.clubId],
+  );
+  const fixtures = activeLeague.fixtures;
+  const totalMatchdays = activeLeague.totalMatchdays;
+  const visibleTabs = useMemo(() => {
+    const showCups = (activeSave?.cups?.length ?? 0) > 0;
+    return showCups ? TABS : TABS.filter((item) => item.id !== "cups");
+  }, [activeSave?.cups?.length]);
 
   const standings = useMemo(
-    () => computeStandings(SERIE_A_CLUB_IDS, fixtures, activeSave?.results ?? {}),
-    [fixtures, activeSave?.results],
+    () =>
+      computeStandings(activeLeague.clubIds, fixtures, activeSave?.results ?? {}),
+    [activeLeague, fixtures, activeSave?.results],
   );
 
   const reminders = useMemo(
@@ -396,7 +433,12 @@ export default function SerieASeason() {
       results: {},
       discipline: createDisciplineState(),
       injuries: createInjuryState(),
-      cups: createCupsForSeason({ season: 1, careerSeed, history: [] }),
+      cups: createCupsForSeason({
+        season: 1,
+        careerSeed,
+        history: [],
+        leagueId: leagueOfClub(clubId),
+      }),
       season: 1,
       seasonStats: {},
       playerDevelopment: {},
@@ -412,6 +454,7 @@ export default function SerieASeason() {
       youth: createInitialYouth({ clubId, season: 1, careerSeed }),
       customization: defaultCustomizationForClub(clubId),
       life: emptyLife(),
+      club: emptyClubLife(clubId),
       ...transferState,
       freeAgentPool: freeAgentState.freeAgentPool,
       playerClubs: {
@@ -419,12 +462,13 @@ export default function SerieASeason() {
         ...freeAgentState.playerClubs,
       },
     };
-    setSaves((previous) => [newSave, ...previous]);
+    const startedSave = applySeasonFinances(newSave);
+    setSaves((previous) => [startedSave, ...previous]);
     setLastSimulation(null);
     setLiveMatch(null);
     clearArcade();
     setSeasonReport(null);
-    setActiveSaveId(newSave.id);
+    setActiveSaveId(startedSave.id);
     setMarketSection("overview");
     setTab("squad");
     let guideSeen = true;
@@ -476,6 +520,16 @@ export default function SerieASeason() {
     updateActiveSave({
       trainingIntensity: normalizeTrainingIntensity(intensity),
     });
+  };
+
+  const handleSetIndividualTraining = (
+    playerId: string,
+    focus: IndividualFocus | null,
+  ): string | null => {
+    if (!activeSave) return null;
+    const result = setIndividualTraining(activeSave, playerId, focus);
+    if (result.ok) replaceActiveSave(result.save);
+    return result.message || null;
   };
 
   const handlePressAnswer = (answer: PressAnswer) => {
@@ -1184,7 +1238,7 @@ export default function SerieASeason() {
 
   const handleStartNextSeason = () => {
     const current = activeSave;
-    if (!current || current.matchday <= totalMatchdays) return;
+    if (!current || current.matchday <= totalMatchdays || isSaveFired(current)) return;
     const { save: next, report } = startNextSeason(
       current,
       fixtures,
@@ -1219,7 +1273,6 @@ export default function SerieASeason() {
     return (
       <CareerLanding
         saves={saves}
-        totalMatchdays={totalMatchdays}
         onStart={handleStart}
         onLoad={(saveId) => {
           setActiveSaveId(saveId);
@@ -1291,11 +1344,14 @@ export default function SerieASeason() {
   const activeLife = lifeOf(activeSave);
   const activeAvatar =
     MANAGER_AVATARS.find((item) => item.id === activeLife.avatar) ?? MANAGER_AVATARS[0];
-  const headerStatus = seasonOver
-    ? "Stagione conclusa"
-    : positionRow && positionRow.played > 0
-      ? `${positionRowIndex + 1}° posto in Serie A · ${positionRow.points} punti`
-      : `Serie A ${seasonLabel} · 20 squadre`;
+  const activeFired = isSaveFired(activeSave);
+  const headerStatus = activeFired
+    ? "Esonerato"
+    : seasonOver
+      ? "Stagione conclusa"
+      : positionRow && positionRow.played > 0
+        ? `${positionRowIndex + 1}° posto in ${activeLeague.name} · ${positionRow.points} punti`
+        : `${activeLeague.name} ${seasonLabel} · ${activeLeague.clubIds.length} squadre`;
 
   const nextFixture = seasonOver
     ? undefined
@@ -1352,9 +1408,13 @@ export default function SerieASeason() {
               <ArrowLeft className="h-3.5 w-3.5" /> Carriere
             </button>
             <strong>
-              {seasonOver ? "Stagione conclusa" : `Giornata ${activeSave.matchday}/${totalMatchdays}`}
+              {activeFired
+                ? "Esonerato"
+                : seasonOver
+                  ? "Stagione conclusa"
+                  : `Giornata ${activeSave.matchday}/${totalMatchdays}`}
             </strong>
-            Serie A {seasonLabel}
+            {activeLeague.name} {seasonLabel}
           </div>
           <div className="cm-titlebar">
             <h1>
@@ -1428,7 +1488,7 @@ export default function SerieASeason() {
               margin: "0 3px",
             }}
           />
-          {TABS.map((tabItem) => {
+          {visibleTabs.map((tabItem) => {
             const Icon = tabItem.icon;
             const active = tab === tabItem.id;
             return (
@@ -1452,7 +1512,7 @@ export default function SerieASeason() {
       <div className="cm-layout">
         <aside className="cm-sidebar" aria-label="Menu carriera">
           <div className="cm-sidebar-section">{activeClub.documented.name}</div>
-          {TABS.map((tabItem) => {
+          {visibleTabs.map((tabItem) => {
             const Icon = tabItem.icon;
             const active = tab === tabItem.id;
             return (
@@ -1481,7 +1541,7 @@ export default function SerieASeason() {
             {formatEuro(activeSave.transferBudget)}
           </div>
           <div className="cm-sidebar-block">
-            <strong>Serie A {seasonLabel}</strong>
+            <strong>{activeLeague.name} {seasonLabel}</strong>
             {activeClub.documented.stadium}
             {activeSave && customizationOf(activeSave).sponsor
               ? ` · Sponsor ${customizationOf(activeSave).sponsor}`
@@ -1512,6 +1572,8 @@ export default function SerieASeason() {
               onAutoLineup={handleAutoLineup}
               youth={activeSave.youth}
               onPromoteYouth={handlePromoteYouth}
+              individualTraining={clubLifeOf(activeSave).individualTraining}
+              onSetIndividualTraining={handleSetIndividualTraining}
             />
           )}
 
@@ -1578,6 +1640,8 @@ export default function SerieASeason() {
               <MatchdayTab
                 save={activeSave}
                 fixtures={fixtures}
+                clubIds={activeLeague.clubIds}
+                leagueName={activeLeague.name}
                 totalMatchdays={totalMatchdays}
                 isSimulating={isSimulating}
                 lastSimulation={lastSimulation}
@@ -1585,7 +1649,7 @@ export default function SerieASeason() {
                 onDismissSeasonReport={() => setSeasonReport(null)}
                 onSimulate={handleSimulate}
                 onQuickSimulate={handleQuickSimulate}
-                onStartNextSeason={handleStartNextSeason}
+                onStartNextSeason={activeFired ? undefined : handleStartNextSeason}
                 onExitToLanding={requestBackToCareers}
                 pendingCup={pendingCup}
                 onPlayArcadeMatch={handlePlayArcadeMatch}
@@ -1614,12 +1678,18 @@ export default function SerieASeason() {
             <StandingsTab
               fixtures={fixtures}
               results={activeSave.results}
+              clubIds={activeLeague.clubIds}
+              leagueName={activeLeague.name}
               userClubId={activeSave.clubId}
               season={activeSave.season ?? 1}
               history={activeSave.seasonHistory}
               seasonStats={activeSave.seasonStats}
               discipline={activeSave.discipline}
             />
+          )}
+
+          {tab === "club" && (
+            <ClubTab save={activeSave} onReplaceSave={replaceActiveSave} />
           )}
 
           {tab === "career" && (
@@ -1638,7 +1708,7 @@ export default function SerieASeason() {
       </div>
 
       <nav aria-label="Sezioni carriera" className="cm-tabbar">
-        {TABS.map((tabItem) => {
+        {visibleTabs.map((tabItem) => {
           const Icon = tabItem.icon;
           const active = tab === tabItem.id;
           return (
@@ -1663,6 +1733,7 @@ export default function SerieASeason() {
       {remindersOpen && !guideOpen && !liveMatch && !arcadeMatch && reminders.length > 0 && (
         <RemindersModal
           reminders={reminders}
+          competitionLabel={activeLeague.name}
           subtitle={
             seasonOver
               ? "Stagione conclusa"
@@ -1712,7 +1783,7 @@ export default function SerieASeason() {
       <footer className="cm-bottombar">
         <div className="cm-bottombar-inner">
           <span>
-            <strong>{activeClub.documented.name}</strong> · Serie A {seasonLabel} ·
+            <strong>{activeClub.documented.name}</strong> · {activeLeague.name} {seasonLabel} ·
             Mister {activeSave.managerName}
           </span>
           <span>

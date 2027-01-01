@@ -40,6 +40,13 @@ import {
 } from "../../local/injuries";
 import { youthAgeAt, type YouthProspect } from "../../local/youth";
 import {
+  INDIVIDUAL_FOCUS_DESCRIPTIONS,
+  INDIVIDUAL_FOCUS_LABELS,
+  INDIVIDUAL_FOCUS_ORDER,
+  MAX_INDIVIDUAL_PLAYERS,
+  type IndividualFocus,
+} from "../../local/clubLife";
+import {
   adjustMarketValueForPerformance,
   estimateMarketValue,
   estimateWage,
@@ -80,6 +87,11 @@ interface SquadTabProps {
   onAutoLineup?: () => void;
   youth?: readonly YouthProspect[];
   onPromoteYouth?: (prospectId: string) => string | null;
+  individualTraining?: Record<string, IndividualFocus>;
+  onSetIndividualTraining?: (
+    playerId: string,
+    focus: IndividualFocus | null,
+  ) => string | null;
 }
 
 type SquadFilter = "ALL" | PositionGroup;
@@ -105,8 +117,13 @@ export default function SquadTab({
   onAutoLineup,
   youth = [],
   onPromoteYouth,
+  individualTraining = {},
+  onSetIndividualTraining,
 }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [individualPlayerId, setIndividualPlayerId] = useState<string>("");
+  const [individualFocus, setIndividualFocus] = useState<IndividualFocus>("attack");
+  const [individualMessage, setIndividualMessage] = useState<string | null>(null);
   const [filter, setFilter] = useState<SquadFilter>("ALL");
   const [confirmYouthId, setConfirmYouthId] = useState<string | null>(null);
   const [youthMessage, setYouthMessage] = useState<string | null>(null);
@@ -428,6 +445,115 @@ export default function SquadTab({
                 {TRAINING_INTENSITY_DESCRIPTIONS[trainingIntensity]}
               </p>
             </>
+          )}
+        </div>
+      </section>
+    )}
+
+    {onSetIndividualTraining && (
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Allenamento individuale{" "}
+          <small>
+            {Object.keys(individualTraining).length}/{MAX_INDIVIDUAL_PLAYERS} giocatori seguiti
+          </small>
+        </div>
+        <div className="cm-panel-body space-y-2">
+          <p style={{ margin: 0, fontSize: 12 }}>
+            Scegli fino a {MAX_INDIVIDUAL_PLAYERS} giocatori da seguire con un
+            programma personale: crescono più in fretta nell'allenamento
+            settimanale.
+          </p>
+          {Object.keys(individualTraining).length > 0 && (
+            <div className="flex flex-col gap-2">
+              {Object.entries(individualTraining).map(([playerId, focus]) => {
+                const player = squadById.get(playerId);
+                return (
+                  <div
+                    key={playerId}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 700 }}>
+                      {player?.documented.name ?? playerId}
+                    </span>
+                    <span className="cm-note" style={{ margin: 0 }}>
+                      {INDIVIDUAL_FOCUS_LABELS[focus]}
+                    </span>
+                    <button
+                      type="button"
+                      className="cm-btn cm-btn-sm"
+                      onClick={() => {
+                        const message = onSetIndividualTraining(playerId, null);
+                        setIndividualMessage(message);
+                      }}
+                    >
+                      Togli
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="flex flex-wrap items-end gap-2">
+            <label style={{ flex: "1 1 200px", maxWidth: 280 }}>
+              <span className="cm-stat-label" style={{ display: "block", marginBottom: 3 }}>
+                Giocatore
+              </span>
+              <select
+                className="w-full"
+                value={individualPlayerId}
+                onChange={(event) => setIndividualPlayerId(event.target.value)}
+                aria-label="Giocatore da seguire"
+              >
+                <option value="">Scegli un giocatore</option>
+                {squad
+                  .filter((player) => !(player.id in individualTraining))
+                  .map((player) => (
+                    <option key={player.id} value={player.id}>
+                      {player.documented.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              <span className="cm-stat-label" style={{ display: "block", marginBottom: 3 }}>
+                Programma
+              </span>
+              <select
+                value={individualFocus}
+                onChange={(event) =>
+                  setIndividualFocus(event.target.value as IndividualFocus)
+                }
+                aria-label="Programma di allenamento"
+              >
+                {INDIVIDUAL_FOCUS_ORDER.map((focus) => (
+                  <option key={focus} value={focus}>
+                    {INDIVIDUAL_FOCUS_LABELS[focus]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="cm-btn cm-btn-sm cm-btn-gold"
+              disabled={!individualPlayerId}
+              onClick={() => {
+                if (!individualPlayerId) return;
+                const message = onSetIndividualTraining(individualPlayerId, individualFocus);
+                setIndividualMessage(message);
+                if (message && !message.startsWith("Puoi")) setIndividualPlayerId("");
+              }}
+            >
+              Assegna
+            </button>
+          </div>
+          <p className="cm-note" style={{ margin: 0 }}>
+            {INDIVIDUAL_FOCUS_DESCRIPTIONS[individualFocus]}
+          </p>
+          {individualMessage && (
+            <div className="cm-banner cm-banner-info" role="status">
+              {individualMessage}
+            </div>
           )}
         </div>
       </section>

@@ -22,6 +22,7 @@ import type { SeasonHistoryEntry } from "./development";
 import { normalizeSeason, type LocalFixture, type StoredMatchResult } from "./fixtures";
 import type { LocalCareerSave } from "./storage";
 import { applyLifeCupResult, lifeOf } from "./managerLife";
+import { leagueOfClub } from "./leagues";
 import { weatherForMatchday } from "./weather";
 
 export type CupCompetition = "coppa-italia" | "champions" | "europa" | "conference";
@@ -259,7 +260,10 @@ export function createCupsForSeason(params: {
   season: number;
   careerSeed: string;
   history?: readonly SeasonHistoryEntry[];
+  /** League of the user's club: cups exist only for Serie A. */
+  leagueId?: string;
 }): CupState[] {
+  if (params.leagueId && params.leagueId !== "serie-a") return [];
   const season = normalizeSeason(params.season);
   const completed = [...(params.history ?? [])]
     .filter(
@@ -721,6 +725,10 @@ function isCupState(value: unknown): value is CupState {
 export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
   const raw = (save as Partial<LocalCareerSave>).cups;
   const season = normalizeSeason(save.season);
+  const leagueId = leagueOfClub(save.clubId);
+  if (leagueId !== "serie-a") {
+    return { ...save, cups: [] };
+  }
   const catchUp = (base: LocalCareerSave): LocalCareerSave => {
     let next = base;
     const lastPlayed = Math.max(0, save.matchday - 1);
@@ -744,6 +752,7 @@ export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
       season,
       careerSeed: save.careerSeed,
       history: save.seasonHistory,
+      leagueId,
     });
     const missing = expected.filter(
       (cup) =>
@@ -762,6 +771,7 @@ export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
       season,
       careerSeed: save.careerSeed,
       history: save.seasonHistory,
+      leagueId,
     }),
   });
 }

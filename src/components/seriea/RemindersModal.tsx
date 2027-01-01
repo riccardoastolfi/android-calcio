@@ -3,6 +3,7 @@ import type { CareerReminder } from "../../local/reminders";
 interface RemindersModalProps {
   reminders: readonly CareerReminder[];
   subtitle: string;
+  competitionLabel?: string;
   onGo: (reminder: CareerReminder) => void;
   onClose: () => void;
 }
@@ -11,6 +12,7 @@ interface RemindersModalProps {
 export default function RemindersModal({
   reminders,
   subtitle,
+  competitionLabel = "Serie A",
   onGo,
   onClose,
 }: RemindersModalProps) {
@@ -30,7 +32,9 @@ export default function RemindersModal({
         <div className="cm-reminders-head">
           <div className="min-w-0">
             <h2>Cosa fare adesso</h2>
-            <p className="cm-reminders-sub">Serie A · {subtitle}</p>
+            <p className="cm-reminders-sub">
+              {competitionLabel} · {subtitle}
+            </p>
           </div>
           <button type="button" className="cm-btn cm-btn-sm" onClick={onClose}>
             Chiudi

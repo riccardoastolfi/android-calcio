@@ -13,7 +13,6 @@ import {
   getPlayer,
   getPlayerClubId,
   getSquadForClub,
-  SERIE_A_CLUBS,
 } from "./dataset";
 import { normalizeSeason, seasonStartYear } from "./fixtures";
 import { createSeasonObjective, clubStrengthRank } from "./objectives";
@@ -34,6 +33,12 @@ import {
 } from "./transfers";
 import { defaultCustomizationForClub } from "./customization";
 import { createInitialYouth } from "./youth";
+import {
+  clubLifeForNewClub,
+  clubLifeOf,
+  staffLevel,
+} from "./clubLife";
+import { leagueInfo, leagueOfClub, totalMatchdaysForClub } from "./leagues";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -215,10 +220,12 @@ export function applyWeeklyTraining(
   save: LocalCareerSave,
   matchdayPlayed: number,
 ): LocalCareerSave {
-  if (save.matchday > 38 && matchdayPlayed > 38) return save;
+  if (matchdayPlayed > totalMatchdaysForClub(save.clubId)) return save;
   const season = normalizeSeason(save.season);
   const focus = (save.trainingFocus ?? "balanced") as TrainingFocus;
   const intensity = normalizeTrainingIntensity(save.trainingIntensity);
+  const trainingBoost = 1 + 0.15 * staffLevel(save, "preparatore");
+  const individualTraining = clubLifeOf(save).individualTraining;
   const squad = getSquadForClub(save.clubId, save.playerClubs, save.playerDevelopment);
   const previousDevelopment = save.playerDevelopment ?? {};
   const development = { ...previousDevelopment };
@@ -273,11 +280,15 @@ export function applyWeeklyTraining(
       ((hashString(`${save.careerSeed}:train:${season}:${matchdayPlayed}:${player.id}`) %
         61) /
         100);
+    const individualBoost =
+      player.id in individualTraining ? 1.6 : 1;
     const delta =
       0.075 *
       ageFactor *
       focusMultiplier(focus, base.documented.positionGroup, age) *
       INTENSITY_FACTOR[intensity] *
+      trainingBoost *
+      individualBoost *
       noise;
     const next = roundAbility(Math.min(potential, current + delta));
     if (next <= current + 0.001) continue;
@@ -384,21 +395,27 @@ export function sendScout(
   if (scoutStatus(save, playerId).state !== "none") {
     return { ok: true, message: `Osservatore già inviato su ${player.documented.name}.`, save };
   }
-  if (save.transferBudget < SCOUT_COST) {
+  const scoutLevel = staffLevel(save, "osservatore");
+  const cost = Math.max(
+    0,
+    Math.round((SCOUT_COST * (1 - 0.2 * scoutLevel)) / 1000) * 1000,
+  );
+  const delay = Math.max(1, SCOUT_DELAY_MATCHDAYS - scoutLevel);
+  if (save.transferBudget < cost) {
     return {
       ok: false,
-      message: `Budget insufficiente: servono ${formatEuro(SCOUT_COST)} per l'osservatore.`,
+      message: `Budget insufficiente: servono ${formatEuro(cost)} per l'osservatore.`,
       save,
     };
   }
   const season = normalizeSeason(save.season);
-  const readyMatchday = save.matchday + SCOUT_DELAY_MATCHDAYS;
+  const readyMatchday = save.matchday + delay;
   return {
     ok: true,
     message: `Osservatore inviato su ${player.documented.name}: relazione pronta dalla giornata ${readyMatchday}.`,
     save: {
       ...save,
-      transferBudget: save.transferBudget - SCOUT_COST,
+      transferBudget: save.transferBudget - cost,
       scouted: {
         ...(save.scouted ?? {}),
         [playerId]: { season, readyMatchday },
@@ -507,18 +524,24 @@ export function generateManagerOffers(
   userPosition: number,
   season: number,
 ): ManagerOffer[] {
-  const ownRank = clubStrengthRank(save.clubId);
+  const leagueId = leagueOfClub(save.clubId);
+  const league = leagueInfo(leagueId);
+  const ownRank = clubStrengthRank(save.clubId, leagueId);
   const boost = ownRank - userPosition;
   if (boost < 3) return [];
-  const candidates = SERIE_A_CLUBS.filter((club) => {
+  const candidates = league.clubs.filter((club) => {
     if (club.id === save.clubId) return false;
-    return clubStrengthRank(club.id) <= Math.max(1, ownRank - 1);
-  }).sort((a, b) => clubStrengthRank(a.id) - clubStrengthRank(b.id));
+    return clubStrengthRank(club.id, leagueId) <= Math.max(1, ownRank - 1);
+  }).sort((a, b) => clubStrengthRank(a.id, leagueId) - clubStrengthRank(b.id, leagueId));
   const wanted = Math.min(2, Math.max(1, Math.floor(boost / 3)));
   const picked: ManagerOffer[] = [];
   for (let index = 0; index < Math.min(wanted, candidates.length); index += 1) {
     const club = candidates[index];
-    const objective = createSeasonObjective({ clubId: club.id, season: season + 1 });
+    const objective = createSeasonObjective({
+      clubId: club.id,
+      season: season + 1,
+      leagueId,
+    });
     picked.push({
       clubId: club.id,
       reason: `Ti ha seguito: ${userPosition}° posto con ${getClub(save.clubId)?.documented.name ?? save.clubId} e un progetto ambizioso per te.`,
@@ -563,6 +586,7 @@ export function acceptManagerOffer(
     lineup,
     transferBudget: finances.transferBudget,
     wageBudget: finances.wageBudget,
+    club: clubLifeForNewClub(save, clubId),
     objective: createSeasonObjective({ clubId, season }),
     customization: defaultCustomizationForClub(clubId),
     youth: createInitialYouth({ clubId, season, careerSeed: save.careerSeed }),

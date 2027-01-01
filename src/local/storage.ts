@@ -25,6 +25,7 @@ import {
 } from "./transfers";
 import { ensureProgressState, type CareerProgressState } from "./gamification";
 import { ensureManagerLife, type ManagerLifeState } from "./managerLife";
+import { ensureClubLife, type ClubLifeState } from "./clubLife";
 import { ensureFreeAgentPool, type GeneratedFreeAgent } from "./freeAgents";
 import { ensureCustomization, type ClubCustomization } from "./customization";
 import { ensureYouthState, type YouthProspect } from "./youth";
@@ -128,6 +129,8 @@ export interface LocalCareerSave extends TransferSaveState {
   progress?: CareerProgressState;
   /** Manager life: avatar, talent, stadium, fans, meeting, player morale. */
   life?: ManagerLifeState;
+  /** Club life: staff, money, individual training, ritiro, friendlies, sacking. */
+  club?: ClubLifeState;
 }
 
 /** Format marker of the save export file. */
@@ -192,6 +195,7 @@ export function normalizeCareerSave(save: LocalCareerSave): LocalCareerSave {
     ensureMinimumUserSquad,
     ensureProgressState,
     ensureManagerLife,
+    ensureClubLife,
   ].reduce((current, step) => step(current), save);
 }
 
