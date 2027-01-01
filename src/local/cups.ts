@@ -1,19 +1,18 @@
 /**
- * Local knockout cups for the Serie A career: Coppa Italia and the three
- * European cups (Champions League, Europa League, Conference League).
+ * Local knockout cups of the career: the national cup of the manager's league
+ * and the three European cups (Champions League, Europa League, Conference).
  *
- * - Coppa Italia: all 20 Serie A clubs. Seeds 13-20 play a preliminary round,
- *   then the 4 winners join seeds 1-12 in the round of 16.
- * - European cups: Italian clubs qualify from the previous season's final
- *   standings (top 4 -> Champions, 5th-6th -> Europa, 7th -> Conference).
- *   The other clubs come from the foreign leagues of the market pool.
+ * - National cup: all the clubs of the league. The lowest seeds play a
+ *   preliminary round, then the winners join the best seeds in the round of 16.
+ * - European cups: clubs qualify from the previous season's final standings of
+ *   every top league (Serie A, Premier League, La Liga, Bundesliga, Ligue 1,
+ *   Eredivisie, Primeira Liga).
  * - Every round is single-leg, played after a fixed league matchday. Draws
  *   are decided by a penalty shootout. All results are deterministic.
  */
 import type { MatchResult } from "../engine";
 import {
-  getAllClubs,
-  SERIE_A_CLUB_IDS,
+  getClub,
   sanitizeLineupForClub,
   simulateLocalFixture,
 } from "./dataset";
@@ -22,13 +21,65 @@ import type { SeasonHistoryEntry } from "./development";
 import { normalizeSeason, type LocalFixture, type StoredMatchResult } from "./fixtures";
 import type { LocalCareerSave } from "./storage";
 import { applyLifeCupResult, lifeOf } from "./managerLife";
-import { leagueOfClub } from "./leagues";
+import { leagueInfo } from "./leagues";
 import { weatherForMatchday } from "./weather";
+import {
+  TOP_LEAGUES,
+  allLeagueClubsForSave,
+  defaultLeagueStandings,
+  leagueIdOfClubInSave,
+  leagueInfoForSave,
+  worldStandingsForSave,
+} from "./world";
 
-export type CupCompetition = "coppa-italia" | "champions" | "europa" | "conference";
+export type NationalCupCompetition =
+  | "coppa-italia"
+  | "coppa-serie-b"
+  | "fa-cup"
+  | "copa-del-rey"
+  | "dfb-pokal"
+  | "coupe-de-france"
+  | "knvb-beker"
+  | "taca-de-portugal";
+
+export type CupCompetition =
+  | NationalCupCompetition
+  | "champions"
+  | "europa"
+  | "conference";
+
+export const NATIONAL_CUPS: readonly NationalCupCompetition[] = [
+  "coppa-italia",
+  "coppa-serie-b",
+  "fa-cup",
+  "copa-del-rey",
+  "dfb-pokal",
+  "coupe-de-france",
+  "knvb-beker",
+  "taca-de-portugal",
+];
+
+/** National cup played by the clubs of each playable league. */
+export const NATIONAL_CUP_BY_LEAGUE: Record<string, NationalCupCompetition> = {
+  "serie-a": "coppa-italia",
+  "serie-b": "coppa-serie-b",
+  "premier-league": "fa-cup",
+  "la-liga": "copa-del-rey",
+  bundesliga: "dfb-pokal",
+  "ligue-1": "coupe-de-france",
+  eredivisie: "knvb-beker",
+  "primeira-liga": "taca-de-portugal",
+};
 
 export const CUP_LABELS: Record<CupCompetition, string> = {
   "coppa-italia": "Coppa Italia",
+  "coppa-serie-b": "Coppa Italia di Serie B",
+  "fa-cup": "FA Cup",
+  "copa-del-rey": "Copa del Rey",
+  "dfb-pokal": "DFB-Pokal",
+  "coupe-de-france": "Coupe de France",
+  "knvb-beker": "KNVB Beker",
+  "taca-de-portugal": "Taça de Portugal",
   champions: "Champions League",
   europa: "Europa League",
   conference: "Conference League",
@@ -36,38 +87,71 @@ export const CUP_LABELS: Record<CupCompetition, string> = {
 
 export const CUP_SHORT_LABELS: Record<CupCompetition, string> = {
   "coppa-italia": "Coppa Italia",
+  "coppa-serie-b": "Coppa Italia B",
+  "fa-cup": "FA Cup",
+  "copa-del-rey": "Copa del Rey",
+  "dfb-pokal": "DFB-Pokal",
+  "coupe-de-france": "Coupe de France",
+  "knvb-beker": "KNVB Beker",
+  "taca-de-portugal": "Taça",
   champions: "Champions",
   europa: "Europa",
   conference: "Conference",
 };
 
 export const CUP_ORDER: readonly CupCompetition[] = [
-  "coppa-italia",
+  ...NATIONAL_CUPS,
   "champions",
   "europa",
   "conference",
 ];
 
-const ROUND_LABELS: Record<CupCompetition, readonly string[]> = {
-  "coppa-italia": [
-    "Turno preliminare",
-    "Ottavi di finale",
-    "Quarti di finale",
-    "Semifinali",
-    "Finale",
-  ],
-  champions: ["Ottavi di finale", "Quarti di finale", "Semifinali", "Finale"],
-  europa: ["Ottavi di finale", "Quarti di finale", "Semifinali", "Finale"],
-  conference: ["Quarti di finale", "Semifinali", "Finale"],
-};
+export function isNationalCup(
+  competition: CupCompetition,
+): competition is NationalCupCompetition {
+  return (NATIONAL_CUPS as readonly string[]).includes(competition);
+}
 
-/** League matchday after which each cup round is played. */
+const NATIONAL_ROUND_LABELS: readonly string[] = [
+  "Turno preliminare",
+  "Ottavi di finale",
+  "Quarti di finale",
+  "Semifinali",
+  "Finale",
+];
+
+function roundLabels(competition: CupCompetition): readonly string[] {
+  if (isNationalCup(competition)) return NATIONAL_ROUND_LABELS;
+  if (competition === "conference") {
+    return ["Quarti di finale", "Semifinali", "Finale"];
+  }
+  return ["Ottavi di finale", "Quarti di finale", "Semifinali", "Finale"];
+}
+
+/** League matchday after which each cup round is played (38-matchday season). */
 export const CUP_SCHEDULE: Record<CupCompetition, readonly number[]> = {
   "coppa-italia": [8, 13, 18, 25, 36],
+  "coppa-serie-b": [8, 13, 18, 25, 36],
+  "fa-cup": [8, 13, 18, 25, 36],
+  "copa-del-rey": [8, 13, 18, 25, 36],
+  "dfb-pokal": [8, 13, 18, 25, 36],
+  "coupe-de-france": [8, 13, 18, 25, 36],
+  "knvb-beker": [8, 13, 18, 25, 36],
+  "taca-de-portugal": [8, 13, 18, 25, 36],
   champions: [10, 16, 24, 36],
   europa: [10, 16, 24, 36],
   conference: [16, 24, 36],
 };
+
+/** Schedule of a cup adapted to the length of the league season. */
+export function cupScheduleFor(
+  competition: CupCompetition,
+  totalMatchdays = 38,
+): readonly number[] {
+  const base = CUP_SCHEDULE[competition];
+  const last = Math.max(1, totalMatchdays - 2);
+  return base.map((matchday) => Math.min(matchday, last));
+}
 
 export interface CupFixture {
   id: string;
@@ -104,15 +188,6 @@ export interface CupState {
   winnerId: string | null;
   runnerUpId: string | null;
 }
-
-const FOREIGN_LEAGUES = [
-  "premier-league",
-  "la-liga",
-  "bundesliga",
-  "ligue-1",
-  "eredivisie",
-  "primeira-liga",
-] as const;
 
 function hashString(value: string): number {
   let hash = 2166136261;
@@ -160,28 +235,20 @@ function pairAdjacent(
   return fixtures;
 }
 
-/** Foreign clubs ordered by league position: 1st of each league, then 2nd... */
-function foreignClubPool(): string[] {
-  const byLeague = new Map<string, { clubId: string; position: number }[]>();
-  for (const club of getAllClubs()) {
-    const leagueId = club.documented.leagueId;
-    if (!(FOREIGN_LEAGUES as readonly string[]).includes(leagueId)) continue;
-    const position = club.documented.previousSeason?.position ?? 99;
-    const list = byLeague.get(leagueId);
-    if (list) list.push({ clubId: club.id, position });
-    else byLeague.set(leagueId, [{ clubId: club.id, position }]);
-  }
-  for (const list of byLeague.values()) {
-    list.sort((a, b) => a.position - b.position || a.clubId.localeCompare(b.clubId));
-  }
-  const pool: string[] = [];
-  for (let position = 1; position <= 20; position += 1) {
-    for (const leagueId of FOREIGN_LEAGUES) {
-      const entry = byLeague.get(leagueId)?.find((item) => item.position === position);
-      if (entry) pool.push(entry.clubId);
-    }
-  }
-  return pool;
+function clubStrength(clubId: string): number {
+  return getClub(clubId)?.estimated.squadStrength ?? 12;
+}
+
+/** Preliminary round of a national cup: the lowest seeds play, the others wait. */
+function nationalPreliminary(entrants: readonly string[]): {
+  low: string[];
+  byes: number;
+} {
+  const prelim = Math.max(0, 2 * (entrants.length - 16));
+  return {
+    low: entrants.slice(entrants.length - prelim),
+    byes: entrants.length - prelim,
+  };
 }
 
 function createCup(
@@ -192,8 +259,8 @@ function createCup(
 ): CupState {
   const drawSeed = `${careerSeed}:cup:${season}:${competition}`;
   let firstFixtures: CupFixture[];
-  if (competition === "coppa-italia") {
-    const low = entrants.slice(12);
+  if (isNationalCup(competition)) {
+    const { low } = nationalPreliminary(entrants);
     const pairs: CupFixture[] = [];
     for (let index = 0; index < Math.floor(low.length / 2); index += 1) {
       const homeId = low[index];
@@ -218,7 +285,7 @@ function createCup(
     competition,
     season,
     entrants: [...entrants],
-    rounds: [{ label: ROUND_LABELS[competition][0], fixtures: firstFixtures }],
+    rounds: [{ label: roundLabels(competition)[0], fixtures: firstFixtures }],
     nextRound: 0,
     results: {},
     winnerId: null,
@@ -227,76 +294,101 @@ function createCup(
 }
 
 /**
- * Serie A clubs in the order of the documented previous season (2025/26).
- * The career uses it in the first season, when there are no career standings
- * yet, to decide the European qualifications.
- */
-function serieAOrderFromDataset(): string[] {
-  const clubs = getAllClubs().filter(
-    (club) => club.documented.leagueId === "serie-a",
-  );
-  const rank = (club: (typeof clubs)[number]): number => {
-    const previous = club.documented.previousSeason;
-    if (!previous) return 100;
-    // Clubs promoted from Serie B come after the clubs already in Serie A.
-    return previous.competitionId === "serie-a"
-      ? previous.position
-      : 20 + previous.position;
-  };
-  const ordered = [...clubs]
-    .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))
-    .map((club) => club.id);
-  return ordered.length >= 20 ? ordered.slice(0, 20) : [...SERIE_A_CLUB_IDS];
-}
-
-/**
  * Build the cups of a season.
  *
- * The Italian clubs of the European cups come from the final standings of the
- * previous season, stored in the season history. In the first season the
- * documented 2025/26 standings are used instead.
+ * The manager's league gives the national cup. The European cups take the
+ * clubs from the final standings of the top leagues (the previous season,
+ * stored in the world state or in the season history; in the first season the
+ * documented 2025/26 standings are used).
  */
 export function createCupsForSeason(params: {
   season: number;
   careerSeed: string;
   history?: readonly SeasonHistoryEntry[];
-  /** League of the user's club: cups exist only for Serie A. */
+  /** League of the user's club. Defaults to Serie A. */
   leagueId?: string;
+  /** Clubs of every playable league for the season (defaults to the dataset). */
+  leagueClubs?: Record<string, readonly string[]>;
+  /** Final standings of every top league (defaults to the last history entry). */
+  worldStandings?: Record<string, readonly string[]>;
 }): CupState[] {
-  if (params.leagueId && params.leagueId !== "serie-a") return [];
   const season = normalizeSeason(params.season);
-  const completed = [...(params.history ?? [])]
-    .filter(
-      (entry) =>
-        Array.isArray(entry.finalStandings) && entry.finalStandings.length >= 20,
-    )
-    .sort((a, b) => b.season - a.season)[0];
-  const table = completed?.finalStandings?.slice(0, 20) ?? serieAOrderFromDataset();
-  const cups: CupState[] = [
-    createCup("coppa-italia", season, params.careerSeed, table),
-  ];
-
-  const foreign = foreignClubPool();
-  const european: {
-    competition: CupCompetition;
-    italian: string[];
-    foreignCount: number;
-    offset: number;
-  }[] = [
-    { competition: "champions", italian: table.slice(0, 4), foreignCount: 12, offset: 0 },
-    { competition: "europa", italian: table.slice(4, 6), foreignCount: 14, offset: 12 },
-    { competition: "conference", italian: table.slice(6, 7), foreignCount: 7, offset: 26 },
-  ];
-  for (const item of european) {
-    if (item.italian.length === 0) continue;
-    const foreignIds = foreign.slice(item.offset, item.offset + item.foreignCount);
-    if (foreignIds.length < item.foreignCount) continue;
-    cups.push(
-      createCup(item.competition, season, params.careerSeed, [
-        ...item.italian,
-        ...foreignIds,
-      ]),
+  const userLeagueId = params.leagueId ?? "serie-a";
+  const poolFor = (id: string): string[] =>
+    params.leagueClubs?.[id]
+      ? [...(params.leagueClubs[id] ?? [])]
+      : [...leagueInfo(id).clubIds];
+  const orderFor = (id: string): string[] => {
+    const pool = poolFor(id);
+    const poolSet = new Set(pool);
+    let source: readonly string[] | undefined = params.worldStandings?.[id];
+    if (!source && id === userLeagueId) {
+      const completed = [...(params.history ?? [])]
+        .filter(
+          (entry) =>
+            Array.isArray(entry.finalStandings) && entry.finalStandings.length > 0,
+        )
+        .sort((a, b) => b.season - a.season)[0];
+      source = completed?.finalStandings;
+    }
+    const ordered = (source ?? defaultLeagueStandings(id)).filter((clubId) =>
+      poolSet.has(clubId),
     );
+    const seen = new Set(ordered);
+    const missing = pool
+      .filter((clubId) => !seen.has(clubId))
+      .sort((a, b) => clubStrength(b) - clubStrength(a) || a.localeCompare(b));
+    const result = [...ordered, ...missing];
+    return result.length >= pool.length ? result : pool;
+  };
+  const cups: CupState[] = [];
+  const nationalCompetition = NATIONAL_CUP_BY_LEAGUE[userLeagueId];
+  if (nationalCompetition) {
+    const entrants = orderFor(userLeagueId);
+    if (entrants.length >= 16) {
+      cups.push(createCup(nationalCompetition, season, params.careerSeed, entrants));
+    }
+  }
+  if (!TOP_LEAGUES.includes(userLeagueId)) return cups;
+  const orders: Record<string, string[]> = {};
+  for (const id of TOP_LEAGUES) orders[id] = orderFor(id);
+  const take = (id: string, from: number, to: number): string[] =>
+    orders[id]?.slice(from - 1, to) ?? [];
+  const championsEntrants = [
+    ...take("serie-a", 1, 4),
+    ...take("premier-league", 1, 3),
+    ...take("la-liga", 1, 3),
+    ...take("bundesliga", 1, 2),
+    ...take("ligue-1", 1, 2),
+    ...take("eredivisie", 1, 1),
+    ...take("primeira-liga", 1, 1),
+  ];
+  const europaEntrants = [
+    ...take("serie-a", 5, 6),
+    ...take("premier-league", 4, 5),
+    ...take("la-liga", 4, 5),
+    ...take("bundesliga", 3, 4),
+    ...take("ligue-1", 3, 4),
+    ...take("eredivisie", 2, 4),
+    ...take("primeira-liga", 2, 4),
+  ];
+  const conferenceEntrants = [
+    ...take("serie-a", 7, 7),
+    ...take("premier-league", 6, 6),
+    ...take("la-liga", 6, 6),
+    ...take("bundesliga", 5, 5),
+    ...take("ligue-1", 5, 5),
+    ...take("eredivisie", 5, 5),
+    ...take("primeira-liga", 5, 6),
+  ];
+  if (championsEntrants.length === 16) {
+    cups.push(createCup("champions", season, params.careerSeed, championsEntrants));
+  }
+  if (europaEntrants.length === 16) {
+    cups.push(createCup("europa", season, params.careerSeed, europaEntrants));
+  }
+  if (conferenceEntrants.length === 8) {
+    cups.push(createCup("conference", season, params.careerSeed, conferenceEntrants));
   }
   return cups;
 }
@@ -308,16 +400,19 @@ function buildNextRound(
   winners: readonly string[],
 ): CupRound {
   const nextIndex = roundIndex + 1;
-  const pool =
-    cup.competition === "coppa-italia" && roundIndex === 0
-      ? [...cup.entrants.slice(0, 12), ...winners]
-      : [...winners];
+  let pool: string[];
+  if (isNationalCup(cup.competition) && roundIndex === 0) {
+    const { byes } = nationalPreliminary(cup.entrants);
+    pool = [...cup.entrants.slice(0, byes), ...winners];
+  } else {
+    pool = [...winners];
+  }
   const shuffled = shuffleBySeed(
     pool,
     `${careerSeed}:cup:${cup.season}:${cup.competition}:draw:r${nextIndex}`,
   );
   return {
-    label: ROUND_LABELS[cup.competition][nextIndex],
+    label: roundLabels(cup.competition)[nextIndex],
     fixtures: pairAdjacent(cup.competition, cup.season, nextIndex, shuffled),
   };
 }
@@ -436,7 +531,7 @@ function advanceCup(
 ): CupState {
   const round = cup.rounds[roundIndex];
   const winners = round.fixtures.map((fixture) => results[fixture.id].winnerId);
-  const totalRounds = ROUND_LABELS[cup.competition].length;
+  const totalRounds = roundLabels(cup.competition).length;
   if (roundIndex === totalRounds - 1) {
     const finalFixture = round.fixtures[0];
     const winnerId = results[finalFixture.id].winnerId;
@@ -478,6 +573,7 @@ export function playCupRoundsForMatchday(
   let changed = false;
   let seasonStats = save.seasonStats;
   const userLineup = userLineupForCups(save);
+  const totalMatchdays = leagueInfoForSave(save).totalMatchdays;
   const nextCups: CupState[] = [];
 
   for (const original of cups) {
@@ -485,8 +581,8 @@ export function playCupRoundsForMatchday(
     while (
       cup.winnerId === null &&
       cup.nextRound < cup.rounds.length &&
-      (CUP_SCHEDULE[cup.competition][cup.nextRound] ?? Number.POSITIVE_INFINITY) <=
-        matchday
+      (cupScheduleFor(cup.competition, totalMatchdays)[cup.nextRound] ??
+        Number.POSITIVE_INFINITY) <= matchday
     ) {
       const roundIndex = cup.nextRound;
       const round = cup.rounds[roundIndex];
@@ -572,8 +668,9 @@ function isRoundDue(
   save: LocalCareerSave,
   cup: CupState,
   roundIndex: number,
+  totalMatchdays: number,
 ): boolean {
-  const scheduledAfter = CUP_SCHEDULE[cup.competition][roundIndex];
+  const scheduledAfter = cupScheduleFor(cup.competition, totalMatchdays)[roundIndex];
   if (scheduledAfter === undefined) return false;
   return save.matchday - 1 >= scheduledAfter;
 }
@@ -586,6 +683,7 @@ export function getPendingUserCupMatch(
   save: LocalCareerSave,
   competition?: CupCompetition,
 ): PendingCupMatch | null {
+  const totalMatchdays = leagueInfoForSave(save).totalMatchdays;
   for (const competitionId of CUP_ORDER) {
     if (competition && competitionId !== competition) continue;
     const cup = cupOfSeason(save, competitionId);
@@ -593,14 +691,20 @@ export function getPendingUserCupMatch(
     const roundIndex = cup.nextRound;
     if (roundIndex >= cup.rounds.length) continue;
     const fixture = userFixtureOfRound(cup, roundIndex, save.clubId);
-    if (!fixture || !isRoundDue(save, cup, roundIndex)) continue;
+    if (
+      !fixture ||
+      !isRoundDue(save, cup, roundIndex, totalMatchdays)
+    ) {
+      continue;
+    }
     return {
       competition: cup.competition,
       cup,
       roundIndex,
       roundLabel: cup.rounds[roundIndex].label,
       fixture,
-      scheduledAfter: CUP_SCHEDULE[cup.competition][roundIndex],
+      scheduledAfter:
+        cupScheduleFor(cup.competition, totalMatchdays)[roundIndex] ?? 0,
     };
   }
   return null;
@@ -612,6 +716,7 @@ export function getNextUserCupMatch(
 ): UpcomingCupMatch | null {
   const pending = getPendingUserCupMatch(save);
   if (pending) return { ...pending, pending: true };
+  const totalMatchdays = leagueInfoForSave(save).totalMatchdays;
   let best: UpcomingCupMatch | null = null;
   for (const competition of CUP_ORDER) {
     const cup = cupOfSeason(save, competition);
@@ -620,7 +725,7 @@ export function getNextUserCupMatch(
     if (roundIndex >= cup.rounds.length) continue;
     const fixture = userFixtureOfRound(cup, roundIndex, save.clubId);
     if (!fixture) continue;
-    const scheduledAfter = CUP_SCHEDULE[cup.competition][roundIndex];
+    const scheduledAfter = cupScheduleFor(cup.competition, totalMatchdays)[roundIndex];
     if (scheduledAfter === undefined) continue;
     const entry: UpcomingCupMatch = {
       competition,
@@ -742,10 +847,9 @@ function isCupState(value: unknown): value is CupState {
 export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
   const raw = (save as Partial<LocalCareerSave>).cups;
   const season = normalizeSeason(save.season);
-  const leagueId = leagueOfClub(save.clubId);
-  if (leagueId !== "serie-a") {
-    return { ...save, cups: [] };
-  }
+  const leagueId = leagueIdOfClubInSave(save, save.clubId);
+  const leagueClubs = allLeagueClubsForSave(save);
+  const worldStandings = worldStandingsForSave(save);
   const catchUp = (base: LocalCareerSave): LocalCareerSave => {
     let next = base;
     const lastPlayed = Math.max(0, save.matchday - 1);
@@ -770,6 +874,8 @@ export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
       careerSeed: save.careerSeed,
       history: save.seasonHistory,
       leagueId,
+      leagueClubs,
+      worldStandings,
     });
     const missing = expected.filter(
       (cup) =>
@@ -789,6 +895,8 @@ export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
       careerSeed: save.careerSeed,
       history: save.seasonHistory,
       leagueId,
+      leagueClubs,
+      worldStandings,
     }),
   });
 }

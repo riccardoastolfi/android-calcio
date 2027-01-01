@@ -1258,6 +1258,18 @@ function SeasonReportPanel({
     (item) => item.abilityAfter === item.abilityBefore,
   );
   const changed = [...improved, ...declined];
+  const awardRows: { label: string; award: NonNullable<SeasonReport["awards"]>["mvp"] }[] =
+    report.awards
+      ? (
+          [
+            { label: "MVP", award: report.awards.mvp },
+            { label: "Capocannoniere", award: report.awards.topScorer },
+            { label: "Assistman", award: report.awards.topAssister },
+            { label: "Miglior portiere", award: report.awards.bestGoalkeeper },
+            { label: "Miglior giovane", award: report.awards.bestYoung },
+          ] as const
+        ).filter((row) => row.award !== null)
+      : [];
 
   return (
     <section className="cm-panel">
@@ -1295,8 +1307,8 @@ function SeasonReportPanel({
               {report.outcome === "promoted" ? "Promosso!" : "Retrocesso."}
             </strong>{" "}
             {report.outcome === "promoted"
-              ? `Alleni ora il ${getClub(report.movedToClubId)?.documented.name ?? report.movedToClubId} in Serie A.`
-              : `Alleni ora il ${getClub(report.movedToClubId)?.documented.name ?? report.movedToClubId} in Serie B.`}
+              ? `Il ${getClub(report.movedToClubId)?.documented.name ?? report.movedToClubId} gioca ora in Serie A.`
+              : `Il ${getClub(report.movedToClubId)?.documented.name ?? report.movedToClubId} gioca ora in Serie B.`}
           </div>
         )}
         <p style={{ margin: 0, fontSize: 13 }}>
@@ -1319,6 +1331,29 @@ function SeasonReportPanel({
             )}
           </strong>
         </p>
+        {awardRows.length > 0 && (
+          <div
+            className="cm-banner cm-banner-info"
+            role="status"
+            style={{ marginTop: 8 }}
+          >
+            <strong>Premi stagione:</strong>{" "}
+            {awardRows.map((row, index) => (
+              <span key={row.label}>
+                {index > 0 ? " · " : ""}
+                {row.label}:{" "}
+                {row.award && (
+                  <>
+                    <PlayerLink playerId={row.award.playerId}>
+                      {row.award.name}
+                    </PlayerLink>{" "}
+                    ({row.award.detail})
+                  </>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
         {changed.length === 0 ? (
           <p className="cm-note" style={{ margin: "8px 0 0" }}>
             Nessuna variazione di abilità nella tua rosa.
@@ -1403,6 +1438,9 @@ function SeasonReportPanel({
               Hanno chiuso la carriera {report.leagueRetirements} giocatori in
               tutto il campionato. Nuovi giovani nei club:{" "}
               {report.newRegens ?? 0}.
+              {typeof report.marketMoves === "number" && report.marketMoves > 0
+                ? ` Mercato: ${report.marketMoves} operazioni tra le altre squadre.`
+                : ""}
             </p>
           )}
         <p className="cm-note" style={{ margin: "4px 0 0" }}>

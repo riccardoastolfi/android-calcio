@@ -34,6 +34,11 @@ import {
   type GeneratedRegen,
   type RetiredPlayer,
 } from "./generations";
+import type { MarketNewsEntry } from "./marketWindow";
+import {
+  sanitizeWorldState,
+  type WorldSaveFields,
+} from "./world";
 
 /** localStorage key for the local-first Serie A careers. */
 export const LOCAL_CAREERS_STORAGE_KEY = "ofm.serieA202627.careers.v1";
@@ -79,7 +84,7 @@ export interface ActiveLoan {
   season: number;
 }
 
-export interface LocalCareerSave extends TransferSaveState {
+export interface LocalCareerSave extends TransferSaveState, WorldSaveFields {
   name: string;
   createdAt: string;
   updatedAt: string;
@@ -140,6 +145,8 @@ export interface LocalCareerSave extends TransferSaveState {
   life?: ManagerLifeState;
   /** Club life: staff, money, individual training, ritiro, friendlies, sacking. */
   club?: ClubLifeState;
+  /** Transfer news of the other clubs (end-of-season window). */
+  marketNews?: MarketNewsEntry[];
 }
 
 /** Format marker of the save export file. */
@@ -206,6 +213,7 @@ export function normalizeCareerSave(save: LocalCareerSave): LocalCareerSave {
     ensureProgressState,
     ensureManagerLife,
     ensureClubLife,
+    sanitizeWorldState,
   ].reduce((current, step) => step(current), save);
 }
 

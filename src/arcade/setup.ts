@@ -73,6 +73,19 @@ function toArcadeTeam(input: SimTeamInput, club: ClubRecord): ArcadeTeamSetup {
     players.push(toArcadePlayer(player, slot));
   }
 
+  const starterIds = new Set(players.map((player) => player.id));
+  const bench = input.players
+    .filter((player) => !starterIds.has(player.id))
+    .sort(
+      (a, b) =>
+        overallForPlayer(b) - overallForPlayer(a) ||
+        a.name.localeCompare(b.name, "it"),
+    )
+    .slice(0, 12)
+    .map((player) =>
+      toArcadePlayer(player, { role: player.role, x: 0.5, y: 0.5 }),
+    );
+
   return {
     clubId: input.id,
     name: input.name,
@@ -82,6 +95,7 @@ function toArcadeTeam(input: SimTeamInput, club: ClubRecord): ArcadeTeamSetup {
     formation: input.tactics.formation,
     mentality: input.tactics.mentality,
     players,
+    bench,
   };
 }
 

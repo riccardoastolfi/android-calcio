@@ -17,6 +17,7 @@ import {
   buildArcadeMatchResult,
   startSecondHalf,
   stepArcadeGame,
+  substituteArcadePlayer,
   type ArcadeGameState,
   type ArcadeInput,
   type ArcadeMatchSetup,
@@ -278,6 +279,10 @@ export default function ArcadeMatchView({
 
   const [hud, setHud] = useState<HudState>(() => snapshotHud(game));
   const [paused, setPaused] = useState(false);
+  const [subOutId, setSubOutId] = useState("");
+  const [subInId, setSubInId] = useState("");
+  const [subMessage, setSubMessage] = useState<string | null>(null);
+  const [, setBenchVersion] = useState(0);
   const [shootHeld, setShootHeld] = useState(false);
   const [stickVisual, setStickVisual] = useState({ x: 0, y: 0 });
   const [userFormation, setUserFormation] = useState<FormationName>(
@@ -492,6 +497,147 @@ export default function ArcadeMatchView({
     if (patch.mentality) setUserMentality(patch.mentality);
   };
 
+  const handleSubstitute = () => {
+    if (!subOutId || !subInId) return;
+    const result = substituteArcadePlayer(
+      game,
+      setup.userTeamIndex,
+      subOutId,
+      subInId,
+    );
+    setSubMessage(result.message);
+    if (result.ok) {
+      setSubOutId("");
+      setSubInId("");
+      setBenchVersion((value) => value + 1);
+      setHud(snapshotHud(game));
+    }
+  };
+
+  const renderSubsPanel = () => {
+    const userTeam = game.teams[setup.userTeamIndex];
+    const available = userTeam.bench;
+    const canSub =
+      userTeam.substitutionsLeft > 0 &&
+      available.length > 0 &&
+      userTeam.players.length > 0;
+    return (
+      <section className="cm-panel">
+        <div className="cm-panel-head">
+          Sostituzioni{" "}
+          <small>{userTeam.substitutionsLeft} rimaste su 5</small>
+        </div>
+        <div className="cm-panel-body space-y-2">
+          {subMessage && (
+            <div className="cm-banner cm-banner-info" role="status">
+              {subMessage}
+            </div>
+          )}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="cm-subpanel" style={{ padding: 6 }}>
+              <p className="cm-detail-title" style={{ marginBottom: 4 }}>
+                Esce dal campo ({userTeam.players.length})
+              </p>
+              <div style={{ maxHeight: 170, overflowY: "auto" }}>
+                <table className="cm-table">
+                  <tbody>
+                    {userTeam.players.map((player) => {
+                      const selected = subOutId === player.id;
+                      return (
+                        <tr
+                          key={player.id}
+                          className={`cm-row-click${selected ? " is-selected" : ""}`}
+                          onClick={() => {
+                            if (!canSub) return;
+                            setSubOutId(selected ? "" : player.id);
+                            setSubMessage(null);
+                          }}
+                        >
+                          <td>
+                            <span style={{ fontWeight: 700 }}>{player.name}</span>
+                            <span
+                              style={{
+                                display: "block",
+                                fontSize: 10,
+                                color: selected ? "#1e2b0e" : "var(--cm-muted)",
+                              }}
+                            >
+                              {player.isGK ? "Portiere" : "In campo"}
+                              {player.started ? "" : " · entrato"}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="cm-subpanel" style={{ padding: 6 }}>
+              <p className="cm-detail-title" style={{ marginBottom: 4 }}>
+                Entra dalla panchina ({available.length})
+              </p>
+              {available.length === 0 ? (
+                <p className="cm-note" style={{ margin: 0 }}>
+                  Nessun giocatore disponibile in panchina.
+                </p>
+              ) : (
+                <div style={{ maxHeight: 170, overflowY: "auto" }}>
+                  <table className="cm-table">
+                    <tbody>
+                      {available.map((player) => {
+                        const selected = subInId === player.id;
+                        return (
+                          <tr
+                            key={player.id}
+                            className={`cm-row-click${selected ? " is-selected" : ""}`}
+                            onClick={() => {
+                              if (!canSub) return;
+                              setSubInId(selected ? "" : player.id);
+                              setSubMessage(null);
+                            }}
+                          >
+                            <td>
+                              <span style={{ fontWeight: 700 }}>{player.name}</span>
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 10,
+                                  color: selected ? "#1e2b0e" : "var(--cm-muted)",
+                                }}
+                              >
+                                {player.isGK ? "Portiere" : "Panchina"} ·{" "}
+                                {player.ability.toFixed(1)}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="cm-btn"
+              disabled={!canSub || !subOutId || !subInId}
+              onClick={handleSubstitute}
+            >
+              Effettua sostituzione
+            </button>
+          </div>
+          <p className="cm-note" style={{ margin: 0 }}>
+            Puoi cambiare i giocatori quando la partita è in pausa o
+            all'intervallo. Fino a 5 sostituzioni.
+          </p>
+        </div>
+      </section>
+    );
+  };
+
   const scoreLine = `${hud.homeScore} - ${hud.awayScore}`;
   const clockLabel =
     hud.phase === "halftime"
@@ -631,9 +777,14 @@ export default function ArcadeMatchView({
                 Esci dalla partita
               </button>
             </div>
+            <span className="cm-note" style={{ margin: 0 }}>
+              Sotto il campo puoi fare le sostituzioni.
+            </span>
           </div>
         )}
       </div>
+
+      {(showPause || hud.phase === "halftime") && renderSubsPanel()}
 
       {hud.phase === "halftime" && (
         <section className="cm-panel cm-arcade-result">

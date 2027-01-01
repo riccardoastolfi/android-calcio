@@ -8,6 +8,7 @@ import {
   createArcadeGame,
   startSecondHalf,
   stepArcadeGame,
+  substituteArcadePlayer,
   type ArcadeGameState,
   type ArcadeInput,
   type ArcadeMatchSetup,
@@ -254,5 +255,50 @@ describe("arcade engine", () => {
     expect(game.teams[0].shots).toBe(1);
     expect(game.teams[0].xg).toBeGreaterThan(0);
     expect(game.teams[0].xg).toBeLessThan(0.8);
+  });
+
+  it("substitutes a bench player and keeps both players in the match result", () => {
+    const setup = makeSetup();
+    setup.home.bench = [
+      {
+        id: "h-sub",
+        name: "SUB",
+        role: "ST",
+        isGK: false,
+        slotX: 0.5,
+        slotY: 0.5,
+        speed: 10,
+        shot: 15,
+        pass: 12,
+        tackle: 8,
+        dribbling: 14,
+        reflexes: 5,
+        ability: 14,
+      },
+    ];
+    const game = createArcadeGame(setup);
+    expect(game.teams[0].bench).toHaveLength(1);
+    expect(game.teams[0].substitutionsLeft).toBe(5);
+    const result = substituteArcadePlayer(game, 0, "h10", "h-sub");
+    expect(result.ok).toBe(true);
+    expect(game.teams[0].players.some((player) => player.id === "h-sub")).toBe(true);
+    expect(game.teams[0].players.some((player) => player.id === "h10")).toBe(false);
+    expect(game.teams[0].bench).toHaveLength(0);
+    expect(game.teams[0].substitutionsLeft).toBe(4);
+    expect(
+      game.events.some(
+        (event) =>
+          event.type === "substitution" &&
+          event.playerId === "h10" &&
+          event.secondaryPlayerId === "h-sub",
+      ),
+    ).toBe(true);
+    expect(substituteArcadePlayer(game, 0, "h9", "missing").ok).toBe(false);
+    run(game, EMPTY_ARCADE_INPUT, 0.2);
+    const built = buildArcadeMatchResult(game);
+    expect(built.players["h10"]?.started).toBe(true);
+    expect(built.players["h10"]?.minutes).toBeLessThanOrEqual(2);
+    expect(built.players["h-sub"]?.started).toBe(false);
+    expect(built.players["h-sub"]?.minutes).toBe(90);
   });
 });

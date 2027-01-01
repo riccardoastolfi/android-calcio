@@ -2,10 +2,12 @@
  * Board objectives: every season the club asks the manager for a league
  * position. At the end of the season the board gives a verdict.
  */
+import type { ClubRecord } from "../data/schema";
 import { getClub } from "./dataset";
 import { normalizeSeason } from "./fixtures";
 import { leagueInfo, leagueOfClub } from "./leagues";
 import type { LocalCareerSave } from "./storage";
+import { leagueIdOfClubInSave, leagueInfoForSave } from "./world";
 
 export type ObjectiveKind =
   | "title"
@@ -44,9 +46,13 @@ function clampPosition(value: number, max = 20): number {
 }
 
 /** 1-based rank of a club by estimated squad strength inside its league. */
-export function clubStrengthRank(clubId: string, leagueId?: string): number {
+export function clubStrengthRank(
+  clubId: string,
+  leagueId?: string,
+  clubs?: readonly ClubRecord[],
+): number {
   const league = leagueInfo(leagueId ?? leagueOfClub(clubId));
-  const ordered = [...league.clubs].sort(
+  const ordered = [...(clubs ?? league.clubs)].sort(
     (a, b) =>
       b.estimated.squadStrength - a.estimated.squadStrength ||
       a.documented.name.localeCompare(b.documented.name, "it"),
@@ -113,12 +119,15 @@ export function createSeasonObjective(params: {
   previousPosition?: number | null;
   /** League of the club. Defaults to the club's own league. */
   leagueId?: string;
+  /** Clubs of the league, when the composition changed during the career. */
+  clubs?: readonly ClubRecord[];
 }): SeasonObjective {
   const season = normalizeSeason(params.season);
   const league = leagueInfo(params.leagueId ?? leagueOfClub(params.clubId));
-  const size = league.clubs.length;
+  const clubs = params.clubs ?? league.clubs;
+  const size = clubs.length;
   const baseTarget = baseTargetForRank(
-    clubStrengthRank(params.clubId, league.id),
+    clubStrengthRank(params.clubId, league.id, clubs),
     league.id,
     size,
   );
@@ -221,13 +230,16 @@ export function ensureObjectiveState(save: LocalCareerSave): LocalCareerSave {
   }
   const history = save.seasonHistory ?? [];
   const lastEntry = history.length > 0 ? history[history.length - 1] : undefined;
+  const leagueId = leagueIdOfClubInSave(save, save.clubId);
+  const league = leagueInfoForSave(save, leagueId);
   return {
     ...save,
     objective: createSeasonObjective({
       clubId: save.clubId,
       season,
       previousPosition: lastEntry?.userPosition ?? null,
-      leagueId: leagueOfClub(save.clubId),
+      leagueId,
+      clubs: league.clubs,
     }),
   };
 }

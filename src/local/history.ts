@@ -2,9 +2,18 @@
  * Career history helpers: current-season top scorers, all-time palmares
  * (league titles and cups) and personal records.
  */
-import { CUP_ORDER, type CupCompetition } from "./cups";
-import { getClub, getPlayerName } from "./dataset";
+import { CUP_ORDER, isNationalCup, type CupCompetition } from "./cups";
+import { calculateAge } from "../data/simAdapter";
+import {
+  getClub,
+  getPlayer,
+  getPlayerClubId,
+  getPlayerName,
+  type PlayerClubOverrides,
+  type PlayerDevelopment,
+} from "./dataset";
 import type { SeasonHistoryEntry, SeasonStatsState } from "./development";
+import { seasonEndDate } from "./fixtures";
 
 export interface TopScorerRow {
   playerId: string;
@@ -53,12 +62,9 @@ export interface PalmaresRow {
 }
 
 function emptyCups(): Record<CupCompetition, number> {
-  return {
-    "coppa-italia": 0,
-    champions: 0,
-    europa: 0,
-    conference: 0,
-  };
+  const cups = {} as Record<CupCompetition, number>;
+  for (const competition of CUP_ORDER) cups[competition] = 0;
+  return cups;
 }
 
 /** All-time titles and cups from the archived seasons. */
@@ -133,7 +139,7 @@ export function computeCareerSummary(
     if (entry.userPosition === 1) championships += 1;
     for (const winner of entry.cupWinners ?? []) {
       if (!userClub || winner.clubId !== userClub) continue;
-      if (winner.competition === "coppa-italia") coppaItalia += 1;
+      if (isNationalCup(winner.competition)) coppaItalia += 1;
       else europeanCups += 1;
     }
     totalPoints += entry.userPoints;
@@ -154,6 +160,129 @@ export function computeCareerSummary(
     totalGoalsAgainst,
     bestPosition,
     clubsCoached: clubs.size,
+  };
+}
+
+export interface SeasonAward {
+  playerId: string;
+  name: string;
+  clubId: string | null;
+  detail: string;
+}
+
+export interface SeasonAwards {
+  mvp: SeasonAward | null;
+  topScorer: SeasonAward | null;
+  topAssister: SeasonAward | null;
+  bestGoalkeeper: SeasonAward | null;
+  bestYoung: SeasonAward | null;
+}
+
+/** End-of-season individual awards from the tracked player stats. */
+export function computeSeasonAwards(params: {
+  seasonStats?: SeasonStatsState;
+  season: number;
+  playerClubs?: PlayerClubOverrides;
+  development?: PlayerDevelopment;
+}): SeasonAwards {
+  const stats = params.seasonStats ?? {};
+  const endDate = seasonEndDate(params.season);
+  interface Candidate {
+    playerId: string;
+    name: string;
+    clubId: string | null;
+    apps: number;
+    goals: number;
+    assists: number;
+    average: number;
+    isGoalkeeper: boolean;
+    age: number | null;
+  }
+  const candidates: Candidate[] = [];
+  for (const [playerId, entry] of Object.entries(stats)) {
+    if (entry.apps <= 0 || entry.minutes <= 0) continue;
+    const player = getPlayer(playerId);
+    const name = getPlayerName(playerId) ?? player?.documented.name;
+    if (!name || !player) continue;
+    const age = calculateAge(player.documented.birthDate, endDate) ?? null;
+    candidates.push({
+      playerId,
+      name,
+      clubId: getPlayerClubId(player, params.playerClubs),
+      apps: entry.apps,
+      goals: entry.goals,
+      assists: entry.assists,
+      average: entry.ratingSum / entry.apps,
+      isGoalkeeper: player.documented.positionGroup === "GK",
+      age,
+    });
+  }
+  const award = (candidate: Candidate | undefined, detail: string): SeasonAward | null =>
+    candidate
+      ? {
+          playerId: candidate.playerId,
+          name: candidate.name,
+          clubId: candidate.clubId,
+          detail,
+        }
+      : null;
+  const byGoals = [...candidates].sort(
+    (a, b) =>
+      b.goals - a.goals ||
+      b.assists - a.assists ||
+      a.name.localeCompare(b.name, "it"),
+  );
+  const scorer = byGoals.find((item) => item.goals > 0);
+  const assister = [...candidates]
+    .filter((item) => item.assists > 0)
+    .sort(
+      (a, b) =>
+        b.assists - a.assists ||
+        b.goals - a.goals ||
+        a.name.localeCompare(b.name, "it"),
+    )[0];
+  const mvpPool = candidates.filter((item) => item.apps >= 5);
+  const mvp = [...mvpPool].sort(
+    (a, b) =>
+      b.average +
+        0.15 * b.goals +
+        0.12 * b.assists -
+        (a.average + 0.15 * a.goals + 0.12 * a.assists) ||
+      a.name.localeCompare(b.name, "it"),
+  )[0];
+  const keeper = candidates
+    .filter((item) => item.isGoalkeeper && item.apps >= 5)
+    .sort(
+      (a, b) => b.average - a.average || a.name.localeCompare(b.name, "it"),
+    )[0];
+  const young = candidates
+    .filter((item) => item.age !== null && item.age <= 21 && item.apps >= 3)
+    .sort(
+      (a, b) =>
+        b.average - a.average ||
+        b.goals + b.assists - (a.goals + a.assists) ||
+        a.name.localeCompare(b.name, "it"),
+    )[0];
+  return {
+    mvp:
+      award(
+        mvp ?? candidates[0],
+        mvp
+          ? `media ${mvp.average.toFixed(2)} · ${mvp.goals} gol · ${mvp.assists} assist`
+          : "",
+      ),
+    topScorer: award(scorer, scorer ? `${scorer.goals} gol` : ""),
+    topAssister: award(assister, assister ? `${assister.assists} assist` : ""),
+    bestGoalkeeper: award(
+      keeper,
+      keeper ? `media ${keeper.average.toFixed(2)}` : "",
+    ),
+    bestYoung: award(
+      young,
+      young && young.age !== null
+        ? `media ${young.average.toFixed(2)} · ${young.goals} gol · ${young.age} anni`
+        : "",
+    ),
   };
 }
 

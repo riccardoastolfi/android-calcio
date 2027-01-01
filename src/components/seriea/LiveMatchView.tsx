@@ -278,7 +278,9 @@ export default function LiveMatchView({
   );
   const [elapsed, setElapsed] = useState(0);
   const [speed, setSpeed] = useState<number>(loadPlaybackSpeed);
+  const [paused, setPaused] = useState(false);
   const speedRef = useRef(speed);
+  const elapsedRef = useRef(0);
   const feedRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -329,14 +331,20 @@ export default function LiveMatchView({
   }, [playback, snapshot.events, fixture.homeId, fixture.awayId]);
 
   useEffect(() => {
-    if (!playback || !commentary) return;
-    let last = performance.now();
-    let elapsedMs = 0;
+    elapsedRef.current = 0;
     setElapsed(0);
+    setPaused(false);
+  }, [playback, matchKey]);
+
+  useEffect(() => {
+    if (!playback || !commentary || paused) return;
+    let last = performance.now();
+    let elapsedMs = elapsedRef.current;
     const timer = window.setInterval(() => {
       const now = performance.now();
       elapsedMs += (now - last) * speedRef.current;
       last = now;
+      elapsedRef.current = elapsedMs;
       if (elapsedMs >= commentary.total + 700) {
         window.clearInterval(timer);
         markPlayed(matchKey, playback);
@@ -346,7 +354,7 @@ export default function LiveMatchView({
       }
     }, 80);
     return () => window.clearInterval(timer);
-  }, [playback, commentary, matchKey]);
+  }, [playback, commentary, matchKey, paused]);
 
   const visibleBeats = useMemo(
     () =>
@@ -359,11 +367,11 @@ export default function LiveMatchView({
   // Match sounds: crowd ambience while the commentary plays, whistle and cheer.
   const soundBeatRef = useRef(0);
   useEffect(() => {
-    if (!playback) return;
+    if (!playback || paused) return;
     soundBeatRef.current = 0;
     startCrowdLoop();
     return () => stopCrowdLoop();
-  }, [playback]);
+  }, [playback, paused]);
 
   useEffect(() => {
     if (!playback) return;
@@ -427,6 +435,10 @@ export default function LiveMatchView({
   const handleSkipPlayback = () => {
     if (playback) markPlayed(matchKey, playback);
     setPlayback(null);
+  };
+
+  const togglePause = () => {
+    setPaused((value) => !value);
   };
 
   if (playback && commentary) {
@@ -587,22 +599,168 @@ export default function LiveMatchView({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="cm-note" style={{ margin: 0 }}>
-                Scegli tu la velocità: da 0,5× a 3×.
+                {paused
+                  ? "Telecronaca in pausa: puoi cambiare tattica e giocatori."
+                  : "Scegli tu la velocità: da 0,5× a 3×."}
               </span>
-              <button
-                type="button"
-                className="cm-btn cm-btn-sm"
-                onClick={handleSkipPlayback}
-              >
-                {playback === "first-half"
-                  ? "Salta all'intervallo"
-                  : playback === "second-half"
-                    ? "Salta alla pausa tattica"
-                    : "Salta al fischio finale"}
-              </button>
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  className={`cm-btn cm-btn-sm${paused ? " cm-btn-gold" : ""}`}
+                  onClick={togglePause}
+                >
+                  {paused ? "Riprendi" : "Pausa"}
+                </button>
+                <button
+                  type="button"
+                  className="cm-btn cm-btn-sm"
+                  onClick={handleSkipPlayback}
+                >
+                  {playback === "first-half"
+                    ? "Salta all'intervallo"
+                    : playback === "second-half"
+                      ? "Salta alla pausa tattica"
+                      : "Salta al fischio finale"}
+                </button>
+              </div>
             </div>
           </div>
         </section>
+
+        {paused && phase !== "full-time" && (
+          <section className="cm-panel">
+            <div className="cm-panel-head">
+              Pausa · Sostituzioni{" "}
+              <small>{userPlayers.substitutionsLeft} rimaste su 5</small>
+            </div>
+            <div className="cm-panel-body space-y-2">
+              {message && (
+                <div className="cm-banner cm-banner-info">{message}</div>
+              )}
+              {canSub ? (
+                <>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="cm-subpanel" style={{ padding: 6 }}>
+                      <p className="cm-detail-title" style={{ marginBottom: 4 }}>
+                        Esce dal campo ({userPlayers.onPitch.length})
+                      </p>
+                      <div style={{ maxHeight: 170, overflowY: "auto" }}>
+                        <table className="cm-table">
+                          <tbody>
+                            {userPlayers.onPitch.map((player) => {
+                              const selected = outId === player.playerId;
+                              return (
+                                <tr
+                                  key={player.playerId}
+                                  className={`cm-row-click${selected ? " is-selected" : ""}`}
+                                  onClick={() =>
+                                    setOutId(selected ? "" : player.playerId)
+                                  }
+                                >
+                                  <td>
+                                    <span style={{ fontWeight: 700 }}>
+                                      {player.name}
+                                    </span>
+                                    <span
+                                      style={{
+                                        display: "block",
+                                        fontSize: 10,
+                                        color: selected
+                                          ? "#1e2b0e"
+                                          : "var(--cm-muted)",
+                                      }}
+                                    >
+                                      {ROLE_LABELS[player.role]} · {player.stamina}%
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                    <div className="cm-subpanel" style={{ padding: 6 }}>
+                      <p className="cm-detail-title" style={{ marginBottom: 4 }}>
+                        Entra dalla panchina ({userPlayers.bench.length})
+                      </p>
+                      <div style={{ maxHeight: 170, overflowY: "auto" }}>
+                        <table className="cm-table">
+                          <tbody>
+                            {userPlayers.bench.map((player) => {
+                              const selected = inId === player.playerId;
+                              return (
+                                <tr
+                                  key={player.playerId}
+                                  className={`cm-row-click${selected ? " is-selected" : ""}`}
+                                  onClick={() =>
+                                    setInId(selected ? "" : player.playerId)
+                                  }
+                                >
+                                  <td>
+                                    <span style={{ fontWeight: 700 }}>
+                                      {player.name}
+                                    </span>
+                                    <span
+                                      style={{
+                                        display: "block",
+                                        fontSize: 10,
+                                        color: selected
+                                          ? "#1e2b0e"
+                                          : "var(--cm-muted)",
+                                      }}
+                                    >
+                                      {ROLE_LABELS[player.role]} · {player.stamina}%
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="cm-btn"
+                      onClick={handleSubstitute}
+                      disabled={!outId || !inId}
+                    >
+                      Effettua sostituzione
+                    </button>
+                  </div>
+                  <p className="cm-note" style={{ margin: 0 }}>
+                    Tocca un giocatore in campo e uno in panchina, poi premi
+                    Effettua sostituzione. La telecronaca resta ferma finché non
+                    premi Riprendi.
+                  </p>
+                </>
+              ) : (
+                <p className="cm-note" style={{ margin: 0 }}>
+                  {userPlayers.substitutionsLeft <= 0
+                    ? "Hai già usato tutte le sostituzioni."
+                    : "Panchina vuota: nessuna sostituzione disponibile."}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {paused && phase !== "full-time" && (
+          <section className="cm-panel">
+            <div className="cm-panel-head">
+              Pausa · Tattica{" "}
+              <small>
+                {userTactics.formation} · {MENTALITY_LABELS[userTactics.mentality]}
+              </small>
+            </div>
+            <div className="cm-panel-body">
+              <InMatchTactics tactics={userTactics} onChange={onUpdateTactics} />
+            </div>
+          </section>
+        )}
       </div>
     );
   }
@@ -895,7 +1053,7 @@ export default function LiveMatchView({
             {canSub && !(outId && inId) && (
               <p className="cm-note" style={{ margin: 0 }}>
                 Fino a 5 sostituzioni. Tocca un giocatore in campo e uno in
-                panchina, poi premi Effettua sostituzione. Puoi farlo
+                panchina, poi premi Effettua sostituzione. Puoi farlo in pausa,
                 all'intervallo e alla pausa tattica del 60'.
               </p>
             )}

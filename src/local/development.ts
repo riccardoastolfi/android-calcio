@@ -54,9 +54,18 @@ import {
   estimatePlayerPotential,
 } from "./transfers";
 import type { LocalCareerSave, ManagerOffer } from "./storage";
-import { acceptManagerOffer, generateManagerOffers } from "./careerExtras";
-import { leagueInfo, leagueOfClub } from "./leagues";
+import { generateManagerOffers } from "./careerExtras";
 import { applySeasonFinances, ensureClubLife, fireManager } from "./clubLife";
+import { computeSeasonAwards, type SeasonAwards } from "./history";
+import { runAiTransferWindow } from "./marketWindow";
+import {
+  advanceWorldForNextSeason,
+  leagueIdOfClubInSave,
+  leagueInfoForClubs,
+  leagueInfoForSave,
+  leagueOfClubInClubs,
+  qualificationOrders,
+} from "./world";
 
 export type TrainingFocus =
   | "balanced"
@@ -142,6 +151,8 @@ export interface SeasonHistoryEntry {
   };
   /** Training focus used during the season. */
   trainingFocus?: TrainingFocus;
+  /** Individual awards of the season. */
+  awards?: SeasonAwards;
 }
 
 export interface PlayerChangeSummary {
@@ -191,6 +202,10 @@ export interface SeasonReport {
   leagueRetirements?: number;
   /** Young replacements generated for the AI clubs. */
   newRegens?: number;
+  /** Individual awards of the finished season. */
+  awards?: SeasonAwards;
+  /** Players moved between AI clubs in the end-of-season window. */
+  marketMoves?: number;
 }
 
 export interface SeasonCompletion {
@@ -418,13 +433,12 @@ export function startNextSeason(
 ): SeasonCompletion {
   const season = normalizeSeason(save.season);
   const nextSeason = season + 1;
-  const league = leagueInfo(leagueOfClub(save.clubId));
+  const leagueId = leagueIdOfClubInSave(save, save.clubId);
+  const league = leagueInfoForSave(save, leagueId);
   // Close cup rounds still waiting for the user's match before archiving them.
-  // Cups exist only for Serie A clubs.
-  const seasonBase =
-    league.id === "serie-a"
-      ? playCupRoundsForMatchday(save, Number.MAX_SAFE_INTEGER)
-      : save;
+  const seasonBase = (save.cups?.length ?? 0) > 0
+    ? playCupRoundsForMatchday(save, Number.MAX_SAFE_INTEGER)
+    : save;
   const seasonStats = seasonBase.seasonStats ?? {};
   const developmentBefore = save.playerDevelopment ?? {};
   const trainingFocus = normalizeTrainingFocus(save.trainingFocus);
@@ -460,6 +474,11 @@ export function startNextSeason(
   const topScorerName = topScorer
     ? getPlayerName(topScorer.playerId) ?? null
     : null;
+  const awards = computeSeasonAwards({
+    seasonStats,
+    season,
+    playerClubs: save.playerClubs,
+  });
 
   const squad = getSquadForClub(
     save.clubId,
@@ -528,40 +547,34 @@ export function startNextSeason(
     });
   const objectiveVerdict = evaluateSeasonObjective(objective, userPosition);
   const cupWinners = cupWinnersOf(seasonBase.cups);
-  // Serie B: the top 3 managers move up to a Serie A club. Serie A: the
-  // bottom 3 managers go down to a Serie B club. Other leagues stay as they are.
-  let nextClubId = save.clubId;
+  // World season: archive every league, simulate the other championships and
+  // apply promotions and relegations between Serie A and Serie B. The user's
+  // club goes up or down with its final position.
+  const worldNext = advanceWorldForNextSeason({
+    save,
+    season,
+    careerSeed: save.careerSeed,
+    userLeagueId: leagueId,
+    userFinalStandings: standings.map((row) => row.clubId),
+  });
+  const nextLeagueId = leagueOfClubInClubs(worldNext.leagueClubs, save.clubId);
+  const nextLeague = leagueInfoForClubs(
+    nextLeagueId,
+    worldNext.leagueClubs[nextLeagueId] ?? league.clubIds,
+  );
   let outcome: "promoted" | "relegated" | undefined;
-  if (league.id === "serie-b" && userPosition <= 3) {
-    const target = [...leagueInfo("serie-a").clubs].sort(
-      (a, b) =>
-        a.estimated.squadStrength - b.estimated.squadStrength ||
-        a.id.localeCompare(b.id),
-    )[0];
-    if (target) {
-      nextClubId = target.id;
-      outcome = "promoted";
-    }
-  } else if (
-    league.id === "serie-a" &&
-    userPosition >= league.clubs.length - 2
-  ) {
-    const target = [...leagueInfo("serie-b").clubs].sort(
-      (a, b) =>
-        b.estimated.squadStrength - a.estimated.squadStrength ||
-        a.id.localeCompare(b.id),
-    )[0];
-    if (target) {
-      nextClubId = target.id;
-      outcome = "relegated";
-    }
+  if (leagueId === "serie-b" && nextLeagueId === "serie-a") {
+    outcome = "promoted";
+  } else if (leagueId === "serie-a" && nextLeagueId === "serie-b") {
+    outcome = "relegated";
   }
-  const nextLeague = leagueInfo(leagueOfClub(nextClubId));
+  const nextClubId = save.clubId;
   const nextObjective = createSeasonObjective({
     clubId: nextClubId,
     season: nextSeason,
     previousPosition: outcome ? null : userPosition,
     leagueId: nextLeague.id,
+    clubs: nextLeague.clubs,
   });
   const nextYouth = advanceYouthForNextSeason({
     youth: save.youth ?? [],
@@ -596,6 +609,7 @@ export function startNextSeason(
       reached: objectiveVerdict.reached,
     },
     trainingFocus,
+    awards,
   };
 
   const seasonPlayed = Object.keys(save.results ?? {}).length > 0;
@@ -667,8 +681,23 @@ export function startNextSeason(
     playerClubs: retireResult.playerClubs,
     development,
   });
-  const nextPlayerClubs = regenResult.playerClubs;
   const retiredIds = new Set(retireResult.retired.map((entry) => entry.playerId));
+  // End-of-season window of the AI clubs: signings and sales in every league.
+  const aiWindow = runAiTransferWindow({
+    season,
+    nextSeason,
+    careerSeed: save.careerSeed,
+    userClubId: save.clubId,
+    playerClubs: regenResult.playerClubs,
+    contracts: loansResolved.contracts,
+    leagueClubs: worldNext.leagueClubs,
+    development,
+    retiredIds: new Set([
+      ...(save.retiredPlayers ?? []).map((entry) => entry.playerId),
+      ...retiredIds,
+    ]),
+  });
+  const nextPlayerClubs = aiWindow.playerClubs;
   const nextFreeAgentPool = freeAgentsNext.freeAgentPool.filter(
     (agent) => !retiredIds.has(agent.id),
   );
@@ -714,6 +743,18 @@ export function startNextSeason(
 
   const nextHistory = [...(save.seasonHistory ?? []), historyEntry];
   const managerOffers = generateManagerOffers(save, userPosition, season);
+  const nextCups = createCupsForSeason({
+    season: nextSeason,
+    careerSeed: save.careerSeed,
+    history: nextHistory,
+    leagueId: nextLeague.id,
+    leagueClubs: worldNext.leagueClubs,
+    worldStandings: qualificationOrders(worldNext),
+  });
+  const nextMarketNews = [
+    ...(save.marketNews ?? []),
+    ...aiWindow.news,
+  ].slice(-30);
   const baseNextSave: LocalCareerSave = {
     ...save,
     season: nextSeason,
@@ -721,12 +762,7 @@ export function startNextSeason(
     results: {},
     discipline,
     injuries: {},
-    cups: createCupsForSeason({
-      season: nextSeason,
-      careerSeed: save.careerSeed,
-      history: nextHistory,
-      leagueId: nextLeague.id,
-    }),
+    cups: nextCups,
     seasonStats: {},
     playerDevelopment: development,
     seasonHistory: nextHistory,
@@ -736,11 +772,14 @@ export function startNextSeason(
     offers: [],
     lineup,
     playerClubs: nextPlayerClubs,
-    contracts: loansResolved.contracts,
+    contracts: aiWindow.contracts,
     loans: loansResolved.loans,
     freeAgentPool: nextFreeAgentPool,
     regenPool: nextRegenPool,
     retiredPlayers: [...(save.retiredPlayers ?? []), ...retireResult.retired],
+    leagueClubs: worldNext.leagueClubs,
+    worldLeagues: worldNext.worldLeagues,
+    marketNews: nextMarketNews,
     abilityHistory,
     managerOffers,
     press: undefined,
@@ -755,16 +794,10 @@ export function startNextSeason(
   };
   let prepared = baseNextSave;
   if (outcome) {
-    prepared = acceptManagerOffer(baseNextSave, nextClubId);
     prepared = {
-      ...prepared,
+      ...baseNextSave,
       objective: nextObjective,
-      cups: createCupsForSeason({
-        season: nextSeason,
-        careerSeed: save.careerSeed,
-        history: nextHistory,
-        leagueId: nextLeague.id,
-      }),
+      cups: nextCups,
       managerOffers: [],
     };
   }
@@ -799,6 +832,8 @@ export function startNextSeason(
     ),
     leagueRetirements: retireResult.retired.length,
     newRegens: regenResult.regens.length,
+    awards,
+    marketMoves: aiWindow.news.length,
     ...(outcome ? { outcome, movedToClubId: nextClubId } : {}),
   };
 
@@ -923,6 +958,9 @@ export function ensureCareerProgress(save: LocalCareerSave): LocalCareerSave {
           : {}),
         ...(typeof entry.trainingFocus === "string"
           ? { trainingFocus: normalizeTrainingFocus(entry.trainingFocus) }
+          : {}),
+        ...(entry.awards && typeof entry.awards === "object"
+          ? { awards: entry.awards }
           : {}),
       }))
     : [];

@@ -70,6 +70,8 @@ export interface ArcadeTeamSetup {
   mentality: Mentality;
   /** Starting eleven. */
   players: ArcadePlayerSetup[];
+  /** Players on the bench, available for substitutions. */
+  bench?: ArcadePlayerSetup[];
 }
 
 export interface ArcadeMatchSetup {
@@ -142,6 +144,10 @@ export interface ArcadePlayerState extends ArcadePlayerSetup {
   controlCooldown: number;
   protectTimer: number;
   aiCooldown: number;
+  /** True for the starters, false for the players who came on. */
+  started: boolean;
+  /** Minute in which the player was replaced, null while on the pitch. */
+  replacedAtMinute: number | null;
   stats: ArcadePlayerStats;
 }
 
@@ -169,6 +175,9 @@ export interface ArcadeTeamState {
   redCards: number;
   corners: number;
   saves: number;
+  bench: ArcadePlayerSetup[];
+  subbedOff: ArcadePlayerState[];
+  substitutionsLeft: number;
 }
 
 export interface ArcadeShot {
@@ -359,6 +368,8 @@ function makeTeam(setup: ArcadeTeamSetup, index: ArcadeTeamIndex): ArcadeTeamSta
     players: setup.players.map((player) => ({
       ...player,
       team: index,
+      started: true,
+      replacedAtMinute: null,
       x: 0,
       y: 0,
       vx: 0,
@@ -391,6 +402,9 @@ function makeTeam(setup: ArcadeTeamSetup, index: ArcadeTeamIndex): ArcadeTeamSta
         saves: 0,
       },
     })),
+    bench: (setup.bench ?? []).map((player) => ({ ...player })),
+    subbedOff: [],
+    substitutionsLeft: 5,
     score: 0,
     possessionSeconds: 0,
     shots: 0,
@@ -535,6 +549,110 @@ export function applyArcadeTeamTactics(
     });
     team.formation = tactics.formation;
   }
+}
+
+export const MAX_ARCADE_SUBSTITUTIONS = 5;
+
+export interface ArcadeSubstitutionResult {
+  ok: boolean;
+  message: string;
+}
+
+/**
+ * Replace a player on the pitch with a player of the bench. The new player
+ * takes the position and the role of the player who leaves the pitch.
+ */
+export function substituteArcadePlayer(
+  game: ArcadeGameState,
+  teamIndex: ArcadeTeamIndex,
+  outId: string,
+  inId: string,
+): ArcadeSubstitutionResult {
+  if (game.phase === "fulltime") {
+    return { ok: false, message: "La partita è finita." };
+  }
+  const team = game.teams[teamIndex];
+  if (team.substitutionsLeft <= 0) {
+    return { ok: false, message: "Hai già usato tutte le sostituzioni." };
+  }
+  const index = team.players.findIndex((player) => player.id === outId);
+  if (index < 0) {
+    return { ok: false, message: "Giocatore in campo non trovato." };
+  }
+  const benchIndex = team.bench.findIndex((player) => player.id === inId);
+  if (benchIndex < 0) {
+    return { ok: false, message: "Giocatore non disponibile in panchina." };
+  }
+  const outgoing = team.players[index];
+  if (outgoing.sentOff) {
+    return { ok: false, message: "Il giocatore è stato espulso." };
+  }
+  const incomingSetup = team.bench[benchIndex];
+  const incoming: ArcadePlayerState = {
+    ...incomingSetup,
+    role: outgoing.role,
+    isGK: outgoing.isGK,
+    slotX: outgoing.slotX,
+    slotY: outgoing.slotY,
+    team: teamIndex,
+    started: false,
+    replacedAtMinute: null,
+    x: outgoing.x,
+    y: outgoing.y,
+    vx: 0,
+    vy: 0,
+    stamina: 100,
+    yellowCards: 0,
+    sentOff: false,
+    sentOffMinute: null,
+    slideTimer: 0,
+    slideDx: 0,
+    slideDy: 0,
+    slideAttempted: false,
+    tackleCooldown: 0,
+    controlCooldown: 0,
+    protectTimer: 0,
+    aiCooldown: 0,
+    stats: {
+      goals: 0,
+      assists: 0,
+      shots: 0,
+      shotsOnTarget: 0,
+      xg: 0,
+      passesAttempted: 0,
+      passesCompleted: 0,
+      tackles: 0,
+      interceptions: 0,
+      fouls: 0,
+      yellowCards: 0,
+      redCards: 0,
+      saves: 0,
+    },
+  };
+  outgoing.replacedAtMinute = eventMinute(game);
+  team.subbedOff.push(outgoing);
+  team.players[index] = incoming;
+  team.bench.splice(benchIndex, 1);
+  team.substitutionsLeft -= 1;
+  const ball = game.ball;
+  if (ball.ownerId === outId) giveBall(game, incoming);
+  if (ball.passTargetId === outId) ball.passTargetId = null;
+  if (ball.lastTouchId === outId) ball.lastTouchId = incoming.id;
+  if (game.controlledId === outId) {
+    game.controlledId = teamIndex === game.userTeam ? incoming.id : null;
+  }
+  game.events.push({
+    minute: eventMinute(game),
+    extraMinute: 0,
+    type: "substitution",
+    teamId: team.clubId,
+    playerId: outId,
+    secondaryPlayerId: inId,
+  });
+  return {
+    ok: true,
+    message: `${incoming.name} entra per ${outgoing.name}.`,
+  };
 }
 
 /** Start the second half: teams swap ends and the away team kicks off. */
@@ -1659,15 +1777,17 @@ export function buildArcadeMatchResult(game: ArcadeGameState): MatchResult {
   const players: Record<string, PlayerMatchStats> = {};
   for (const team of game.teams) {
     const opponent = game.teams[team.index === 0 ? 1 : 0];
-    for (const player of team.players) {
+    for (const player of [...team.players, ...team.subbedOff]) {
       const minutes =
-        player.sentOff && player.sentOffMinute !== null
-          ? Math.max(1, Math.min(90, player.sentOffMinute))
-          : 90;
+        player.replacedAtMinute !== null
+          ? Math.max(1, Math.min(90, player.replacedAtMinute))
+          : player.sentOff && player.sentOffMinute !== null
+            ? Math.max(1, Math.min(90, player.sentOffMinute))
+            : 90;
       players[player.id] = {
         playerId: player.id,
         teamId: team.clubId,
-        started: true,
+        started: player.started,
         minutes,
         goals: player.stats.goals,
         assists: player.stats.assists,

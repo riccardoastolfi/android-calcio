@@ -104,7 +104,7 @@ export default function CareerTab({
     {
       label: "Trofei",
       value: `${summary.totalTrophies}`,
-      detail: `${summary.championships} scudetti · ${summary.coppaItalia} Coppa Italia · ${summary.europeanCups} coppe europee`,
+      detail: `${summary.championships} campionati · ${summary.coppaItalia} coppe nazionali · ${summary.europeanCups} coppe europee`,
     },
     {
       label: "Club allenati",

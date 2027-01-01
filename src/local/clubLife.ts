@@ -19,7 +19,7 @@ import {
   type LocalFixture,
   type StoredMatchResult,
 } from "./fixtures";
-import { leagueInfo, leagueOfClub } from "./leagues";
+import { leagueOfClubInfoForSave } from "./world";
 import { lifeOf, stadiumAttendance } from "./managerLife";
 import { formatEuro, userWageSpend } from "./transfers";
 import type { MatchResult } from "../engine";
@@ -623,7 +623,7 @@ export function friendliesOfSeason(save: LocalCareerSave): FriendlyResult[] {
 }
 
 export function friendlyOpponents(save: LocalCareerSave) {
-  const league = leagueInfo(leagueOfClub(save.clubId));
+  const league = leagueOfClubInfoForSave(save);
   return league.clubs.filter((club) => club.id !== save.clubId);
 }
 
@@ -925,7 +925,7 @@ export function maybeFireDuringSeason(
   const played = save.matchday - 1;
   if (played < 27 || save.matchday > totalMatchdays) return save;
   if (Object.keys(save.results ?? {}).length === 0) return save;
-  const league = leagueInfo(leagueOfClub(save.clubId));
+  const league = leagueOfClubInfoForSave(save);
   const standings = computeStandings(
     league.clubIds,
     league.fixtures,

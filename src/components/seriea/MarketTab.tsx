@@ -478,6 +478,7 @@ function MarketOverview({
     (player) => getContract(save, player.id).transferListed,
   ).length;
   const log = [...save.transferLog].reverse().slice(0, 8);
+  const news = [...(save.marketNews ?? [])].reverse().slice(0, 8);
   const freeAgentCount = getFreeAgents(save).length;
   const offersCount = save.offers.length;
 
@@ -550,6 +551,38 @@ function MarketOverview({
             non è sul mercato: valuta se incassare.
           </li>
         </ul>
+        </div>
+      </div>
+
+      <div className="cm-panel">
+        <div className="cm-panel-head">
+          Voci di mercato
+          <small>Affari delle altre squadre</small>
+        </div>
+        <div className="cm-panel-body">
+          {news.length === 0 ? (
+            <p className="cm-note" style={{ margin: 0 }}>
+              Nessuna voce per ora. Le altre squadre si muovono sul mercato a fine
+              stagione.
+            </p>
+          ) : (
+            <ul
+              style={{ margin: 0, padding: 0, listStyle: "none" }}
+              className="space-y-1"
+            >
+              {news.map((entry) => (
+                <li key={entry.id} style={{ fontSize: 12 }}>
+                  <span
+                    className="cm-chip"
+                    style={{ marginRight: 6 }}
+                  >
+                    {entry.kind === "free-agent" ? "Svincolato" : "Trasferimento"}
+                  </span>
+                  {entry.text}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
 

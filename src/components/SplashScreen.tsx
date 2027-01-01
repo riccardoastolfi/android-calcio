@@ -2,9 +2,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2 } from "lucide-react";
 
 const SIGLA_DURATION_MS = 10_000;
+const SPLASH_DAY_KEY = "ofm.splashShownDay";
+
+function todayKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+}
+
+function alreadyShownToday(): boolean {
+  try {
+    return window.localStorage.getItem(SPLASH_DAY_KEY) === todayKey();
+  } catch {
+    return false;
+  }
+}
+
+function rememberShownToday(): void {
+  try {
+    window.localStorage.setItem(SPLASH_DAY_KEY, todayKey());
+  } catch {
+    // Ignore storage errors: the sigla will show again next time.
+  }
+}
 
 export default function SplashScreen() {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(() => !alreadyShownToday());
   const [needsTap, setNeedsTap] = useState(false);
   const [playKey, setPlayKey] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -16,6 +38,7 @@ export default function SplashScreen() {
       timerRef.current = null;
     }
     audioRef.current?.pause();
+    rememberShownToday();
     setVisible(false);
   }, []);
 
@@ -43,12 +66,13 @@ export default function SplashScreen() {
   }, [startTimer]);
 
   useEffect(() => {
+    if (!visible) return;
     playSigla();
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       audioRef.current?.pause();
     };
-  }, [playSigla]);
+  }, [playSigla, visible]);
 
   useEffect(() => {
     if (!visible) return;

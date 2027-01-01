@@ -37,7 +37,7 @@ import {
   seasonReferenceDate,
   seasonStartYear,
 } from "./fixtures";
-import { leagueOfClubInfo } from "./leagues";
+import { leagueOfClubInfoForSave } from "./world";
 import type { ActiveLoan, LocalCareerSave } from "./storage";
 import { isRetiredPlayer, type RetiredPlayer } from "./generations";
 
@@ -1035,10 +1035,10 @@ export function generateIncomingOffers(save: LocalCareerSave): LocalCareerSave {
   const squadIds = new Set(userSquad.map((player) => player.id));
   const offers = save.offers.filter((offer) => squadIds.has(offer.playerId));
   const playerIdsWithOffer = new Set(offers.map((offer) => offer.playerId));
+  const leagueClubs = leagueOfClubInfoForSave(save).clubs;
   const buyers =
-    leagueOfClubInfo(save.clubId).clubs.filter((club) => club.id !== save.clubId)
-      .length > 0
-      ? leagueOfClubInfo(save.clubId).clubs.filter((club) => club.id !== save.clubId)
+    leagueClubs.filter((club) => club.id !== save.clubId).length > 0
+      ? leagueClubs.filter((club) => club.id !== save.clubId)
       : SERIE_A_CLUBS.filter((club) => club.id !== save.clubId);
 
   for (const player of userSquad) {

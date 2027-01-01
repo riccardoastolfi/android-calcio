@@ -222,7 +222,7 @@ describe("ritiro, friendlies and sacking", () => {
     expect(completion.save.season).toBe(1);
   });
 
-  it("moves a promoted Serie B manager to Serie A", () => {
+  it("promotes the Serie B manager's club to Serie A", () => {
     const serieB = leagueInfo("serie-b");
     const clubId = serieB.clubs[0].id;
     const fixtures = serieB.fixtures;
@@ -243,7 +243,13 @@ describe("ritiro, friendlies and sacking", () => {
     };
     const completion = startNextSeason(save, fixtures, serieB.totalMatchdays);
     expect(completion.report.outcome).toBe("promoted");
-    expect(leagueOfClub(completion.save.clubId)).toBe("serie-a");
+    expect(completion.save.clubId).toBe(clubId);
+    expect(
+      completion.save.leagueClubs?.["serie-a"] ?? [],
+    ).toContain(clubId);
+    expect(
+      completion.save.leagueClubs?.["serie-b"] ?? [],
+    ).not.toContain(clubId);
     expect(completion.save.season).toBe(2);
   });
 

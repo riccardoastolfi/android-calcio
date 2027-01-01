@@ -1,7 +1,8 @@
 import {
   CUP_LABELS,
   CUP_ORDER,
-  CUP_SCHEDULE,
+  cupScheduleFor,
+  isNationalCup,
   type CupCompetition,
   type CupFixture,
   type CupState,
@@ -15,6 +16,7 @@ interface CupsTabProps {
   cups?: readonly CupState[];
   userClubId: string;
   season?: number;
+  totalMatchdays?: number;
   pendingCup?: PendingCupMatch | null;
   isSimulating?: boolean;
   onPlayArcadeCup?: (competition: CupCompetition) => void;
@@ -26,6 +28,7 @@ export default function CupsTab({
   cups = [],
   userClubId,
   season = 1,
+  totalMatchdays = 38,
   pendingCup = null,
   isSimulating = false,
   onPlayArcadeCup,
@@ -43,17 +46,18 @@ export default function CupsTab({
       <section className="cm-panel">
         <div className="cm-panel-head">
           Coppe {seasonLabel}
-          <small>Coppa Italia e coppe europee</small>
+          <small>Coppa nazionale e coppe europee</small>
         </div>
         <div className="cm-panel-body">
           <p className="cm-note" style={{ margin: 0 }}>
-            Turni a partita secca, giocati dopo la giornata di campionato
-            indicata. In caso di parità si va ai rigori. Le qualificazioni
-            europee seguono la classifica della stagione precedente (nella prima
-            stagione, quella documentata del 2025/26): 1°-4° Champions League,
-            5°-6° Europa League, 7° Conference League. I tuoi turni si giocano
-            con la telecronaca dalla schermata Partita o da questa scheda; gli
-            altri risultati sono simulati dal motore locale.
+            Ogni campionato ha la sua coppa nazionale (per esempio Coppa Italia,
+            FA Cup, Copa del Rey, DFB-Pokal). Le coppe europee prendono i club
+            dalle prime posizioni della classifica della stagione precedente di
+            tutte le leghe principali; nella prima stagione si usa la classifica
+            documentata del 2025/26. Turni a partita secca, giocati dopo la
+            giornata di campionato indicata. In caso di parità si va ai rigori.
+            I tuoi turni si giocano con la telecronaca, la partita Arcade o la
+            simulazione; gli altri risultati sono simulati dal motore locale.
           </p>
         </div>
       </section>
@@ -78,6 +82,7 @@ export default function CupsTab({
               ? pendingCup
               : null
           }
+          totalMatchdays={totalMatchdays}
           isSimulating={isSimulating}
           onPlayArcadeCup={onPlayArcadeCup}
           onStartCupMatch={onStartCupMatch}
@@ -91,6 +96,7 @@ export default function CupsTab({
 function CupPanel({
   cup,
   userClubId,
+  totalMatchdays,
   pendingCup,
   isSimulating,
   onPlayArcadeCup,
@@ -99,6 +105,7 @@ function CupPanel({
 }: {
   cup: CupState;
   userClubId: string;
+  totalMatchdays: number;
   pendingCup: PendingCupMatch | null;
   isSimulating: boolean;
   onPlayArcadeCup?: (competition: CupCompetition) => void;
@@ -112,7 +119,7 @@ function CupPanel({
     cup.nextRound < cup.rounds.length
       ? cup.rounds[cup.nextRound].label
       : null;
-  const schedule = CUP_SCHEDULE[cup.competition];
+  const schedule = cupScheduleFor(cup.competition, totalMatchdays);
   const pendingHome = pendingCup ? getClub(pendingCup.fixture.homeId) : undefined;
   const pendingAway = pendingCup ? getClub(pendingCup.fixture.awayId) : undefined;
 
@@ -133,7 +140,7 @@ function CupPanel({
       <div className="cm-panel-body space-y-2.5">
         {!qualified && (
           <p className="cm-note" style={{ margin: 0 }}>
-            {cup.competition === "coppa-italia"
+            {isNationalCup(cup.competition)
               ? "La tua squadra non è in questa competizione."
               : "La tua squadra non è qualificata a questa coppa europea."}
           </p>

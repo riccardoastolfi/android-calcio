@@ -114,8 +114,8 @@ import {
 import {
   leagueInfo,
   leagueOfClub,
-  leagueOfClubInfo,
 } from "../local/leagues";
+import { leagueOfClubInfoForSave } from "../local/world";
 import {
   applyMatchdayFinances,
   applySeasonFinances,
@@ -408,8 +408,8 @@ export default function SerieASeason() {
     : undefined;
   const activeLeague = useMemo(
     () =>
-      activeSave ? leagueOfClubInfo(activeSave.clubId) : leagueInfo("serie-a"),
-    [activeSave?.clubId],
+      activeSave ? leagueOfClubInfoForSave(activeSave) : leagueInfo("serie-a"),
+    [activeSave],
   );
   const fixtures = activeLeague.fixtures;
   const totalMatchdays = activeLeague.totalMatchdays;
@@ -1990,6 +1990,7 @@ export default function SerieASeason() {
               cups={activeSave.cups}
               userClubId={activeSave.clubId}
               season={activeSave.season ?? 1}
+              totalMatchdays={totalMatchdays}
               pendingCup={pendingCup}
               isSimulating={isSimulating}
               onPlayArcadeCup={handlePlayArcadeCup}

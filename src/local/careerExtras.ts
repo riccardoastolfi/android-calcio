@@ -38,7 +38,9 @@ import {
   clubLifeOf,
   staffLevel,
 } from "./clubLife";
-import { leagueInfo, leagueOfClub, totalMatchdaysForClub } from "./leagues";
+import { totalMatchdaysForClub } from "./leagues";
+import { isNationalCup } from "./cups";
+import { leagueOfClubInfoForSave } from "./world";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -442,13 +444,15 @@ export function computeCareerGoals(save: LocalCareerSave): CareerGoal[] {
   const wonLeague = history.some((entry) => entry.userPosition === 1);
   const wonCoppa = history.some((entry) =>
     (entry.cupWinners ?? []).some(
-      (winner) => winner.competition === "coppa-italia" && winner.clubId === (entry.userClubId ?? clubId),
+      (winner) =>
+        isNationalCup(winner.competition) &&
+        winner.clubId === (entry.userClubId ?? clubId),
     ),
   );
   const wonEurope = history.some((entry) =>
     (entry.cupWinners ?? []).some(
       (winner) =>
-        winner.competition !== "coppa-italia" &&
+        !isNationalCup(winner.competition) &&
         winner.clubId === (entry.userClubId ?? clubId),
     ),
   );
@@ -461,14 +465,14 @@ export function computeCareerGoals(save: LocalCareerSave): CareerGoal[] {
   return [
     {
       id: "scudetto",
-      label: "Vincere la Serie A",
-      detail: wonLeague ? "Scudetto conquistato." : "Chiudi una stagione al 1° posto.",
+      label: "Vincere il campionato",
+      detail: wonLeague ? "Titolo conquistato." : "Chiudi una stagione al 1° posto.",
       done: wonLeague,
     },
     {
       id: "coppa-italia",
-      label: "Vincere la Coppa Italia",
-      detail: wonCoppa ? "Coppa Italia vinta." : "Vinci la Coppa Italia con la tua squadra.",
+      label: "Vincere la coppa nazionale",
+      detail: wonCoppa ? "Coppa nazionale vinta." : "Vinci la coppa nazionale con la tua squadra.",
       done: wonCoppa,
     },
     {
@@ -488,7 +492,7 @@ export function computeCareerGoals(save: LocalCareerSave): CareerGoal[] {
     {
       id: "points",
       label: "300 punti in carriera",
-      detail: `${Math.min(300, totalPoints)}/300 punti in Serie A.`,
+      detail: `${Math.min(300, totalPoints)}/300 punti in campionato.`,
       done: totalPoints >= 300,
     },
     {
@@ -524,15 +528,15 @@ export function generateManagerOffers(
   userPosition: number,
   season: number,
 ): ManagerOffer[] {
-  const leagueId = leagueOfClub(save.clubId);
-  const league = leagueInfo(leagueId);
-  const ownRank = clubStrengthRank(save.clubId, leagueId);
+  const league = leagueOfClubInfoForSave(save);
+  const leagueId = league.id;
+  const ownRank = clubStrengthRank(save.clubId, leagueId, league.clubs);
   const boost = ownRank - userPosition;
   if (boost < 3) return [];
   const candidates = league.clubs.filter((club) => {
     if (club.id === save.clubId) return false;
-    return clubStrengthRank(club.id, leagueId) <= Math.max(1, ownRank - 1);
-  }).sort((a, b) => clubStrengthRank(a.id, leagueId) - clubStrengthRank(b.id, leagueId));
+    return clubStrengthRank(club.id, leagueId, league.clubs) <= Math.max(1, ownRank - 1);
+  }).sort((a, b) => clubStrengthRank(a.id, leagueId, league.clubs) - clubStrengthRank(b.id, leagueId, league.clubs));
   const wanted = Math.min(2, Math.max(1, Math.floor(boost / 3)));
   const picked: ManagerOffer[] = [];
   for (let index = 0; index < Math.min(wanted, candidates.length); index += 1) {
@@ -541,6 +545,7 @@ export function generateManagerOffers(
       clubId: club.id,
       season: season + 1,
       leagueId,
+      clubs: league.clubs,
     });
     picked.push({
       clubId: club.id,

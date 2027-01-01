@@ -178,8 +178,9 @@ describe("generational turnover", () => {
     const retiredSet = retiredPlayerIds(save);
     expect(getFreeAgents(save).some((player) => retiredSet.has(player.id))).toBe(false);
     for (const leagueId of PLAYABLE_LEAGUE_IDS) {
-      for (const club of leagueInfo(leagueId).clubs) {
-        const squad = getSquadForClub(club.id, save.playerClubs, save.playerDevelopment);
+      const clubIds = save.leagueClubs?.[leagueId] ?? leagueInfo(leagueId).clubs.map((club) => club.id);
+      for (const clubId of clubIds) {
+        const squad = getSquadForClub(clubId, save.playerClubs, save.playerDevelopment);
         expect(squad.some((player) => retiredSet.has(player.id))).toBe(false);
         expect(squad.length).toBeGreaterThanOrEqual(11);
       }
