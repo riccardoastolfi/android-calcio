@@ -1305,6 +1305,9 @@
     "clear": "Cancella",
     "savesCleared": "Salvataggi cancellati!",
     "about": "Informazioni",
+    "instructionsCredits": "Istruzioni e crediti",
+    "instructionsCreditsDesc": "Come si gioca, fonti dei dati e licenze",
+    "open": "Apri",
     "matchModes": {
       "live": "Vai in campo",
       "liveDesc": "Controllo completo della partita",

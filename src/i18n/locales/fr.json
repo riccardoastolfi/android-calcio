@@ -1286,6 +1286,9 @@
     "clear": "Supprimer",
     "savesCleared": "Sauvegardes supprimées !",
     "about": "À propos",
+    "instructionsCredits": "Instructions et crédits",
+    "instructionsCreditsDesc": "Comment jouer, sources des données et licences",
+    "open": "Ouvrir",
     "matchModes": {
       "live": "Aller sur le Terrain",
       "liveDesc": "Contrôle total du match",

@@ -2363,3 +2363,61 @@ html[data-cm-text-size="large"] .cm-app {
   max-height: 180px;
   overflow-y: auto;
 }
+
+/* ---------- Instructions and credits page ---------- */
+
+.cm-doc {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.cm-doc .cm-panel + .cm-panel {
+  margin-top: 0;
+}
+
+.cm-doc-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cm-cream);
+}
+
+.cm-doc-credits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cm-cream);
+}
+
+.cm-doc-list strong,
+.cm-doc-credits strong {
+  color: var(--cm-yellow);
+}
+
+.cm-doc-credits a {
+  color: var(--cm-yellow);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cm-doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}

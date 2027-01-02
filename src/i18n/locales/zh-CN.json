@@ -1286,6 +1286,9 @@
     "clear": "清除",
     "savesCleared": "存档已清除！",
     "about": "关于",
+    "instructionsCredits": "说明与制作人员",
+    "instructionsCreditsDesc": "玩法、数据来源和许可协议",
+    "open": "打开",
     "matchModes": {
       "live": "亲临赛场",
       "liveDesc": "全面掌控比赛",

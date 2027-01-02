@@ -1286,6 +1286,9 @@
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
     "about": "About",
+    "instructionsCredits": "Instructions & Credits",
+    "instructionsCreditsDesc": "How to play, data sources and licenses",
+    "open": "Open",
     "matchModes": {
       "live": "Go to the Field",
       "liveDesc": "Full match control",

@@ -1286,6 +1286,9 @@
     "clear": "Очистить",
     "savesCleared": "Сохранения очищены!",
     "about": "О приложении",
+    "instructionsCredits": "Инструкция и авторы",
+    "instructionsCreditsDesc": "Как играть, источники данных и лицензии",
+    "open": "Открыть",
     "matchModes": {
       "live": "Выйти на поле",
       "liveDesc": "Полный контроль над матчем",

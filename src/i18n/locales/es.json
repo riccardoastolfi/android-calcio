@@ -1316,6 +1316,9 @@
     "clear": "Borrar",
     "savesCleared": "¡Guardados borrados!",
     "about": "Acerca de",
+    "instructionsCredits": "Instrucciones y créditos",
+    "instructionsCreditsDesc": "Cómo se juega, fuentes de datos y licencias",
+    "open": "Abrir",
     "matchModes": {
       "live": "Ir al Campo",
       "liveDesc": "Control total del partido",

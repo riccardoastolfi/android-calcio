@@ -8,6 +8,7 @@ import { ThemeToggle, Select } from "../components/ui";
 import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import {
   ArrowLeft,
+  BookOpen,
   Monitor,
   Moon,
   Sun,
@@ -416,6 +417,18 @@ export default function Settings() {
               {t("app.publisher")}
             </span>
           </div>
+          <SettingRow
+            label={t("settings.instructionsCredits")}
+            description={t("settings.instructionsCreditsDesc")}
+          >
+            <button
+              onClick={() => navigate("/guida", { state: { from: "/settings" } })}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors"
+            >
+              <BookOpen className="w-4 h-4" />
+              {t("settings.open")}
+            </button>
+          </SettingRow>
         </Section>
       </div>
     </div>

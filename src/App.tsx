@@ -9,6 +9,7 @@ import "./App.css";
 
 const Settings = lazy(() => import("./pages/Settings"));
 const SerieASeason = lazy(() => import("./pages/SerieASeason"));
+const Instructions = lazy(() => import("./pages/Instructions"));
 
 function LazyFallback() {
   return (
@@ -63,6 +64,7 @@ function App() {
             <Route path="/" element={<SerieASeason />} />
             <Route path="/serie-a" element={<SerieASeason />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/guida" element={<Instructions />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

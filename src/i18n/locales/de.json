@@ -1286,6 +1286,9 @@
     "clear": "Löschen",
     "savesCleared": "Speicherstände gelöscht!",
     "about": "Über",
+    "instructionsCredits": "Anleitung & Credits",
+    "instructionsCreditsDesc": "Spielanleitung, Datenquellen und Lizenzen",
+    "open": "Öffnen",
     "matchModes": {
       "live": "Aufs Spielfeld",
       "liveDesc": "Volle Spielkontrolle",

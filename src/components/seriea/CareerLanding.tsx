@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, PlusCircle, Settings, Trash2, Upload } from "lucide-react";
+import { BookOpen, Download, PlusCircle, Settings, Trash2, Upload } from "lucide-react";
 import { DATASET_MANIFEST, getClub } from "../../local/dataset";
 import {
   computeStandings,
@@ -125,8 +125,18 @@ export default function CareerLanding({
               <TextSizeControl compact />
               <button
                 type="button"
+                onClick={() => navigate("/guida", { state: { from: "/" } })}
+                aria-label="Istruzioni e crediti"
+                title="Istruzioni e crediti"
+                className="cm-icon-btn"
+              >
+                <BookOpen className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
                 onClick={() => navigate("/settings", { state: { from: "/" } })}
                 aria-label="Impostazioni"
+                title="Impostazioni"
                 className="cm-icon-btn"
               >
                 <Settings className="h-4 w-4" />
@@ -139,6 +149,13 @@ export default function CareerLanding({
       <div className="cm-landing">
         <aside className="cm-sidebar" aria-label="Informazioni">
           <div className="cm-sidebar-section">Menu</div>
+          <button
+            type="button"
+            onClick={() => navigate("/guida", { state: { from: "/" } })}
+            className="cm-sidebar-item"
+          >
+            <BookOpen /> Istruzioni e crediti
+          </button>
           <div className="cm-sidebar-block">
             <strong>Fonti dati</strong>
             Wikipedia (CC BY-SA 4.0)

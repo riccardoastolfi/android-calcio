@@ -1286,6 +1286,9 @@
     "clear": "Apagar",
     "savesCleared": "Saves apagados!",
     "about": "Sobre",
+    "instructionsCredits": "Instruções e créditos",
+    "instructionsCreditsDesc": "Como jogar, fontes de dados e licenças",
+    "open": "Abrir",
     "matchModes": {
       "live": "Ir para o Campo",
       "liveDesc": "Controle total da partida",
