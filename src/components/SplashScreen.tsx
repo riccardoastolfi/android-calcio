@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2 } from "lucide-react";
+import sceneStadium from "../assets/sigla/scene-stadium.jpg";
+import sceneAction from "../assets/sigla/scene-action.jpg";
+import sceneCrowd from "../assets/sigla/scene-crowd.jpg";
 
 const SIGLA_DURATION_MS = 10_000;
 const SPLASH_DAY_KEY = "ofm.splashShownDay";
+
+const SIGLA_SCENES = [
+  { src: sceneStadium, caption: "La notte del calcio" },
+  { src: sceneAction, caption: "Il gioco" },
+  { src: sceneCrowd, caption: "Il tifo" },
+];
 
 function todayKey(): string {
   const now = new Date();
@@ -88,19 +97,29 @@ export default function SplashScreen() {
   return (
     <div className="cm-splash" role="dialog" aria-modal="true" aria-label="Sigla di apertura">
       <audio ref={audioRef} src="/sigla.mp3" preload="auto" />
-      <div className="cm-splash-inner">
-        <img
-          className="cm-splash-logo"
-          src="/android-calcio-logo.svg"
-          alt="Android Calcio"
-        />
-        <p className="cm-splash-sub">Stagione 2026/27</p>
-        {needsTap && (
-          <button type="button" className="cm-splash-sound" onClick={playSigla}>
-            <Volume2 className="h-4 w-4" aria-hidden="true" />
-            Tocca per sentire la sigla
-          </button>
-        )}
+      <div className="cm-sigla-stage" aria-hidden="true">
+        {SIGLA_SCENES.map((scene, index) => (
+          <div key={scene.caption} className={`cm-sigla-slide cm-sigla-slide-${index + 1}`}>
+            <img src={scene.src} alt="" />
+            <span className="cm-sigla-caption">{scene.caption}</span>
+          </div>
+        ))}
+      </div>
+      <div className="cm-sigla-end">
+        <div className="cm-splash-inner">
+          <img
+            className="cm-splash-logo"
+            src="/android-calcio-logo.svg"
+            alt="Android Calcio"
+          />
+          <p className="cm-splash-sub">Stagione 2026/27</p>
+          {needsTap && (
+            <button type="button" className="cm-splash-sound" onClick={playSigla}>
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+              Tocca per sentire la sigla
+            </button>
+          )}
+        </div>
       </div>
       <button type="button" className="cm-splash-skip" onClick={close}>
         Salta

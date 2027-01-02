@@ -126,30 +126,101 @@
 .high-contrast.dark .text-gray-600 {
   color: #90a4ae;
 }
-/* App launch splash with 10 second theme */
+/* App launch sigla: 10 seconds of match and crowd scenes, then the logo */
 .cm-splash {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 50% 38%, rgba(255, 214, 64, 0.22) 0%, rgba(255, 214, 64, 0) 46%),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 120px),
-    radial-gradient(ellipse at 50% 60%, #1b4a14 0%, #0b2608 55%, #050d05 100%);
+  background: #050805;
   color: #fff;
   animation: cm-splash-fade-in 0.45s ease-out both;
 }
 
-.cm-splash::before {
+.cm-sigla-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.cm-sigla-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  overflow: hidden;
+  animation-duration: 10s;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+
+.cm-sigla-slide::before {
   content: "";
   position: absolute;
-  inset: -20%;
-  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08) 0%, transparent 55%);
-  animation: cm-splash-glow 2.6s ease-in-out infinite alternate;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0, 0, 0, 0.62) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, transparent 26%, transparent 58%, rgba(0, 0, 0, 0.78) 100%);
+}
+
+.cm-sigla-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 50%;
+  animation-name: cm-sigla-zoom;
+  animation-duration: 3.6s;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+.cm-sigla-slide-1 { animation-name: cm-sigla-show-1; }
+.cm-sigla-slide-1 img { animation-delay: 0s; }
+.cm-sigla-slide-2 { animation-name: cm-sigla-show-2; }
+.cm-sigla-slide-2 img { animation-delay: 2.6s; animation-direction: reverse; }
+.cm-sigla-slide-3 { animation-name: cm-sigla-show-3; }
+.cm-sigla-slide-3 img { animation-delay: 5.3s; }
+
+.cm-sigla-slide-2 img {
+  transform-origin: 70% 40%;
+}
+
+.cm-sigla-caption {
+  position: absolute;
+  z-index: 2;
+  left: clamp(18px, 6vw, 64px);
+  bottom: clamp(38px, 9vh, 96px);
+  max-width: 82%;
+  font-family: var(--font-heading);
+  font-size: clamp(26px, 6vw, 52px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.8), 0 0 26px rgba(255, 196, 60, 0.35);
+  animation: cm-sigla-caption 3.6s ease-out both;
+}
+
+.cm-sigla-slide-1 .cm-sigla-caption { animation-delay: 0s; }
+.cm-sigla-slide-2 .cm-sigla-caption { animation-delay: 2.6s; }
+.cm-sigla-slide-3 .cm-sigla-caption { animation-delay: 5.3s; }
+
+.cm-sigla-end {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(255, 214, 64, 0.22) 0%, rgba(255, 214, 64, 0) 46%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 120px),
+    radial-gradient(ellipse at 50% 60%, #1b4a14 0%, #0b2608 55%, #050d05 100%);
+  animation: cm-sigla-end 10s ease-in-out both;
 }
 
 .cm-splash-inner {
@@ -166,7 +237,7 @@
   width: min(78vw, 560px);
   height: auto;
   filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.65));
-  animation: cm-splash-logo-in 1.3s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  animation: cm-splash-logo-in 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) 8.15s both;
 }
 
 .cm-splash-sub {
@@ -178,7 +249,7 @@
   text-transform: uppercase;
   color: #ffe36a;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
-  animation: cm-splash-rise 0.9s ease-out 0.7s both;
+  animation: cm-splash-rise 0.7s ease-out 8.5s both;
 }
 
 .cm-splash-sound {
@@ -204,12 +275,13 @@
 
 .cm-splash-skip {
   position: absolute;
+  z-index: 5;
   top: calc(14px + env(safe-area-inset-top, 0px));
   right: 14px;
   padding: 8px 16px;
   border: 1px solid rgba(255, 255, 255, 0.45);
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.45);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -223,6 +295,7 @@
 
 .cm-splash-bar {
   position: absolute;
+  z-index: 6;
   left: 0;
   right: 0;
   bottom: 0;
@@ -248,6 +321,48 @@
   to { opacity: 1; }
 }
 
+@keyframes cm-sigla-show-1 {
+  0% { opacity: 0; }
+  2% { opacity: 1; }
+  26% { opacity: 1; }
+  31% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes cm-sigla-show-2 {
+  0%, 26% { opacity: 0; }
+  31% { opacity: 1; }
+  55% { opacity: 1; }
+  60% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes cm-sigla-show-3 {
+  0%, 55% { opacity: 0; }
+  60% { opacity: 1; }
+  81% { opacity: 1; }
+  86% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes cm-sigla-zoom {
+  from { transform: scale(1.06); }
+  to { transform: scale(1.2); }
+}
+
+@keyframes cm-sigla-caption {
+  0% { opacity: 0; transform: translateY(22px); }
+  16% { opacity: 1; transform: translateY(0); }
+  82% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes cm-sigla-end {
+  0%, 80% { opacity: 0; }
+  86% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
 @keyframes cm-splash-logo-in {
   0% { opacity: 0; transform: scale(0.72) translateY(18px); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
@@ -256,11 +371,6 @@
 @keyframes cm-splash-rise {
   0% { opacity: 0; transform: translateY(12px); }
   100% { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes cm-splash-glow {
-  from { opacity: 0.55; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1.04); }
 }
 
 @keyframes cm-splash-pulse {
@@ -274,10 +384,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cm-splash-glow,
-  .cm-splash::before,
-  .cm-splash-logo,
-  .cm-splash-sub,
+  .cm-sigla-slide {
+    display: none;
+    animation: none;
+  }
+
+  .cm-sigla-end {
+    opacity: 1;
+    animation: none;
+  }
+
+  .cm-sigla-end .cm-splash-logo,
+  .cm-sigla-end .cm-splash-sub,
   .cm-splash-sound {
     animation: none;
   }

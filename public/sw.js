@@ -1,6 +1,6 @@
 /* OpenFoot Manager service worker: app shell cache + network-first navigation. */
 
-const CACHE_NAME = "openfoot-shell-v4";
+const CACHE_NAME = "openfoot-shell-v5";
 const PRECACHE = [
   "/",
   "/index.html",
