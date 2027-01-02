@@ -21,6 +21,7 @@ import type { SeasonHistoryEntry } from "./development";
 import { normalizeSeason, type LocalFixture, type StoredMatchResult } from "./fixtures";
 import type { LocalCareerSave } from "./storage";
 import { applyLifeCupResult, lifeOf } from "./managerLife";
+import { addAlbumForMatch } from "./album";
 import { leagueInfo } from "./leagues";
 import { weatherForMatchday } from "./weather";
 import {
@@ -789,10 +790,32 @@ function finishPendingCupRound(
   );
   const seasonStats = accumulateMatchdayStats(save.seasonStats, matchDetails);
   const season = normalizeSeason(save.season);
-  const userWonMatch = results[pending.fixture.id]?.winnerId === save.clubId;
+  const userCupResult = results[pending.fixture.id];
+  const userWonMatch = userCupResult?.winnerId === save.clubId;
   const nextSave = applyLifeCupResult(save, userWonMatch);
+  const goalScorerIds: string[] = [];
+  if (userCupResult) {
+    for (const scorer of userCupResult.scorers ?? []) {
+      if (scorer.playerId) goalScorerIds.push(scorer.playerId);
+    }
+    for (const line of userCupResult.players ?? []) {
+      if (line.goals > 0) goalScorerIds.push(line.playerId);
+    }
+  }
+  const withAlbum = userCupResult
+    ? addAlbumForMatch(nextSave, {
+        season,
+        matchday: Math.max(1, save.matchday - 1),
+        homeId: pending.fixture.homeId,
+        awayId: pending.fixture.awayId,
+        homeGoals: userCupResult.homeGoals,
+        awayGoals: userCupResult.awayGoals,
+        userClubId: save.clubId,
+        goalScorerIds,
+      })
+    : nextSave;
   return {
-    ...nextSave,
+    ...withAlbum,
     cups: (save.cups ?? []).map((item) =>
       item.competition === cup.competition &&
       normalizeSeason(item.season) === season

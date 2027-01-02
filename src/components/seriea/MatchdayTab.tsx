@@ -58,6 +58,8 @@ import {
   type MeetingTone,
 } from "../../local/managerLife";
 import { weatherForMatchday } from "../../local/weather";
+import { isUserDerby } from "../../local/rivalries";
+import { eventsOfSeason } from "../../local/clubEvents";
 import { formatEuro } from "../../local/transfers";
 import ClubBadge from "./ClubBadge";
 import PlayerRatings from "./PlayerRatings";
@@ -403,6 +405,8 @@ export default function MatchdayTab({
       return [{ playerId, name: getPlayerName(playerId) ?? playerId, goals: stats.goals }];
     })
     .sort((a, b) => b.goals - a.goals)[0];
+  const derbyNext = opponentId ? isUserDerby(save.clubId, opponentId) : false;
+  const clubEvents = eventsOfSeason(save).slice(0, 3);
   const nextCup = getNextUserCupMatch(save);
   const nextCupHome = nextCup ? getClub(nextCup.fixture.homeId) : undefined;
   const nextCupAway = nextCup ? getClub(nextCup.fixture.awayId) : undefined;
@@ -440,6 +444,42 @@ export default function MatchdayTab({
           report={seasonReport}
           onDismiss={onDismissSeasonReport}
         />
+      )}
+
+      {derbyNext && opponentId && (
+        <section className="cm-panel">
+          <div className="cm-panel-body">
+            <div className="cm-banner cm-banner-warning" role="status">
+              <strong>🔥 Derby!</strong>{" "}
+              {getClub(opponentId)?.documented.name ?? opponentId} è la tua
+              rivale. Stadio pieno e tifo speciale: il risultato pesa molto
+              sull'umore dei tifosi.
+            </div>
+          </div>
+        </section>
+      )}
+
+      {clubEvents.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Vita del club <small>Ultime novità</small>
+          </div>
+          <div className="cm-panel-body space-y-2">
+            {clubEvents.map((event) => (
+              <div
+                key={event.id}
+                className="cm-banner cm-banner-info"
+                role="status"
+              >
+                <span aria-hidden="true">{event.icon}</span>{" "}
+                <strong>{event.title}:</strong> {event.text}
+                {event.effectText ? (
+                  <span className="cm-note"> · {event.effectText}</span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       <section className="cm-panel">

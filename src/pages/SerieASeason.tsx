@@ -172,6 +172,12 @@ import {
   type MeetingTone,
 } from "../local/managerLife";
 import { applyWeatherToTeamInput, weatherForMatchday } from "../local/weather";
+import { advanceClubEvents } from "../local/clubEvents";
+import { addAlbumForMatch } from "../local/album";
+import {
+  acceptNationalOffer,
+  declineNationalOffer,
+} from "../local/national";
 import "../seriea-cm.css";
 
 type CareerTab =
@@ -284,6 +290,7 @@ function finalizeMatchdaySave(
     const userPlayerStats = Object.values(userMatch.players ?? {}).filter(
       (entry) => entry.teamId === save.clubId && entry.minutes > 0,
     );
+    const opponentClubId = isHome ? userMatch.awayTeamId : userMatch.homeTeamId;
     updated = applyLifeMatchday(updated, {
       outcome: goalsFor > goalsAgainst ? "win" : goalsFor < goalsAgainst ? "loss" : "draw",
       goalsFor,
@@ -293,6 +300,20 @@ function finalizeMatchdaySave(
       scorers: userPlayerStats
         .filter((entry) => entry.goals > 0)
         .map((entry) => entry.playerId),
+      opponentClubId,
+    });
+    const goalScorerIds = Object.values(userMatch.players ?? {})
+      .filter((entry) => entry.goals > 0)
+      .map((entry) => entry.playerId);
+    updated = addAlbumForMatch(updated, {
+      season: updated.season ?? 1,
+      matchday: input.matchday,
+      homeId: userMatch.homeTeamId,
+      awayId: userMatch.awayTeamId,
+      homeGoals: userMatch.homeGoals,
+      awayGoals: userMatch.awayGoals,
+      userClubId: save.clubId,
+      goalScorerIds,
     });
   }
   updated = applyMatchdayFinances(updated, {
@@ -300,6 +321,7 @@ function finalizeMatchdaySave(
     matchday: input.matchday,
   });
   updated = applyWeeklyTraining(updated, input.matchday);
+  updated = advanceClubEvents(updated, input.matchday);
   if (updated.matchday > input.totalMatchdays) {
     updated = expireUserContracts(updated);
     // Refill the squad with free agents if too many contracts expired,
@@ -707,6 +729,16 @@ export default function SerieASeason() {
   const handleQuizAnswer = (optionIndex: number) => {
     if (!activeSave) return;
     replaceActiveSave(answerManagerQuiz(activeSave, optionIndex).save);
+  };
+
+  const handleAcceptNational = () => {
+    if (!activeSave) return;
+    replaceActiveSave(acceptNationalOffer(activeSave));
+  };
+
+  const handleDeclineNational = () => {
+    if (!activeSave) return;
+    replaceActiveSave(declineNationalOffer(activeSave));
   };
 
   const handlePromoteYouth = (prospectId: string): string | null => {
@@ -1992,6 +2024,7 @@ export default function SerieASeason() {
           {tab === "cups" && (
             <CupsTab
               cups={activeSave.cups}
+              superCups={activeSave.superCups}
               userClubId={activeSave.clubId}
               season={activeSave.season ?? 1}
               totalMatchdays={totalMatchdays}
@@ -2037,6 +2070,8 @@ export default function SerieASeason() {
               onSetTalent={handleSetTalent}
               onUpgradeStadium={handleUpgradeStadium}
               onAnswerQuiz={handleQuizAnswer}
+              onAcceptNational={handleAcceptNational}
+              onDeclineNational={handleDeclineNational}
             />
           )}
         </main>

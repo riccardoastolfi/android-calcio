@@ -6,6 +6,7 @@ import {
   attackDirection,
   buildArcadeMatchResult,
   createArcadeGame,
+  resolveArcadeSetPiece,
   startSecondHalf,
   stepArcadeGame,
   substituteArcadePlayer,
@@ -300,5 +301,54 @@ describe("arcade engine", () => {
     expect(built.players["h10"]?.minutes).toBeLessThanOrEqual(2);
     expect(built.players["h-sub"]?.started).toBe(false);
     expect(built.players["h-sub"]?.minutes).toBe(90);
+  });
+
+  it("resolves a user penalty mini-game with the chosen zone", () => {
+    const game = createArcadeGame(makeSetup());
+    stepArcadeGame(game, EMPTY_ARCADE_INPUT, 0.04);
+    const taker = playerById(game, "h10")!;
+    game.phase = "setpiece";
+    game.ball.ownerId = null;
+    game.ball.ownerTeam = null;
+    game.ball.x = PITCH_LENGTH - 11;
+    game.ball.y = PITCH_WIDTH / 2;
+    game.ball.vx = 0;
+    game.ball.vy = 0;
+    game.setPiece = {
+      kind: "penalty",
+      team: 0,
+      takerId: taker.id,
+      x: PITCH_LENGTH - 11,
+      y: PITCH_WIDTH / 2,
+    };
+    // Time is frozen while the user chooses the zone.
+    const clockBefore = game.clock;
+    run(game, EMPTY_ARCADE_INPUT, 0.5);
+    expect(game.phase).toBe("setpiece");
+    expect(game.clock).toBe(clockBefore);
+    expect(game.setPiece?.outcome).toBeUndefined();
+
+    const scoreBefore = game.teams[0].score;
+    resolveArcadeSetPiece(game, 1);
+    const setPiece = game.setPiece;
+    expect(setPiece?.chosenZone).toBe(1);
+    expect(setPiece?.outcome).toBeDefined();
+    expect(setPiece?.outcomeText).toBeTruthy();
+    const outcome = setPiece!.outcome!;
+    // Wait for the outcome to be applied (the timer ticks one substep per step).
+    run(game, EMPTY_ARCADE_INPUT, 3);
+    if (outcome === "goal") {
+      expect(game.teams[0].score).toBe(scoreBefore + 1);
+      expect(game.phase).toBe("goal");
+      expect(
+        game.events.some(
+          (event) => event.type === "goal" && event.situation === "penalty",
+        ),
+      ).toBe(true);
+      expect(taker.stats.goals).toBeGreaterThanOrEqual(1);
+    } else {
+      expect(game.teams[0].score).toBe(scoreBefore);
+      expect(game.phase).toBe("playing");
+    }
   });
 });

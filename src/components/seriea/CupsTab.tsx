@@ -9,11 +9,13 @@ import {
   type PendingCupMatch,
 } from "../../local/cups";
 import { getClub } from "../../local/dataset";
+import { superCupsOfSeason, type SuperCupResult } from "../../local/superCup";
 import { formatSeasonLabel } from "../../local/fixtures";
 import ClubBadge from "./ClubBadge";
 
 interface CupsTabProps {
   cups?: readonly CupState[];
+  superCups?: readonly SuperCupResult[];
   userClubId: string;
   season?: number;
   totalMatchdays?: number;
@@ -26,6 +28,7 @@ interface CupsTabProps {
 
 export default function CupsTab({
   cups = [],
+  superCups = [],
   userClubId,
   season = 1,
   totalMatchdays = 38,
@@ -40,6 +43,7 @@ export default function CupsTab({
     const cup = cups.find((item) => item.competition === competition);
     return cup ? [cup] : [];
   });
+  const seasonSuperCups = superCupsOfSeason(superCups, season);
 
   return (
     <div className="space-y-2.5">
@@ -61,6 +65,103 @@ export default function CupsTab({
           </p>
         </div>
       </section>
+
+      {seasonSuperCups.length > 0 && (
+        <section className="cm-panel">
+          <div className="cm-panel-head">
+            Supercoppe {seasonLabel} <small>Inizio stagione</small>
+          </div>
+          <div className="cm-panel-body space-y-2">
+            {seasonSuperCups.map((cup) => {
+              const home = getClub(cup.homeId);
+              const away = getClub(cup.awayId);
+              const winner = getClub(cup.winnerId);
+              return (
+                <div key={cup.id} className="cm-subpanel">
+                  <p className="cm-detail-title" style={{ marginBottom: 4 }}>
+                    {cup.name}
+                    {cup.kind === "european" ? (
+                      <span
+                        style={{ fontWeight: 400, color: "var(--cm-muted)" }}
+                      >
+                        {" "}
+                        · la notte dei campioni
+                      </span>
+                    ) : null}
+                  </p>
+                  <table className="cm-table cm-cup-table">
+                    <tbody>
+                      <tr>
+                        <td>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {home && <ClubBadge club={home} size="sm" />}
+                            <span
+                              className="truncate"
+                              style={{
+                                fontWeight:
+                                  cup.winnerId === cup.homeId ? 700 : 400,
+                              }}
+                            >
+                              {home?.documented.name ?? cup.homeId}
+                            </span>
+                          </span>
+                        </td>
+                        <td
+                          className="cm-center"
+                          style={{
+                            fontWeight: 700,
+                            whiteSpace: "nowrap",
+                            width: 92,
+                          }}
+                        >
+                          {cup.homeGoals} - {cup.awayGoals}
+                          {cup.penalties && (
+                            <span
+                              style={{
+                                display: "block",
+                                fontSize: 10,
+                                fontWeight: 400,
+                                color: "var(--cm-muted)",
+                              }}
+                            >
+                              rigori {cup.penalties.home}-{cup.penalties.away}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {away && <ClubBadge club={away} size="sm" />}
+                            <span
+                              className="truncate"
+                              style={{
+                                fontWeight:
+                                  cup.winnerId === cup.awayId ? 700 : 400,
+                              }}
+                            >
+                              {away?.documented.name ?? cup.awayId}
+                            </span>
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  {winner && (
+                    <p className="cm-note" style={{ margin: "4px 0 0" }}>
+                      Vincitore: <strong>{winner.documented.name}</strong>
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+            <p className="cm-note" style={{ margin: 0 }}>
+              La Supercoppa nazionale sfida il campione del campionato con la
+              vincitrice della coppa nazionale. La Supercoppa Europea è la
+              notte dei campioni: giocano le vincitrici di Champions League ed
+              Europa League.
+            </p>
+          </div>
+        </section>
+      )}
 
       {ordered.length === 0 && (
         <section className="cm-panel">

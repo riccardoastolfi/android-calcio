@@ -35,6 +35,10 @@ import {
   type RetiredPlayer,
 } from "./generations";
 import type { MarketNewsEntry } from "./marketWindow";
+import type { SuperCupResult } from "./superCup";
+import { ensureAlbumState, type AlbumState } from "./album";
+import type { ClubEventEntry } from "./clubEvents";
+import { ensureNationalState, type NationalState } from "./national";
 import {
   sanitizeWorldState,
   type WorldSaveFields,
@@ -147,6 +151,14 @@ export interface LocalCareerSave extends TransferSaveState, WorldSaveFields {
   club?: ClubLifeState;
   /** Transfer news of the other clubs (end-of-season window). */
   marketNews?: MarketNewsEntry[];
+  /** Super cups played at the start of every season. */
+  superCups?: SuperCupResult[];
+  /** Album of champions: stickers of clubs and players faced. */
+  album?: AlbumState;
+  /** Small surprise events of the club life. */
+  events?: ClubEventEntry[];
+  /** National team career (offer, role and tournaments). */
+  national?: NationalState;
 }
 
 /** Format marker of the save export file. */
@@ -214,6 +226,8 @@ export function normalizeCareerSave(save: LocalCareerSave): LocalCareerSave {
     ensureManagerLife,
     ensureClubLife,
     sanitizeWorldState,
+    ensureAlbumState,
+    ensureNationalState,
   ].reduce((current, step) => step(current), save);
 }
 

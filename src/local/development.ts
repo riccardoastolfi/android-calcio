@@ -40,6 +40,8 @@ import {
 import { ensureMinimumUserSquad, resolveLoansAtSeasonEnd } from "./transfers";
 import { applySeasonProgress } from "./gamification";
 import { applyLifeSeason, ensureManagerLife } from "./managerLife";
+import { buildSuperCupsForNextSeason } from "./superCup";
+import { advanceNationalForNextSeason } from "./national";
 import { resetDisciplineForNewSeason } from "./discipline";
 import {
   computeStandings,
@@ -755,6 +757,16 @@ export function startNextSeason(
     ...(save.marketNews ?? []),
     ...aiWindow.news,
   ].slice(-30);
+  const nextSuperCups = [
+    ...(save.superCups ?? []),
+    ...buildSuperCupsForNextSeason({
+      season: nextSeason,
+      careerSeed: save.careerSeed,
+      leagueName: league.name,
+      championClubId,
+      cupWinners,
+    }),
+  ].slice(-24);
   const baseNextSave: LocalCareerSave = {
     ...save,
     season: nextSeason,
@@ -780,6 +792,7 @@ export function startNextSeason(
     leagueClubs: worldNext.leagueClubs,
     worldLeagues: worldNext.worldLeagues,
     marketNews: nextMarketNews,
+    superCups: nextSuperCups,
     abilityHistory,
     managerOffers,
     press: undefined,
@@ -809,6 +822,7 @@ export function startNextSeason(
     seasonResult,
   );
   nextSave = applySeasonFinances(nextSave);
+  nextSave = advanceNationalForNextSeason(nextSave, season, nextSeason);
 
   const report: SeasonReport = {
     season,

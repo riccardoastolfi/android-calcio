@@ -205,7 +205,30 @@ export interface ArcadeBallState {
   shot: ArcadeShot | null;
 }
 
-export type ArcadePhase = "playing" | "goal" | "halftime" | "fulltime";
+export type ArcadePhase =
+  | "playing"
+  | "goal"
+  | "setpiece"
+  | "halftime"
+  | "fulltime";
+
+export type ArcadeSetPieceKind = "penalty" | "free-kick";
+export type ArcadeSetPieceZone = 0 | 1 | 2;
+export type ArcadeSetPieceOutcome = "goal" | "saved" | "missed";
+
+/** Penalty or dangerous free kick waiting for the user's kick. */
+export interface ArcadeSetPiece {
+  kind: ArcadeSetPieceKind;
+  /** Team that takes the kick. */
+  team: ArcadeTeamIndex;
+  takerId: string;
+  x: number;
+  y: number;
+  chosenZone?: ArcadeSetPieceZone;
+  keeperZone?: ArcadeSetPieceZone;
+  outcome?: ArcadeSetPieceOutcome;
+  outcomeText?: string;
+}
 
 export interface ArcadeGoalInfo {
   team: ArcadeTeamIndex;
@@ -234,6 +257,7 @@ export interface ArcadeGameState {
   kickoffTeam: ArcadeTeamIndex;
   events: MatchEvent[];
   lastGoal: ArcadeGoalInfo | null;
+  setPiece: ArcadeSetPiece | null;
   shootCharge: number;
   prevShootHeld: boolean;
 }
@@ -514,6 +538,7 @@ export function createArcadeGame(setup: ArcadeMatchSetup): ArcadeGameState {
     kickoffTeam: 0,
     events: [],
     lastGoal: null,
+    setPiece: null,
     shootCharge: 0,
     prevShootHeld: false,
   };
@@ -1143,6 +1168,160 @@ function bookPlayer(game: ArcadeGameState, player: ArcadePlayerState): void {
   });
 }
 
+function keeperGuessZone(game: ArcadeGameState): ArcadeSetPieceZone {
+  const roll = nextRandom(game);
+  if (roll < 0.4) return 0;
+  if (roll < 0.55) return 1;
+  return 2;
+}
+
+/** Place the ball with the defending goalkeeper and resume open play. */
+function restartAfterSetPiece(
+  game: ArcadeGameState,
+  defendingTeam: ArcadeTeamIndex,
+): void {
+  game.setPiece = null;
+  game.phase = "playing";
+  game.phaseTimer = 0;
+  game.controlledId = null;
+  const team = game.teams[defendingTeam];
+  const keeper =
+    team.players.find((player) => player.isGK && !player.sentOff) ??
+    nearestOutfield(team, ownGoalX(game, defendingTeam), PITCH_WIDTH / 2);
+  if (keeper) {
+    placeBallForPlayer(
+      game,
+      keeper,
+      ownGoalX(game, defendingTeam) +
+        attackDirection(game, defendingTeam) * 5.5,
+      PITCH_WIDTH / 2,
+    );
+  }
+}
+
+/** Give the goal of a converted penalty or free kick to the taker's team. */
+function awardSetPieceGoal(game: ArcadeGameState): void {
+  const setPiece = game.setPiece;
+  if (!setPiece) return;
+  const team = game.teams[setPiece.team];
+  const defending: ArcadeTeamIndex = setPiece.team === 0 ? 1 : 0;
+  const taker = findPlayer(game, setPiece.takerId);
+  const minute = eventMinute(game);
+  const xg = setPiece.kind === "penalty" ? 0.76 : 0.12;
+  team.score += 1;
+  team.shots += 1;
+  team.shotsOnTarget += 1;
+  team.xg += xg;
+  if (taker) {
+    taker.stats.goals += 1;
+    taker.stats.shotsOnTarget += 1;
+    taker.stats.xg += xg;
+  }
+  game.events.push({
+    minute,
+    extraMinute: 0,
+    type: "goal",
+    teamId: team.clubId,
+    ...(taker ? { playerId: taker.id } : {}),
+    xg: Math.round(xg * 100) / 100,
+    situation: setPiece.kind === "penalty" ? "penalty" : "freeKick",
+  });
+  game.lastGoal = {
+    team: setPiece.team,
+    scorerName: taker?.name ?? "Sconosciuto",
+    assistName: null,
+    minute,
+  };
+  game.setPiece = null;
+  game.phase = "goal";
+  game.phaseTimer = 1.3;
+  game.kickoffTeam = defending;
+  game.controlledId = null;
+  game.shootCharge = 0;
+  releaseBall(game);
+  game.ball.vx = 0;
+  game.ball.vy = 0;
+  game.ball.shot = null;
+}
+
+/** Automatic resolution of a set piece taken by an AI team. */
+function resolveAiSetPiece(
+  game: ArcadeGameState,
+  kind: ArcadeSetPieceKind,
+  taker: ArcadePlayerState,
+  defendingTeam: ArcadeTeamIndex,
+): void {
+  const goalChance =
+    kind === "penalty"
+      ? clamp(0.72 + (taker.shot - 12) * 0.015, 0.5, 0.9)
+      : clamp(0.08 + (taker.shot - 12) * 0.012, 0.03, 0.25);
+  const roll = nextRandom(game);
+  if (roll < goalChance) {
+    game.setPiece = {
+      kind,
+      team: taker.team,
+      takerId: taker.id,
+      x: game.ball.x,
+      y: game.ball.y,
+      outcome: "goal",
+    };
+    awardSetPieceGoal(game);
+    return;
+  }
+  taker.stats.shots += 1;
+  if (roll < goalChance + (1 - goalChance) * 0.7) {
+    taker.stats.shotsOnTarget += 1;
+    game.teams[defendingTeam].saves += 1;
+  }
+  restartAfterSetPiece(game, defendingTeam);
+}
+
+/**
+ * The user chooses the corner of the goal for a penalty or a dangerous free
+ * kick (0 = left, 1 = centre, 2 = right). The keeper guesses a zone.
+ */
+export function resolveArcadeSetPiece(
+  game: ArcadeGameState,
+  zone: ArcadeSetPieceZone,
+): void {
+  const setPiece = game.setPiece;
+  if (!setPiece || game.phase !== "setpiece" || setPiece.outcome) return;
+  const taker = findPlayer(game, setPiece.takerId);
+  const defending: ArcadeTeamIndex = setPiece.team === 0 ? 1 : 0;
+  const keeperZone = keeperGuessZone(game);
+  const chosen: ArcadeSetPieceZone =
+    zone === 0 || zone === 1 || zone === 2 ? zone : 1;
+  let outcome: ArcadeSetPieceOutcome;
+  if (setPiece.kind === "penalty") {
+    if (chosen === keeperZone) {
+      outcome = nextRandom(game) < 0.75 ? "saved" : "goal";
+    } else {
+      outcome = nextRandom(game) < 0.1 ? "missed" : "goal";
+    }
+  } else if (chosen === keeperZone) {
+    outcome = nextRandom(game) < 0.8 ? "saved" : "goal";
+  } else {
+    const roll = nextRandom(game);
+    outcome = roll < 0.55 ? "goal" : roll < 0.8 ? "saved" : "missed";
+  }
+  setPiece.chosenZone = chosen;
+  setPiece.keeperZone = keeperZone;
+  setPiece.outcome = outcome;
+  setPiece.outcomeText =
+    outcome === "goal"
+      ? "Gol!"
+      : outcome === "saved"
+        ? "Parato dal portiere!"
+        : "Fuori di poco!";
+  if (taker) {
+    taker.stats.shots += 1;
+    taker.stats.xg += setPiece.kind === "penalty" ? 0.76 : 0.12;
+    if (outcome !== "missed") taker.stats.shotsOnTarget += 1;
+  }
+  if (outcome === "saved") game.teams[defending].saves += 1;
+  game.phaseTimer = 1.1;
+}
+
 function attemptTackle(
   game: ArcadeGameState,
   tackler: ArcadePlayerState,
@@ -1182,15 +1361,49 @@ function attemptTackle(
   tackler.slideTimer = 0;
   tackler.controlCooldown = 0.8;
   if (nextRandom(game) < 0.3) bookPlayer(game, tackler);
-  if (!owner.sentOff) {
-    owner.protectTimer = 1.0;
-    owner.x = clamp(owner.x, 1.4, PITCH_LENGTH - 1.4);
-    game.ball.x = owner.x + attackDirection(game, owner.team) * 1.2;
-    game.ball.y = clamp(owner.y, 1.4, PITCH_WIDTH - 1.4);
+  if (owner.sentOff) return;
+  owner.x = clamp(owner.x, 1.4, PITCH_LENGTH - 1.4);
+  owner.y = clamp(owner.y, 1.4, PITCH_WIDTH - 1.4);
+  const direction = attackDirection(game, owner.team);
+  const goalX = direction > 0 ? PITCH_LENGTH : 0;
+  const distanceToGoal = Math.abs(goalX - owner.x);
+  const central = Math.abs(owner.y - PITCH_WIDTH / 2);
+  const isPenalty = distanceToGoal <= 16.5 && central <= 20.16;
+  const isDangerFreeKick =
+    !isPenalty && distanceToGoal <= 28 && central <= 14;
+  if (isPenalty || isDangerFreeKick) {
+    const kind: ArcadeSetPieceKind = isPenalty ? "penalty" : "free-kick";
+    game.ball.x = owner.x;
+    game.ball.y = owner.y;
     game.ball.vx = 0;
     game.ball.vy = 0;
-    giveBall(game, owner);
+    game.ball.shot = null;
+    if (owner.team !== game.userTeam) {
+      // The AI team takes the set piece automatically.
+      releaseBall(game);
+      resolveAiSetPiece(game, kind, owner, tackler.team);
+      return;
+    }
+    game.phase = "setpiece";
+    game.setPiece = {
+      kind,
+      team: owner.team,
+      takerId: owner.id,
+      x: owner.x,
+      y: owner.y,
+    };
+    game.phaseTimer = 0;
+    game.controlledId = null;
+    game.shootCharge = 0;
+    releaseBall(game);
+    return;
   }
+  owner.protectTimer = 1.0;
+  game.ball.x = owner.x + direction * 1.2;
+  game.ball.y = owner.y;
+  game.ball.vx = 0;
+  game.ball.vy = 0;
+  giveBall(game, owner);
 }
 
 function placeBallForPlayer(
@@ -1375,6 +1588,18 @@ function separatePlayers(game: ArcadeGameState): void {
 
 function stepOnce(game: ArcadeGameState, input: ArcadeInput, dt: number): void {
   if (game.phase === "halftime" || game.phase === "fulltime") return;
+  if (game.phase === "setpiece") {
+    const setPiece = game.setPiece;
+    if (!setPiece || !setPiece.outcome) return;
+    game.phaseTimer -= dt;
+    if (game.phaseTimer > 0) return;
+    if (setPiece.outcome === "goal") {
+      awardSetPieceGoal(game);
+    } else {
+      restartAfterSetPiece(game, setPiece.team === 0 ? 1 : 0);
+    }
+    return;
+  }
   if (game.phase === "goal") {
     game.phaseTimer -= dt;
     if (game.phaseTimer <= 0) {

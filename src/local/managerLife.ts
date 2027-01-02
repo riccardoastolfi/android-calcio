@@ -10,6 +10,7 @@
 import { getPlayerAge, getSquadForClub } from "./dataset";
 import { normalizeSeason } from "./fixtures";
 import { addCareerXp, managerLevel, progressOf } from "./gamification";
+import { isUserDerby } from "./rivalries";
 import type { LocalCareerSave } from "./storage";
 
 function clamp(value: number, min: number, max: number): number {
@@ -515,6 +516,8 @@ export interface LifeMatchdayInput {
   isHome: boolean;
   playedPlayerIds: readonly string[];
   scorers: readonly string[];
+  /** Opponent club id, used to detect derbies. */
+  opponentClubId?: string;
 }
 
 /** Update player morale, fan mood and stars after a league match. */
@@ -546,17 +549,29 @@ export function applyLifeMatchday(
     playerMorale[player.id] = clamp(Math.round(previous + delta), 0, 100);
   }
 
-  const fanDelta =
+  const derby = input.opponentClubId
+    ? isUserDerby(save.clubId, input.opponentClubId)
+    : false;
+  const baseFanDelta =
     input.outcome === "win"
       ? 6 + (input.isHome ? 2 : 0)
       : input.outcome === "draw"
         ? 1
         : -7;
+  // A derby moves the crowd much more than a normal match.
+  const fanDelta = derby
+    ? input.outcome === "win"
+      ? baseFanDelta + 6
+      : input.outcome === "draw"
+        ? 2
+        : baseFanDelta - 6
+    : baseFanDelta;
   const fanMood = clamp(life.fanMood + fanDelta, 0, 100);
 
   let stars = 0;
   if (input.outcome === "win") {
     stars += 1;
+    if (derby) stars += 1;
     if (life.stadiumLevel >= 1) stars += 1;
     if (life.stadiumLevel >= 2) stars += 1;
   }

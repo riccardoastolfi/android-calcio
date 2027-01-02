@@ -15,6 +15,7 @@ import {
   applyArcadeTeamTactics,
   arcadeDirectionLabel,
   buildArcadeMatchResult,
+  resolveArcadeSetPiece,
   startSecondHalf,
   stepArcadeGame,
   substituteArcadePlayer,
@@ -60,6 +61,12 @@ interface HudState {
   controlledName: string | null;
   goalKey: string | null;
   charge: number;
+  setPiece: {
+    kind: "penalty" | "free-kick";
+    takerName: string;
+    outcome: "goal" | "saved" | "missed" | null;
+    outcomeText: string | null;
+  } | null;
 }
 
 function findPlayerInGame(
@@ -78,6 +85,8 @@ function findPlayerInGame(
 function snapshotHud(game: ArcadeGameState): HudState {
   const controlled = findPlayerInGame(game, game.controlledId);
   const goal = game.lastGoal;
+  const setPiece = game.setPiece;
+  const taker = setPiece ? findPlayerInGame(game, setPiece.takerId) : null;
   return {
     clockMinute: Math.floor(game.clock),
     half: game.half,
@@ -91,6 +100,14 @@ function snapshotHud(game: ArcadeGameState): HudState {
     charge: Math.round(
       Math.min(1, game.shootCharge / SHOOT_FULL_CHARGE_SECONDS) * 20,
     ),
+    setPiece: setPiece
+      ? {
+          kind: setPiece.kind,
+          takerName: taker?.name ?? "Il tiratore",
+          outcome: setPiece.outcome ?? null,
+          outcomeText: setPiece.outcomeText ?? null,
+        }
+      : null,
   };
 }
 
@@ -702,7 +719,11 @@ export default function ArcadeMatchView({
           type="button"
           className="cm-btn cm-btn-sm"
           onClick={togglePause}
-          disabled={hud.phase === "halftime" || hud.phase === "fulltime"}
+          disabled={
+            hud.phase === "halftime" ||
+            hud.phase === "fulltime" ||
+            hud.phase === "setpiece"
+          }
           aria-label={paused ? "Riprendi la partita" : "Metti in pausa"}
         >
           {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}{" "}
@@ -760,6 +781,48 @@ export default function ArcadeMatchView({
                 : setup.away.abbreviation}
               {lastGoal.assistName ? ` · assist ${lastGoal.assistName}` : ""}
             </span>
+          </div>
+        )}
+        {hud.phase === "setpiece" && hud.setPiece && (
+          <div className="cm-arcade-pause cm-arcade-setpiece" role="status">
+            <strong>
+              {hud.setPiece.kind === "penalty"
+                ? "Rigore!"
+                : "Punizione pericolosa!"}
+            </strong>
+            {hud.setPiece.outcome ? (
+              <span>{hud.setPiece.outcomeText}</span>
+            ) : (
+              <>
+                <span>
+                  Tira {hud.setPiece.takerName}: scegli dove mandare il
+                  pallone. Il portiere prova a indovinare.
+                </span>
+                <div className="cm-arcade-pause-actions">
+                  <button
+                    type="button"
+                    className="cm-btn cm-btn-gold cm-btn-sm"
+                    onClick={() => resolveArcadeSetPiece(game, 0)}
+                  >
+                    Sinistra
+                  </button>
+                  <button
+                    type="button"
+                    className="cm-btn cm-btn-sm"
+                    onClick={() => resolveArcadeSetPiece(game, 1)}
+                  >
+                    Centro
+                  </button>
+                  <button
+                    type="button"
+                    className="cm-btn cm-btn-sm"
+                    onClick={() => resolveArcadeSetPiece(game, 2)}
+                  >
+                    Destra
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
         {showPause && (
