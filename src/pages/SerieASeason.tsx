@@ -6,6 +6,7 @@ import {
   Briefcase,
   Building2,
   ClipboardList,
+  Globe,
   Play,
   Trophy,
   Users,
@@ -50,6 +51,7 @@ import RemindersModal from "../components/seriea/RemindersModal";
 import SquadTab from "../components/seriea/SquadTab";
 import StandingsTab from "../components/seriea/StandingsTab";
 import TacticsTab from "../components/seriea/TacticsTab";
+import WorldTab from "../components/seriea/WorldTab";
 import SoundToggle from "../components/seriea/SoundToggle";
 import TextSizeControl from "../components/seriea/TextSizeControl";
 import {
@@ -179,6 +181,7 @@ type CareerTab =
   | "market"
   | "cups"
   | "standings"
+  | "world"
   | "club"
   | "career";
 
@@ -338,6 +341,7 @@ const TABS: readonly { id: CareerTab; label: string; icon: typeof Users }[] = [
   { id: "market", label: "Mercato", icon: ArrowLeftRight },
   { id: "cups", label: "Coppe", icon: Award },
   { id: "standings", label: "Classifica", icon: Trophy },
+  { id: "world", label: "Mondo", icon: Globe },
   { id: "club", label: "Club", icon: Building2 },
   { id: "career", label: "Carriera", icon: Briefcase },
 ];
@@ -2012,6 +2016,8 @@ export default function SerieASeason() {
               discipline={activeSave.discipline}
             />
           )}
+
+          {tab === "world" && <WorldTab save={activeSave} />}
 
           {tab === "club" && (
             <ClubTab

@@ -11,6 +11,7 @@ import {
   buildRoundRobinFixtures,
   computeStandings,
   totalMatchdaysOf,
+  type LocalFixture,
   type StoredMatchResult,
 } from "./fixtures";
 import { getClub } from "./dataset";
@@ -225,16 +226,21 @@ export function worldStandingsForSave(
   return standings;
 }
 
-/** Simulate a whole league season without playing the matches. */
-export function simulateLeagueSeason(params: {
+/**
+ * Deterministic results of the simulated fixtures played up to a matchday.
+ * The same fixture gets the same score in every call and every season view.
+ */
+export function simulateLeagueResults(params: {
   leagueId: string;
-  clubIds: readonly string[];
+  fixtures: readonly LocalFixture[];
   season: number;
   careerSeed: string;
-}): WorldLeagueSnapshot {
-  const fixtures = buildRoundRobinFixtures(params.clubIds);
+  /** Last matchday to include (inclusive). */
+  throughMatchday: number;
+}): Record<string, StoredMatchResult> {
   const results: Record<string, StoredMatchResult> = {};
-  for (const fixture of fixtures) {
+  for (const fixture of params.fixtures) {
+    if (fixture.matchday > params.throughMatchday) continue;
     const hash = hashString(
       `${params.careerSeed}:world:${params.season}:${params.leagueId}:${fixture.id}`,
     );
@@ -255,6 +261,24 @@ export function simulateLeagueSeason(params: {
     );
     results[fixture.id] = { homeGoals, awayGoals, scorers: [] };
   }
+  return results;
+}
+
+/** Simulate a whole league season without playing the matches. */
+export function simulateLeagueSeason(params: {
+  leagueId: string;
+  clubIds: readonly string[];
+  season: number;
+  careerSeed: string;
+}): WorldLeagueSnapshot {
+  const fixtures = buildRoundRobinFixtures(params.clubIds);
+  const results = simulateLeagueResults({
+    leagueId: params.leagueId,
+    fixtures,
+    season: params.season,
+    careerSeed: params.careerSeed,
+    throughMatchday: totalMatchdaysOf(fixtures),
+  });
   const standings = computeStandings(params.clubIds, fixtures, results).map(
     (row) => row.clubId,
   );

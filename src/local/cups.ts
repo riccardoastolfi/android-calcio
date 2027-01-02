@@ -30,6 +30,7 @@ import {
   leagueIdOfClubInSave,
   leagueInfoForSave,
   worldStandingsForSave,
+  worldStandingsForSeason,
 } from "./world";
 
 export type NationalCupCompetition =
@@ -898,6 +899,174 @@ export function ensureCupState(save: LocalCareerSave): LocalCareerSave {
       leagueClubs,
       worldStandings,
     }),
+  });
+}
+
+/** League of every national cup. */
+export const LEAGUE_BY_NATIONAL_CUP: Record<NationalCupCompetition, string> =
+  Object.fromEntries(
+    Object.entries(NATIONAL_CUP_BY_LEAGUE).map(([leagueId, cup]) => [cup, leagueId]),
+  ) as Record<NationalCupCompetition, string>;
+
+/** Simulate a world cup fixture with the same rules as the world leagues. */
+function simulateWorldCupFixture(
+  fixture: CupFixture,
+  seed: string,
+): CupMatchResult {
+  const hash = hashString(`${seed}:${fixture.id}`);
+  const home = clubStrength(fixture.homeId);
+  const away = clubStrength(fixture.awayId);
+  const diff = Math.max(-8, Math.min(8, home - away));
+  const rollHome = (hash % 1000) / 1000;
+  const rollAway = ((hash >>> 10) % 1000) / 1000;
+  const homeGoals = Math.max(
+    0,
+    Math.min(5, Math.round(1.25 + diff * 0.22 + (rollHome - 0.5) * 2.2)),
+  );
+  const awayGoals = Math.max(
+    0,
+    Math.min(5, Math.round(1.05 - diff * 0.22 + (rollAway - 0.5) * 2.2)),
+  );
+  return attachCupWinner(fixture, { homeGoals, awayGoals, scorers: [] }, seed);
+}
+
+/** Play a simulated cup up to the matchdays already played in the save. */
+function simulateCupToMatchday(params: {
+  competition: CupCompetition;
+  season: number;
+  careerSeed: string;
+  entrants: readonly string[];
+  totalMatchdays: number;
+  throughMatchday: number;
+}): CupState {
+  let cup = createCup(
+    params.competition,
+    params.season,
+    params.careerSeed,
+    params.entrants,
+  );
+  const schedule = cupScheduleFor(params.competition, params.totalMatchdays);
+  while (
+    cup.winnerId === null &&
+    cup.nextRound < cup.rounds.length &&
+    (schedule[cup.nextRound] ?? Number.POSITIVE_INFINITY) <=
+      params.throughMatchday
+  ) {
+    const roundIndex = cup.nextRound;
+    const round = cup.rounds[roundIndex];
+    const seed = `${params.careerSeed}:worldcup:s${params.season}:${params.competition}:r${roundIndex}`;
+    const results: Record<string, CupMatchResult> = { ...cup.results };
+    for (const fixture of round.fixtures) {
+      if (results[fixture.id]) continue;
+      results[fixture.id] = simulateWorldCupFixture(fixture, seed);
+    }
+    cup = advanceCup(cup, roundIndex, results, params.careerSeed);
+  }
+  return cup;
+}
+
+/**
+ * Every cup of the current season for the world screen: the cups already in
+ * the save and the simulated cups of the other leagues (national cups and,
+ * for a Serie B career, the European cups).
+ */
+export function cupsWorldViewForSave(save: LocalCareerSave): CupState[] {
+  const season = normalizeSeason(save.season);
+  const existing = (save.cups ?? []).filter(
+    (cup) => normalizeSeason(cup.season) === season,
+  );
+  const throughBase = Math.min(Math.max(0, save.matchday - 1), 60);
+  const hasEuropean = existing.some(
+    (cup) =>
+      cup.competition === "champions" ||
+      cup.competition === "europa" ||
+      cup.competition === "conference",
+  );
+  const euroCups = new Map<CupCompetition, CupState>();
+  if (!hasEuropean) {
+    const orders: Record<string, string[]> = {};
+    for (const leagueId of TOP_LEAGUES) {
+      orders[leagueId] = worldStandingsForSeason(save, leagueId);
+    }
+    const take = (id: string, from: number, to: number): string[] =>
+      orders[id]?.slice(from - 1, to) ?? [];
+    const entrantsByCompetition: [CupCompetition, string[]][] = [
+      [
+        "champions",
+        [
+          ...take("serie-a", 1, 4),
+          ...take("premier-league", 1, 3),
+          ...take("la-liga", 1, 3),
+          ...take("bundesliga", 1, 2),
+          ...take("ligue-1", 1, 2),
+          ...take("eredivisie", 1, 1),
+          ...take("primeira-liga", 1, 1),
+        ],
+      ],
+      [
+        "europa",
+        [
+          ...take("serie-a", 5, 6),
+          ...take("premier-league", 4, 5),
+          ...take("la-liga", 4, 5),
+          ...take("bundesliga", 3, 4),
+          ...take("ligue-1", 3, 4),
+          ...take("eredivisie", 2, 4),
+          ...take("primeira-liga", 2, 4),
+        ],
+      ],
+      [
+        "conference",
+        [
+          ...take("serie-a", 7, 7),
+          ...take("premier-league", 6, 6),
+          ...take("la-liga", 6, 6),
+          ...take("bundesliga", 5, 5),
+          ...take("ligue-1", 5, 5),
+          ...take("eredivisie", 5, 5),
+          ...take("primeira-liga", 5, 6),
+        ],
+      ],
+    ];
+    const total = leagueInfoForSave(save).totalMatchdays;
+    for (const [competition, entrants] of entrantsByCompetition) {
+      if (entrants.length === 0) continue;
+      euroCups.set(
+        competition,
+        simulateCupToMatchday({
+          competition,
+          season,
+          careerSeed: save.careerSeed,
+          entrants,
+          totalMatchdays: total,
+          throughMatchday: Math.min(throughBase, total),
+        }),
+      );
+    }
+  }
+
+  return CUP_ORDER.flatMap((competition) => {
+    const inSave = existing.find((cup) => cup.competition === competition);
+    if (inSave) return [inSave];
+    if (isNationalCup(competition)) {
+      const leagueId = LEAGUE_BY_NATIONAL_CUP[competition];
+      if (!leagueId) return [];
+      const entrants = worldStandingsForSeason(save, leagueId);
+      if (entrants.length < 16) return [];
+      const total = leagueInfoForSave(save, leagueId).totalMatchdays;
+      return [
+        simulateCupToMatchday({
+          competition,
+          season,
+          careerSeed: save.careerSeed,
+          entrants,
+          totalMatchdays: total,
+          throughMatchday: Math.min(throughBase, total),
+        }),
+      ];
+    }
+    const simulated = euroCups.get(competition);
+    return simulated ? [simulated] : [];
   });
 }
 
