@@ -36,6 +36,10 @@ Schema and JSON/CSV import pipeline for real football datasets: documented vs es
 
 Sources, revisions and licenses for the bundled Serie A 2026/27 dataset, plus the estimation method and known data limits.
 
+### [DATA_UPDATE.md](DATA_UPDATE.md)
+
+Update protocol for the players database: refresh scripts, weekly GitHub Action, version file and the in-app **Aggiorna database** button.
+
 ## Legacy
 
 The `legacy/` directory keeps older design references that may still be useful while rebuilding deeper simulation systems for the web runtime.

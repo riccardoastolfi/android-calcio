@@ -9,6 +9,7 @@ import {
   MARKET_SEASON,
   marketGroupForLeague,
 } from "../data/market-2026-27/marketData";
+import { serieA202627Dataset } from "../data/serie-a-2026-27";
 import { createTactics } from "../engine";
 import {
   buildAutoLineup,
@@ -120,7 +121,9 @@ describe("extended transfer market pool", () => {
     );
     expect(MARKET_CLUBS.length).toBeGreaterThanOrEqual(180);
     expect(MARKET_PLAYERS.length).toBeGreaterThan(5000);
-    expect(getAllPlayers().length).toBe(MARKET_PLAYERS.length + 577);
+    expect(getAllPlayers().length).toBe(
+      MARKET_PLAYERS.length + serieA202627Dataset.players.length,
+    );
     expect(getAllClubs().length).toBe(MARKET_CLUBS.length + SERIE_A_CLUBS.length);
     expect(SERIE_A_CLUBS).toHaveLength(20);
     expect(SERIE_A_CLUB_IDS).not.toContain(MARKET_CLUBS[0].id);

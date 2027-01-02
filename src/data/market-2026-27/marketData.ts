@@ -104,7 +104,7 @@ const raw = marketJson as unknown as CompactMarketData;
 
 export const MARKET_SEASON = "2026/27";
 export const MARKET_ESTIMATE_METHOD = "heuristic-market-v2";
-const MARKET_SNAPSHOT_DATE = raw.snapshotDate || "2026-12-19";
+export const MARKET_SNAPSHOT_DATE = raw.snapshotDate || "2026-12-19";
 
 export const MARKET_LEAGUES: readonly MarketLeagueInfo[] = raw.leagues.map((league) => ({
   id: league.id,

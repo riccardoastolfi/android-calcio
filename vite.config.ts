@@ -1,7 +1,52 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+
+/**
+ * Publish the snapshot dates of the bundled players database as
+ * `/data/players-version.json`. The "Aggiorna database" button reads this
+ * file to detect a newer version published with the site.
+ */
+function dataVersionPlugin(): Plugin {
+  const versionJson = () => {
+    const serieA = JSON.parse(
+      fs.readFileSync(
+        new URL("./src/data/serie-a-2026-27/manifest.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { snapshotDate: string };
+    const market = JSON.parse(
+      fs.readFileSync(
+        new URL("./src/data/market-2026-27/market.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { snapshotDate: string };
+    return JSON.stringify({
+      generatedAt: new Date().toISOString(),
+      dataset: { snapshotDate: serieA.snapshotDate },
+      market: { snapshotDate: market.snapshotDate },
+    });
+  };
+  return {
+    name: "android-calcio-data-version",
+    configureServer(server) {
+      server.middlewares.use("/data/players-version.json", (_req, res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(versionJson());
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "data/players-version.json",
+        source: versionJson(),
+      });
+    },
+  };
+}
 
 function normalizeModuleId(id: string): string {
   return id.replaceAll("\\", "/");
@@ -68,7 +113,7 @@ function manualChunks(id: string): string | undefined {
 }
 
 export default defineConfig(async () => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), dataVersionPlugin()],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

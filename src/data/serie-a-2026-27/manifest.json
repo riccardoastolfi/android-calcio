@@ -10,7 +10,7 @@
     "teamCount": 20,
     "format": "double-round-robin"
   },
-  "snapshotDate": "2026-12-18",
+  "snapshotDate": "2027-01-02",
   "licenses": [
     {
       "id": "CC-BY-SA-4.0",
@@ -147,7 +147,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Atalanta_BC_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -156,8 +156,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1392152013",
-      "revisionTimestamp": "2026-12-18T00:48:22Z"
+      "revisionId": "1393024639",
+      "revisionTimestamp": "2026-12-23T19:57:57Z"
     },
     {
       "id": "wikipedia-en-bologna-2026-27",
@@ -166,7 +166,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Bologna_FC_1909_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -175,8 +175,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1389096176",
-      "revisionTimestamp": "2026-12-01T20:15:47Z"
+      "revisionId": "1392936320",
+      "revisionTimestamp": "2026-12-23T03:04:07Z"
     },
     {
       "id": "wikipedia-it-cagliari-2026-2027",
@@ -185,7 +185,7 @@
       "url": "https://it.wikipedia.org/wiki/Cagliari_Calcio_2026-2027",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -194,8 +194,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "it",
-      "revisionId": "153801589",
-      "revisionTimestamp": "2026-12-13T08:36:10Z"
+      "revisionId": "154074424",
+      "revisionTimestamp": "2027-01-02T13:20:52Z"
     },
     {
       "id": "wikipedia-en-como-2026-27",
@@ -204,7 +204,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Como_1907_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -213,8 +213,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391328933",
-      "revisionTimestamp": "2026-12-13T17:55:26Z"
+      "revisionId": "1392972120",
+      "revisionTimestamp": "2026-12-23T10:18:09Z"
     },
     {
       "id": "wikipedia-en-fiorentina-2026-27",
@@ -223,7 +223,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_ACF_Fiorentina_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -232,8 +232,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391974699",
-      "revisionTimestamp": "2026-12-17T02:12:19Z"
+      "revisionId": "1393024793",
+      "revisionTimestamp": "2026-12-23T19:59:22Z"
     },
     {
       "id": "wikipedia-it-frosinone-2026-2027",
@@ -242,7 +242,7 @@
       "url": "https://it.wikipedia.org/wiki/Frosinone_Calcio_2026-2027",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -251,8 +251,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "it",
-      "revisionId": "153830011",
-      "revisionTimestamp": "2026-12-14T22:06:02Z"
+      "revisionId": "154050741",
+      "revisionTimestamp": "2026-12-31T18:32:00Z"
     },
     {
       "id": "wikipedia-en-genoa-2026-27",
@@ -261,7 +261,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Genoa_CFC_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -270,8 +270,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1388524174",
-      "revisionTimestamp": "2026-11-28T16:06:22Z"
+      "revisionId": "1394426366",
+      "revisionTimestamp": "2027-01-01T20:27:57Z"
     },
     {
       "id": "wikipedia-en-inter-2026-27",
@@ -280,7 +280,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Inter_Milan_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -289,8 +289,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391971758",
-      "revisionTimestamp": "2026-12-17T01:49:29Z"
+      "revisionId": "1393703878",
+      "revisionTimestamp": "2026-12-28T15:59:52Z"
     },
     {
       "id": "wikipedia-en-juventus-2026-27",
@@ -299,7 +299,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Juventus_FC_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -308,8 +308,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391972163",
-      "revisionTimestamp": "2026-12-17T01:52:11Z"
+      "revisionId": "1393735576",
+      "revisionTimestamp": "2026-12-28T20:20:54Z"
     },
     {
       "id": "wikipedia-en-lazio-2026-27",
@@ -318,7 +318,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_SS_Lazio_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -327,8 +327,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391971678",
-      "revisionTimestamp": "2026-12-17T01:48:58Z"
+      "revisionId": "1393024002",
+      "revisionTimestamp": "2026-12-23T19:52:27Z"
     },
     {
       "id": "wikipedia-it-lecce-2026-2027",
@@ -337,7 +337,7 @@
       "url": "https://it.wikipedia.org/wiki/Unione_Sportiva_Lecce_2026-2027",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -346,8 +346,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "it",
-      "revisionId": "153796713",
-      "revisionTimestamp": "2026-12-12T19:28:43Z"
+      "revisionId": "153991145",
+      "revisionTimestamp": "2026-12-26T23:58:39Z"
     },
     {
       "id": "wikipedia-en-milan-2026-27",
@@ -356,7 +356,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_AC_Milan_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -365,8 +365,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391972464",
-      "revisionTimestamp": "2026-12-17T01:54:19Z"
+      "revisionId": "1393024169",
+      "revisionTimestamp": "2026-12-23T19:53:51Z"
     },
     {
       "id": "wikipedia-en-monza-2026-27",
@@ -375,7 +375,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_AC_Monza_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -384,8 +384,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391542264",
-      "revisionTimestamp": "2026-12-14T22:37:48Z"
+      "revisionId": "1392577261",
+      "revisionTimestamp": "2026-12-20T22:02:40Z"
     },
     {
       "id": "wikipedia-en-napoli-2026-27",
@@ -394,7 +394,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_SSC_Napoli_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -403,8 +403,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1392038769",
-      "revisionTimestamp": "2026-12-17T10:05:09Z"
+      "revisionId": "1394427435",
+      "revisionTimestamp": "2027-01-01T20:34:32Z"
     },
     {
       "id": "wikipedia-it-parma-2026-2027",
@@ -413,7 +413,7 @@
       "url": "https://it.wikipedia.org/wiki/Parma_Calcio_1913_2026-2027",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -422,8 +422,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "it",
-      "revisionId": "153824409",
-      "revisionTimestamp": "2026-12-14T14:13:38Z"
+      "revisionId": "154062521",
+      "revisionTimestamp": "2027-01-01T17:47:38Z"
     },
     {
       "id": "wikipedia-en-roma-2026-27",
@@ -432,7 +432,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_AS_Roma_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -441,8 +441,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "en",
-      "revisionId": "1391972228",
-      "revisionTimestamp": "2026-12-17T01:52:33Z"
+      "revisionId": "1394145276",
+      "revisionTimestamp": "2026-12-31T01:18:21Z"
     },
     {
       "id": "wikipedia-it-sassuolo-2026-2027",
@@ -451,7 +451,7 @@
       "url": "https://it.wikipedia.org/wiki/Unione_Sportiva_Sassuolo_Calcio_2026-2027",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -460,8 +460,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "it",
-      "revisionId": "153796705",
-      "revisionTimestamp": "2026-12-12T19:27:26Z"
+      "revisionId": "154056840",
+      "revisionTimestamp": "2027-01-01T11:03:48Z"
     },
     {
       "id": "wikipedia-it-torino-2026-2027",
@@ -470,7 +470,7 @@
       "url": "https://it.wikipedia.org/wiki/Torino_Football_Club_2026-2027",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -479,8 +479,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "it",
-      "revisionId": "153814578",
-      "revisionTimestamp": "2026-12-13T20:58:17Z"
+      "revisionId": "154056962",
+      "revisionTimestamp": "2027-01-01T11:10:51Z"
     },
     {
       "id": "wikipedia-it-udinese-2026-2027",
@@ -489,7 +489,7 @@
       "url": "https://it.wikipedia.org/wiki/Udinese_Calcio_2026-2027",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -498,8 +498,8 @@
         "birth dates (when present in squad table)"
       ],
       "language": "it",
-      "revisionId": "153791815",
-      "revisionTimestamp": "2026-12-12T12:45:55Z"
+      "revisionId": "153921591",
+      "revisionTimestamp": "2026-12-21T14:13:17Z"
     },
     {
       "id": "wikipedia-en-venezia-2026-27",
@@ -508,7 +508,7 @@
       "url": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Venezia_FC_season",
       "licenseId": "CC-BY-SA-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2027-01-02",
       "usedFor": [
         "first-team squad",
         "shirt numbers",
@@ -874,10 +874,10 @@
     }
   ],
   "notes": [
-    "Documented fields are taken from the cited Wikipedia and Wikidata revisions retrieved on 2026-12-18.",
+    "Documented fields are taken from the cited Wikipedia and Wikidata revisions retrieved on 2027-01-02.",
     "All player roles, current ability values, attributes and hidden attributes are deterministic estimates (method heuristic-v2), not official ratings.",
     "Squads are the first-team lists on the 2026/27 club season pages at the cited revisions; two Juventus youth players without a documented position were omitted.",
-    "25 players have no birthDate because their season page has no date and no Wikidata item with a date was found.",
+    "27 players have no birthDate because their source page has no date.",
     "Sassuolo's source page lists shirt number 15 for two players (Duje Caleta-Car and Edoardo Pieragnolo); both are kept as documented."
   ]
 }

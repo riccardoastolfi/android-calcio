@@ -59,7 +59,7 @@
     },
     "estimated": {
       "reputation": 15,
-      "squadStrength": 12,
+      "squadStrength": 12.1,
       "method": "heuristic-v2"
     },
     "sourceIds": [
@@ -549,7 +549,7 @@
     },
     "estimated": {
       "reputation": 17,
-      "squadStrength": 13,
+      "squadStrength": 12.9,
       "method": "heuristic-v2"
     },
     "sourceIds": [

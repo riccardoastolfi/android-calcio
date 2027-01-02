@@ -2421,3 +2421,86 @@ html[data-cm-text-size="large"] .cm-app {
   justify-content: center;
   gap: 8px;
 }
+
+/* ---------- Players database panel (landing) ---------- */
+
+.cm-data-panel {
+  margin-bottom: 10px;
+}
+
+.cm-data-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cm-data-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.cm-data-date {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--cm-cream);
+}
+
+.cm-data-date svg {
+  color: var(--cm-yellow);
+  flex-shrink: 0;
+}
+
+.cm-data-date strong {
+  color: var(--cm-yellow);
+}
+
+.cm-data-meta {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--cm-muted);
+}
+
+.cm-data-status {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cm-data-status.up-to-date {
+  color: #9fe0a2;
+}
+
+.cm-data-status.error {
+  color: #ffb3a8;
+}
+
+.cm-data-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cm-data-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.cm-spin {
+  animation: cm-spin 0.9s linear infinite;
+}
+
+@keyframes cm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

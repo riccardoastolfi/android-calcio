@@ -32,12 +32,13 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_PATH = ROOT / "src" / "data" / "market-2026-27" / "market.json"
 CACHE_DIR = Path("/tmp/ofm-market-cache")
-SNAPSHOT_DATE = "2026-12-19"
+SNAPSHOT_DATE = os.environ.get("OFM_SNAPSHOT_DATE") or date.today().isoformat()
 USER_AGENT = (
     "OpenFootManagerLocalDataImport/0.2 "
     "(https://github.com/riccardoastolfi/android-calcio; local build)"

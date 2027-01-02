@@ -47,6 +47,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
+  // The data version must always come from the network for the update button.
+  if (url.pathname === "/data/players-version.json") return;
 
   if (request.mode === "navigate") {
     event.respondWith(

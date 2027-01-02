@@ -787,11 +787,11 @@
         "heading": 14,
         "technique": 15,
         "setPieces": 13,
-        "pace": 13,
-        "acceleration": 14,
-        "stamina": 15,
+        "pace": 12,
+        "acceleration": 13,
+        "stamina": 14,
         "strength": 14,
-        "agility": 13,
+        "agility": 12,
         "balance": 13,
         "jumping": 14,
         "decisions": 13,
@@ -2342,77 +2342,6 @@
         "injuryProneness": 5,
         "pressureHandling": 9,
         "potential": 14
-      },
-      "method": "heuristic-v2"
-    },
-    "sourceIds": [
-      "wikipedia-en-bologna-2026-27"
-    ]
-  },
-  {
-    "id": "bologna-lorenzo-de-silvestri",
-    "clubId": "bologna",
-    "documented": {
-      "name": "Lorenzo De Silvestri",
-      "birthDate": "1988-05-23",
-      "nationalityCode": "ITA",
-      "positions": [
-        "RB",
-        "RWB"
-      ],
-      "positionGroup": "DEF",
-      "shirtNumber": 29,
-      "foot": null
-    },
-    "estimated": {
-      "role": "RB",
-      "alternateRoles": [
-        "RWB"
-      ],
-      "currentAbility": 8,
-      "attributes": {
-        "finishing": 8,
-        "passing": 6,
-        "firstTouch": 6,
-        "dribbling": 7,
-        "crossing": 8,
-        "tackling": 8,
-        "marking": 9,
-        "heading": 7,
-        "technique": 8,
-        "setPieces": 6,
-        "pace": 6,
-        "acceleration": 6,
-        "stamina": 5,
-        "strength": 8,
-        "agility": 5,
-        "balance": 6,
-        "jumping": 7,
-        "decisions": 9,
-        "concentration": 6,
-        "vision": 8,
-        "positioning": 7,
-        "flair": 6,
-        "determination": 6,
-        "teamwork": 8,
-        "aggression": 7,
-        "composure": 6,
-        "leadership": 7,
-        "reflexes": 3,
-        "handling": 2,
-        "gkPositioning": 4,
-        "rushingOut": 3,
-        "oneOnOne": 3,
-        "distribution": 4
-      },
-      "hidden": {
-        "professionalism": 11,
-        "consistency": 12,
-        "ambition": 15,
-        "adaptability": 9,
-        "injuryProneness": 9,
-        "pressureHandling": 13,
-        "potential": 8
       },
       "method": "heuristic-v2"
     },
@@ -13918,7 +13847,9 @@
       "nationalityCode": "ENG",
       "positions": [
         "RB",
-        "LB"
+        "LB",
+        "RWB",
+        "LWB"
       ],
       "positionGroup": "DEF",
       "shirtNumber": 99,
@@ -15187,8 +15118,7 @@
         "RB",
         "RWB",
         "LB",
-        "LWB",
-        "CB"
+        "LWB"
       ],
       "positionGroup": "DEF",
       "shirtNumber": 2,
@@ -22351,7 +22281,7 @@
         "adaptability": 15,
         "injuryProneness": 13,
         "pressureHandling": 12,
-        "potential": 18
+        "potential": 16
       },
       "method": "heuristic-v2"
     },
@@ -29235,74 +29165,6 @@
     ]
   },
   {
-    "id": "parma-abdou-konate",
-    "clubId": "parma",
-    "documented": {
-      "name": "Abdou Konaté",
-      "birthDate": null,
-      "nationalityCode": "SEN",
-      "positions": [
-        "MID"
-      ],
-      "positionGroup": "MID",
-      "shirtNumber": 47,
-      "foot": null
-    },
-    "estimated": {
-      "role": "LM",
-      "alternateRoles": [],
-      "currentAbility": 12,
-      "attributes": {
-        "finishing": 11,
-        "passing": 13,
-        "firstTouch": 12,
-        "dribbling": 13,
-        "crossing": 12,
-        "tackling": 12,
-        "marking": 11,
-        "heading": 12,
-        "technique": 10,
-        "setPieces": 10,
-        "pace": 12,
-        "acceleration": 12,
-        "stamina": 11,
-        "strength": 10,
-        "agility": 10,
-        "balance": 11,
-        "jumping": 12,
-        "decisions": 10,
-        "concentration": 10,
-        "vision": 11,
-        "positioning": 12,
-        "flair": 11,
-        "determination": 11,
-        "teamwork": 11,
-        "aggression": 10,
-        "composure": 12,
-        "leadership": 10,
-        "reflexes": 3,
-        "handling": 4,
-        "gkPositioning": 4,
-        "rushingOut": 2,
-        "oneOnOne": 2,
-        "distribution": 3
-      },
-      "hidden": {
-        "professionalism": 9,
-        "consistency": 8,
-        "ambition": 11,
-        "adaptability": 13,
-        "injuryProneness": 5,
-        "pressureHandling": 12,
-        "potential": 13
-      },
-      "method": "heuristic-v2"
-    },
-    "sourceIds": [
-      "wikipedia-it-parma-2026-2027"
-    ]
-  },
-  {
     "id": "parma-dominik-drobnic",
     "clubId": "parma",
     "documented": {
@@ -30537,150 +30399,6 @@
         "injuryProneness": 6,
         "pressureHandling": 10,
         "potential": 16
-      },
-      "method": "heuristic-v2"
-    },
-    "sourceIds": [
-      "wikipedia-en-roma-2026-27"
-    ]
-  },
-  {
-    "id": "roma-bryan-cristante",
-    "clubId": "roma",
-    "documented": {
-      "name": "Bryan Cristante",
-      "birthDate": "1995-03-03",
-      "nationalityCode": "ITA",
-      "positions": [
-        "DM",
-        "CM",
-        "CB"
-      ],
-      "positionGroup": "DEF",
-      "shirtNumber": 4,
-      "foot": null
-    },
-    "estimated": {
-      "role": "DM",
-      "alternateRoles": [
-        "CM",
-        "CB"
-      ],
-      "currentAbility": 14,
-      "attributes": {
-        "finishing": 14,
-        "passing": 15,
-        "firstTouch": 13,
-        "dribbling": 12,
-        "crossing": 14,
-        "tackling": 16,
-        "marking": 13,
-        "heading": 12,
-        "technique": 13,
-        "setPieces": 13,
-        "pace": 12,
-        "acceleration": 13,
-        "stamina": 12,
-        "strength": 13,
-        "agility": 12,
-        "balance": 12,
-        "jumping": 13,
-        "decisions": 15,
-        "concentration": 14,
-        "vision": 12,
-        "positioning": 14,
-        "flair": 14,
-        "determination": 14,
-        "teamwork": 15,
-        "aggression": 12,
-        "composure": 13,
-        "leadership": 13,
-        "reflexes": 2,
-        "handling": 2,
-        "gkPositioning": 2,
-        "rushingOut": 2,
-        "oneOnOne": 3,
-        "distribution": 3
-      },
-      "hidden": {
-        "professionalism": 13,
-        "consistency": 15,
-        "ambition": 13,
-        "adaptability": 10,
-        "injuryProneness": 7,
-        "pressureHandling": 16,
-        "potential": 14
-      },
-      "method": "heuristic-v2"
-    },
-    "sourceIds": [
-      "wikipedia-en-roma-2026-27"
-    ]
-  },
-  {
-    "id": "roma-lorenzo-pellegrini",
-    "clubId": "roma",
-    "documented": {
-      "name": "Lorenzo Pellegrini",
-      "birthDate": "1996-06-19",
-      "nationalityCode": "ITA",
-      "positions": [
-        "AM",
-        "CM"
-      ],
-      "positionGroup": "MID",
-      "shirtNumber": 7,
-      "foot": null
-    },
-    "estimated": {
-      "role": "AM",
-      "alternateRoles": [
-        "CM"
-      ],
-      "currentAbility": 14,
-      "attributes": {
-        "finishing": 15,
-        "passing": 13,
-        "firstTouch": 14,
-        "dribbling": 15,
-        "crossing": 14,
-        "tackling": 14,
-        "marking": 14,
-        "heading": 12,
-        "technique": 15,
-        "setPieces": 14,
-        "pace": 11,
-        "acceleration": 13,
-        "stamina": 11,
-        "strength": 14,
-        "agility": 11,
-        "balance": 12,
-        "jumping": 14,
-        "decisions": 13,
-        "concentration": 12,
-        "vision": 14,
-        "positioning": 13,
-        "flair": 15,
-        "determination": 14,
-        "teamwork": 13,
-        "aggression": 14,
-        "composure": 13,
-        "leadership": 14,
-        "reflexes": 3,
-        "handling": 4,
-        "gkPositioning": 3,
-        "rushingOut": 4,
-        "oneOnOne": 3,
-        "distribution": 2
-      },
-      "hidden": {
-        "professionalism": 13,
-        "consistency": 16,
-        "ambition": 10,
-        "adaptability": 14,
-        "injuryProneness": 7,
-        "pressureHandling": 15,
-        "potential": 14
       },
       "method": "heuristic-v2"
     },
@@ -31934,7 +31652,7 @@
         "adaptability": 8,
         "injuryProneness": 8,
         "pressureHandling": 8,
-        "potential": 14
+        "potential": 12
       },
       "method": "heuristic-v2"
     },
@@ -40074,6 +39792,212 @@
     "sourceIds": [
       "wikipedia-en-venezia-2026-27",
       "wikidata"
+    ]
+  },
+  {
+    "id": "cagliari-alessandro-sugamele",
+    "clubId": "cagliari",
+    "documented": {
+      "name": "Alessandro Sugamele",
+      "birthDate": null,
+      "nationalityCode": "ITA",
+      "positions": [
+        "MID"
+      ],
+      "positionGroup": "MID",
+      "shirtNumber": 35,
+      "foot": null
+    },
+    "estimated": {
+      "role": "CM",
+      "alternateRoles": [],
+      "currentAbility": 11,
+      "attributes": {
+        "finishing": 10,
+        "passing": 11,
+        "firstTouch": 11,
+        "dribbling": 11,
+        "crossing": 10,
+        "tackling": 10,
+        "marking": 9,
+        "heading": 11,
+        "technique": 11,
+        "setPieces": 9,
+        "pace": 11,
+        "acceleration": 10,
+        "stamina": 10,
+        "strength": 11,
+        "agility": 10,
+        "balance": 10,
+        "jumping": 11,
+        "decisions": 10,
+        "concentration": 9,
+        "vision": 12,
+        "positioning": 12,
+        "flair": 9,
+        "determination": 11,
+        "teamwork": 11,
+        "aggression": 10,
+        "composure": 11,
+        "leadership": 9,
+        "reflexes": 4,
+        "handling": 3,
+        "gkPositioning": 4,
+        "rushingOut": 3,
+        "oneOnOne": 3,
+        "distribution": 2
+      },
+      "hidden": {
+        "professionalism": 10,
+        "consistency": 10,
+        "ambition": 10,
+        "adaptability": 10,
+        "injuryProneness": 8,
+        "pressureHandling": 10,
+        "potential": 13
+      },
+      "method": "heuristic-v2"
+    },
+    "sourceIds": [
+      "wikipedia-it-cagliari-2026-2027"
+    ]
+  },
+  {
+    "id": "juventus-filippo-pagnucco",
+    "clubId": "juventus",
+    "documented": {
+      "name": "Filippo Pagnucco",
+      "birthDate": null,
+      "nationalityCode": "ITA",
+      "positions": [
+        "LB",
+        "LWB"
+      ],
+      "positionGroup": "DEF",
+      "shirtNumber": 43,
+      "foot": null
+    },
+    "estimated": {
+      "role": "LB",
+      "alternateRoles": [],
+      "currentAbility": 13,
+      "attributes": {
+        "finishing": 12,
+        "passing": 13,
+        "firstTouch": 12,
+        "dribbling": 11,
+        "crossing": 14,
+        "tackling": 13,
+        "marking": 14,
+        "heading": 11,
+        "technique": 11,
+        "setPieces": 12,
+        "pace": 13,
+        "acceleration": 14,
+        "stamina": 13,
+        "strength": 12,
+        "agility": 13,
+        "balance": 13,
+        "jumping": 12,
+        "decisions": 14,
+        "concentration": 11,
+        "vision": 13,
+        "positioning": 14,
+        "flair": 13,
+        "determination": 11,
+        "teamwork": 11,
+        "aggression": 13,
+        "composure": 12,
+        "leadership": 13,
+        "reflexes": 3,
+        "handling": 4,
+        "gkPositioning": 2,
+        "rushingOut": 2,
+        "oneOnOne": 3,
+        "distribution": 3
+      },
+      "hidden": {
+        "professionalism": 10,
+        "consistency": 10,
+        "ambition": 10,
+        "adaptability": 10,
+        "injuryProneness": 8,
+        "pressureHandling": 10,
+        "potential": 15
+      },
+      "method": "heuristic-v2"
+    },
+    "sourceIds": [
+      "wikipedia-en-juventus-2026-27"
+    ]
+  },
+  {
+    "id": "juventus-stefano-turco",
+    "clubId": "juventus",
+    "documented": {
+      "name": "Stefano Turco",
+      "birthDate": null,
+      "nationalityCode": "ITA",
+      "positions": [
+        "RB",
+        "RWB"
+      ],
+      "positionGroup": "DEF",
+      "shirtNumber": 52,
+      "foot": null
+    },
+    "estimated": {
+      "role": "RB",
+      "alternateRoles": [],
+      "currentAbility": 13,
+      "attributes": {
+        "finishing": 12,
+        "passing": 13,
+        "firstTouch": 11,
+        "dribbling": 11,
+        "crossing": 14,
+        "tackling": 15,
+        "marking": 12,
+        "heading": 11,
+        "technique": 11,
+        "setPieces": 12,
+        "pace": 13,
+        "acceleration": 12,
+        "stamina": 14,
+        "strength": 13,
+        "agility": 13,
+        "balance": 11,
+        "jumping": 12,
+        "decisions": 13,
+        "concentration": 12,
+        "vision": 13,
+        "positioning": 12,
+        "flair": 13,
+        "determination": 11,
+        "teamwork": 12,
+        "aggression": 13,
+        "composure": 13,
+        "leadership": 13,
+        "reflexes": 2,
+        "handling": 4,
+        "gkPositioning": 3,
+        "rushingOut": 4,
+        "oneOnOne": 2,
+        "distribution": 3
+      },
+      "hidden": {
+        "professionalism": 10,
+        "consistency": 10,
+        "ambition": 10,
+        "adaptability": 10,
+        "injuryProneness": 8,
+        "pressureHandling": 10,
+        "potential": 13
+      },
+      "method": "heuristic-v2"
+    },
+    "sourceIds": [
+      "wikipedia-en-juventus-2026-27"
     ]
   }
 ]

@@ -1,7 +1,23 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BookOpen, Download, PlusCircle, Settings, Trash2, Upload } from "lucide-react";
+import {
+  BookOpen,
+  Database,
+  Download,
+  PlusCircle,
+  RefreshCw,
+  Settings,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { MARKET_SNAPSHOT_DATE } from "../../data/market-2026-27/marketData";
 import { DATASET_MANIFEST, getClub } from "../../local/dataset";
+import {
+  BUNDLED_DATA_VERSION,
+  fetchLatestDataVersion,
+  formatSnapshotDate,
+  isNewerDataVersion,
+} from "../../local/dataVersion";
 import {
   computeStandings,
   fixturesForMatchday,
@@ -47,9 +63,56 @@ export default function CareerLanding({
     tone: "success" | "danger";
     text: string;
   } | null>(null);
+  const [dataUpdate, setDataUpdate] = useState<{
+    status: "idle" | "checking" | "up-to-date" | "updating" | "error";
+    message: string | null;
+  }>({ status: "idle", message: null });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const leagues = useMemo(() => playableLeagues(), []);
   const selectedLeague = leagueInfo(selectedLeagueId);
+
+  const handleUpdateDatabase = async () => {
+    setDataUpdate({ status: "checking", message: null });
+    try {
+      const latest = await fetchLatestDataVersion();
+      if (!isNewerDataVersion(latest)) {
+        setDataUpdate({
+          status: "up-to-date",
+          message: `Database già aggiornato al ${formatSnapshotDate(BUNDLED_DATA_VERSION.dataset.snapshotDate)}.`,
+        });
+        return;
+      }
+      setDataUpdate({
+        status: "updating",
+        message: `Nuova versione trovata (${formatSnapshotDate(latest.dataset.snapshotDate)}). Aggiornamento in corso…`,
+      });
+      if ("serviceWorker" in navigator) {
+        try {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(
+            registrations.map((registration) => registration.update()),
+          );
+        } catch {
+          // Ignore service worker errors: the reload below still fetches the new app.
+        }
+      }
+      try {
+        if (typeof caches !== "undefined") {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((key) => caches.delete(key)));
+        }
+      } catch {
+        // Ignore cache errors.
+      }
+      window.location.reload();
+    } catch {
+      setDataUpdate({
+        status: "error",
+        message:
+          "Controllo non riuscito. Sei offline o il server non risponde.",
+      });
+    }
+  };
 
   const handleExport = (save: LocalCareerSave) => {
     try {
@@ -177,6 +240,60 @@ export default function CareerLanding({
         </aside>
 
         <main className="cm-landing-main">
+          <section
+            className="cm-panel cm-data-panel"
+            aria-label="Database calciatori"
+          >
+            <div className="cm-panel-head">
+              Database calciatori <small>Dati ufficiali</small>
+            </div>
+            <div className="cm-panel-body cm-data-body">
+              <div className="cm-data-text">
+                <p className="cm-data-date">
+                  <Database className="h-4 w-4" /> Ultimo aggiornamento:{" "}
+                  <strong>
+                    {formatSnapshotDate(DATASET_MANIFEST.snapshotDate)}
+                  </strong>
+                </p>
+                <p className="cm-data-meta">
+                  Serie A: {DATASET_MANIFEST.snapshotDate} · Altri campionati:{" "}
+                  {MARKET_SNAPSHOT_DATE} · Fonti: Wikipedia (CC BY-SA 4.0)
+                  e Wikidata (CC0 1.0)
+                </p>
+                {dataUpdate.message && (
+                  <p
+                    className={`cm-data-status ${dataUpdate.status}`}
+                    role="status"
+                  >
+                    {dataUpdate.message}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="cm-btn cm-btn-gold cm-data-btn"
+                onClick={() => {
+                  void handleUpdateDatabase();
+                }}
+                disabled={
+                  dataUpdate.status === "checking" ||
+                  dataUpdate.status === "updating"
+                }
+              >
+                <RefreshCw
+                  className={
+                    dataUpdate.status === "checking" ||
+                    dataUpdate.status === "updating"
+                      ? "h-4 w-4 cm-spin"
+                      : "h-4 w-4"
+                  }
+                />{" "}
+                {dataUpdate.status === "checking"
+                  ? "Controllo…"
+                  : "Aggiorna database"}
+              </button>
+            </div>
+          </section>
           {saves.length > 0 && (
             <section className="cm-panel">
               <div className="cm-panel-head">

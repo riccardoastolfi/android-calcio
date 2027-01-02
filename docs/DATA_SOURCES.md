@@ -1,6 +1,6 @@
 # Serie A 2026/27 Dataset: Sources and Licenses
 
-This document records where the bundled Serie A 2026/27 dataset comes from, which license applies to each source, what was taken from each source and which values are estimates.
+This document records where the bundled Serie A 2026/27 dataset comes from, which license applies to each source, what was taken from each source and which values are estimates. The procedure to refresh the database from these sources (automatic schedule and in-app **Aggiorna database** button) is described in [DATA_UPDATE.md](DATA_UPDATE.md).
 
 ## Snapshot
 
